@@ -1,0 +1,19 @@
+{
+  "name": "bomb-cat-online",
+  "version": "1.0.0",
+  "description": "拆弹猫 (Bomb Cat) - 4-8人网页联机卡牌对战游戏",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test --test-concurrency=1 test/game.test.js test/avalon.test.js test/expansion.test.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  }
+}

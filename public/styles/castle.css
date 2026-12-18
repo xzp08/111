@@ -1,0 +1,938 @@
+/* ==================== MEDIEVAL CASTLE MYSTERY ART DIRECTION ==================== */
+:root {
+  --castle-slate: #222c3a;
+  --castle-slate-mid: #2b3748;
+  --castle-slate-dark: #161d27;
+  --castle-ink: #0b1018;
+  --castle-gold: #d8a94b;
+  --castle-gold-bright: #f2cf7e;
+  --castle-gold-dim: #8a6827;
+  --castle-wine: #8c2330;
+  --castle-wine-bright: #b83242;
+  --castle-moss: #3d7247;
+  --castle-moss-bright: #53935f;
+  --castle-parchment: #efe1c4;
+  --castle-parchment-deep: #dfd0ae;
+  --castle-parchment-ink: #241b14;
+  --castle-iron: #313842;
+  --castle-wood: #543722;
+  --castle-wood-dark: #2e1d11;
+  --font-castle-display: 'Cinzel', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', Georgia, serif;
+
+  /* Procedural SVG Data-URI Textures (Zero external images) */
+  --tex-stone-wall: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Crect width='120' height='60' fill='%231d2633'/%3E%3Cg stroke='%230e141d' stroke-width='2'%3E%3Crect x='1' y='1' width='58' height='28' fill='%23232e3d'/%3E%3Crect x='61' y='1' width='58' height='28' fill='%231f2937'/%3E%3Crect x='-29' y='31' width='58' height='28' fill='%23202a38'/%3E%3Crect x='31' y='31' width='58' height='28' fill='%23253040'/%3E%3Crect x='91' y='31' width='58' height='28' fill='%231e2836'/%3E%3C/g%3E%3Cg stroke='%23303e52' stroke-width='1' opacity='0.35'%3E%3Cline x1='3' y1='3' x2='57' y2='3'/%3E%3Cline x1='63' y1='3' x2='117' y2='3'/%3E%3Cline x1='33' y1='33' x2='87' y2='33'/%3E%3C/g%3E%3C/svg%3E");
+  --tex-parchment: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Crect width='160' height='160' fill='%23efe1c4'/%3E%3Cg fill='%23c8b288' opacity='0.22'%3E%3Ccircle cx='18' cy='24' r='1.4'/%3E%3Ccircle cx='64' cy='12' r='1'/%3E%3Ccircle cx='112' cy='38' r='1.8'/%3E%3Ccircle cx='142' cy='18' r='1.1'/%3E%3Ccircle cx='34' cy='76' r='1.2'/%3E%3Ccircle cx='88' cy='68' r='2'/%3E%3Ccircle cx='126' cy='96' r='1.3'/%3E%3Ccircle cx='14' cy='128' r='1.6'/%3E%3Ccircle cx='72' cy='138' r='1.1'/%3E%3Ccircle cx='148' cy='144' r='1.7'/%3E%3C/g%3E%3Cg stroke='%23b99f72' stroke-width='0.7' opacity='0.14'%3E%3Cpath d='M0 40 Q40 36 80 42 T160 39' fill='none'/%3E%3Cpath d='M0 112 Q50 116 100 109 T160 114' fill='none'/%3E%3C/g%3E%3C/svg%3E");
+  --tex-wood-plank: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='120' viewBox='0 0 80 120'%3E%3Crect width='80' height='120' fill='%23543722'/%3E%3Cg stroke='%232e1c10' stroke-width='1.8'%3E%3Cline x1='20' y1='0' x2='20' y2='120'/%3E%3Cline x1='40' y1='0' x2='40' y2='120'/%3E%3Cline x1='60' y1='0' x2='60' y2='120'/%3E%3C/g%3E%3Cg stroke='%236c482e' stroke-width='1' opacity='0.45' fill='none'%3E%3Cpath d='M7 0 Q10 40 6 80 T9 120'/%3E%3Cpath d='M29 0 Q26 50 32 95 T28 120'/%3E%3Cpath d='M51 0 Q54 35 49 75 T52 120'/%3E%3Cpath d='M70 0 Q67 45 73 90 T69 120'/%3E%3C/g%3E%3C/svg%3E");
+  --tex-stone-slab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%23333f4f'/%3E%3Cg fill='%23252f3d' opacity='0.35'%3E%3Ccircle cx='14' cy='22' r='2'/%3E%3Ccircle cx='58' cy='48' r='1.5'/%3E%3Ccircle cx='98' cy='18' r='2.4'/%3E%3Ccircle cx='32' cy='88' r='1.8'/%3E%3Ccircle cx='84' cy='94' r='2.2'/%3E%3C/g%3E%3Cg stroke='%2346556a' stroke-width='0.8' opacity='0.28' fill='none'%3E%3Cpath d='M10 10 L26 18 L34 12'/%3E%3Cpath d='M76 62 L92 70 L106 66'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* ==================== LOW-POWER ATMOSPHERIC ANIMATIONS ==================== */
+@keyframes torchFlicker {
+  0%, 100% { transform: translateX(-50%) scaleY(1) scaleX(1) rotate(-1.5deg); opacity: 0.94; }
+  25% { transform: translateX(-50%) scaleY(1.09) scaleX(0.95) rotate(2deg); opacity: 1; }
+  55% { transform: translateX(-50%) scaleY(0.94) scaleX(1.04) rotate(-2deg); opacity: 0.88; }
+  80% { transform: translateX(-50%) scaleY(1.06) scaleX(0.97) rotate(1.2deg); opacity: 0.97; }
+}
+
+@keyframes torchHaloSway {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.62; }
+  50% { transform: translate(-50%, -50%) scale(1.07); opacity: 0.78; }
+}
+
+@keyframes mistDrift {
+  0% { transform: translate3d(-4%, 0, 0); }
+  50% { transform: translate3d(4%, 0, 0); }
+  100% { transform: translate3d(-4%, 0, 0); }
+}
+
+@keyframes candleUrgent {
+  0%, 100% { transform: scale(1); background: #8c2330; border-color: #f2cf7e; }
+  50% { transform: scale(1.05); background: #b83242; border-color: #fecaca; }
+}
+
+/* Override urgent countdown chip across both games */
+.countdown-pill.countdown-urgent,
+.seat-timer-badge.countdown-urgent,
+.defuse-countdown-badge.countdown-urgent {
+  animation: candleUrgent 0.65s ease-in-out infinite !important;
+  color: #fff5f5 !important;
+}
+
+/* ==================== SHARED CASTLE HALL BACKDROP & TORCHES ==================== */
+.castle-torch {
+  position: absolute;
+  width: 28px;
+  height: 92px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.castle-torch .torch-halo {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242, 184, 75, 0.34) 0%, rgba(216, 132, 42, 0.14) 38%, rgba(216, 132, 42, 0) 70%);
+  animation: torchHaloSway 3.1s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.castle-torch .torch-flame {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: 20px;
+  height: 34px;
+  transform-origin: bottom center;
+  animation: torchFlicker 1.9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.castle-torch .torch-flame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 72%, #fff6cc 0%, #f5b942 42%, #d95d24 84%, transparent 100%);
+  border-radius: 50% 50% 42% 42% / 72% 72% 28% 28%;
+}
+
+.castle-torch .torch-sconce {
+  position: absolute;
+  left: 50%;
+  top: 28px;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 58px;
+}
+
+.castle-torch.delay-2 .torch-flame { animation-delay: -0.75s; animation-duration: 2.2s; }
+.castle-torch.delay-2 .torch-halo { animation-delay: -1.3s; }
+
+/* Drifting floor mist */
+.castle-mist-layer {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 0;
+  height: 150px;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    radial-gradient(ellipse 36% 75% at 22% 100%, rgba(169, 194, 224, 0.16) 0%, transparent 72%),
+    radial-gradient(ellipse 42% 85% at 54% 100%, rgba(154, 182, 214, 0.13) 0%, transparent 75%),
+    radial-gradient(ellipse 34% 70% at 84% 100%, rgba(176, 198, 226, 0.15) 0%, transparent 72%);
+  animation: mistDrift 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* ==================== HOME SCREEN: CASTLE GREAT HALL ==================== */
+#screen-home {
+  position: relative;
+  background-color: var(--castle-slate-dark);
+  background-image: var(--tex-stone-wall);
+  background-size: 120px 60px;
+  padding: 12px 16px 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  justify-content: center;
+}
+
+.castle-hall-scene {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+/* Directional cool vignette + night shadows */
+.castle-hall-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 18%, rgba(86, 128, 178, 0.18) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(11, 16, 24, 0.58) 0%, rgba(11, 16, 24, 0.18) 45%, rgba(11, 16, 24, 0.72) 100%);
+}
+
+/* Central Arched Stained-Glass Window */
+.hall-stained-window {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  transform: translateX(-50%);
+  width: min(360px, 68vw);
+  height: 360px;
+  opacity: 0.78;
+}
+
+.hall-moonlight-beam {
+  position: absolute;
+  left: 50%;
+  top: 120px;
+  transform: translateX(-50%);
+  width: min(680px, 95vw);
+  height: 460px;
+  background: linear-gradient(180deg, rgba(118, 168, 224, 0.15) 0%, rgba(92, 138, 192, 0.04) 68%, transparent 100%);
+  clip-path: polygon(28% 0%, 72% 0%, 100% 100%, 0% 100%);
+}
+
+/* Left & Right Stone Pillars + Hanging Banners */
+.hall-pillar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 68px;
+  background: linear-gradient(90deg, #121821 0%, #2a3647 28%, #1e2734 65%, #0e131b 100%);
+  border-left: 2px solid #090d13;
+  border-right: 2px solid #090d13;
+}
+
+.hall-pillar.left { left: 2.5%; }
+.hall-pillar.right { right: 2.5%; }
+
+.hall-banner {
+  position: absolute;
+  top: 86px;
+  width: 44px;
+  height: 185px;
+  clip-path: polygon(0 0, 100% 0, 100% 82%, 50% 100%, 0 82%);
+  border-top: 5px solid var(--castle-gold);
+  box-shadow: inset 0 0 0 2px rgba(216, 169, 75, 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 26px;
+  color: var(--castle-gold-bright);
+  font-size: 20px;
+}
+
+.hall-banner.banner-left {
+  left: calc(2.5% + 78px);
+  background: linear-gradient(180deg, #741c27 0%, #4d121a 100%);
+}
+
+.hall-banner.banner-right {
+  right: calc(2.5% + 78px);
+  background: linear-gradient(180deg, #1d365c 0%, #11213a 100%);
+}
+
+.castle-hall-scene .torch-hall-left { left: calc(2.5% + 148px); top: 138px; }
+.castle-hall-scene .torch-hall-right { right: calc(2.5% + 148px); top: 138px; }
+
+/* Perspective Flagstone Floor */
+.hall-stone-floor {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 0;
+  height: 210px;
+  background-color: #131a24;
+  background-image:
+    linear-gradient(180deg, #0b1018 0%, rgba(19, 26, 36, 0.65) 26%, #18212e 100%),
+    repeating-linear-gradient(90deg, transparent 0 88px, rgba(9, 13, 19, 0.72) 88px 91px),
+    repeating-linear-gradient(180deg, transparent 0 42px, rgba(9, 13, 19, 0.65) 42px 45px);
+  border-top: 3px solid #090d13;
+  transform: perspective(420px) rotateX(48deg);
+  transform-origin: bottom center;
+}
+
+.platform-hall {
+  position: relative;
+  z-index: 3;
+  max-width: 980px;
+  gap: 12px;
+}
+
+/* Stone-Carved Platform Title Plaque */
+.hall-header {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  align-items: center;
+  gap: 12px;
+}
+
+.hall-brand {
+  position: relative;
+  background-color: #242f3e;
+  background-image: var(--tex-stone-slab);
+  border: 3px solid var(--castle-gold);
+  outline: 3px solid var(--castle-ink);
+  border-radius: 10px;
+  padding: 10px 28px;
+  box-shadow:
+    inset 0 2px 0 rgba(242, 207, 126, 0.35),
+    inset 0 -3px 0 rgba(11, 16, 24, 0.65),
+    0 8px 20px rgba(0, 0, 0, 0.62);
+  gap: 14px;
+}
+
+.hall-brand::before,
+.hall-brand::after {
+  content: '◆';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--castle-gold);
+  font-size: 13px;
+}
+.hall-brand::before { left: 12px; }
+.hall-brand::after { right: 12px; }
+
+.hall-logo {
+  width: 44px;
+  height: 44px;
+  font-size: 24px !important;
+  background: linear-gradient(145deg, #3c2b17 0%, #22170c 100%) !important;
+  border: 2.5px solid var(--castle-gold-bright) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.3), 0 3px 0 var(--castle-ink) !important;
+  border-radius: 10px !important;
+}
+
+.hall-title {
+  font-family: var(--font-castle-display) !important;
+  font-size: 29px !important;
+  font-weight: 800 !important;
+  letter-spacing: 3px;
+  color: #f6e7c4 !important;
+  text-shadow:
+    0 1px 0 #7a581c,
+    0 2px 0 #47320d,
+    0 0 12px rgba(216, 169, 75, 0.38),
+    -1px -1px 0 #7a581c,
+    1px -1px 0 #7a581c !important;
+}
+
+.hall-sub {
+  color: #c7d1df !important;
+  font-size: 12px !important;
+  letter-spacing: 0.8px;
+  font-weight: 600 !important;
+}
+
+/* Parchment Scroll Bar for Unified Nickname & Quick Join */
+.hall-profile-bar {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  background-color: var(--castle-parchment);
+  background-image: var(--tex-parchment);
+  border: 2.5px solid #4e3924 !important;
+  border-radius: 6px;
+  padding: 10px 24px !important;
+  gap: 12px !important;
+  box-shadow:
+    inset 0 0 22px rgba(122, 88, 38, 0.24),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.hall-profile-bar::before,
+.hall-profile-bar::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  width: 18px;
+  background: linear-gradient(90deg, #b89866 0%, #efe0be 38%, #d4b885 75%, #8a6c40 100%);
+  border: 2px solid #3c2a18;
+  border-radius: 9px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+.hall-profile-bar::before { left: -9px; }
+.hall-profile-bar::after { right: -9px; }
+
+.hall-input-group label {
+  font-family: var(--font-castle-display);
+  color: #3d2a18 !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+.hall-input-group input {
+  height: 38px !important;
+  background: #fbf4e4 !important;
+  border: 2px solid #6b5033 !important;
+  border-radius: 6px !important;
+  color: var(--castle-parchment-ink) !important;
+  font-weight: 700 !important;
+}
+
+.hall-input-group input:focus {
+  border-color: var(--castle-gold-dim) !important;
+  box-shadow: 0 0 0 3px rgba(216, 169, 75, 0.28) !important;
+}
+
+#btn-join-room {
+  background: linear-gradient(180deg, #32445e 0%, #1d2a3d 100%);
+  color: #f4e2b8;
+  border: 2px solid var(--castle-gold);
+  box-shadow: 0 3px 0 var(--castle-ink);
+  font-weight: 800;
+}
+
+.hall-section-title {
+  text-align: center;
+  font-family: var(--font-castle-display) !important;
+  font-size: 16px !important;
+  letter-spacing: 3px;
+  color: var(--castle-gold-bright) !important;
+  text-shadow: 0 2px 4px var(--castle-ink) !important;
+}
+
+/* ==================== THREE CASTLE DOORS (GAME CARDS) ==================== */
+.hall-catalog-view {
+  gap: 8px !important;
+}
+
+.game-hall-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.castle-door-tile {
+  position: relative;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  perspective: 950px;
+}
+
+.castle-door-tile.coming-soon {
+  cursor: default;
+}
+
+.door-frame {
+  position: relative;
+  width: 100%;
+  height: 224px;
+  border-radius: 118px 118px 6px 6px;
+  background: #10161f;
+  padding: 10px 10px 0;
+  border: 4px solid #0b1017;
+  box-shadow:
+    0 0 0 2px #3b485b,
+    0 12px 24px rgba(0, 0, 0, 0.68);
+  overflow: hidden;
+  transition: box-shadow 0.25s ease;
+}
+
+/* Stone Archway Keystone & Riveted Surround */
+.door-stone .door-frame {
+  background: #19222e;
+  border-color: #0b1119;
+  box-shadow:
+    0 0 0 2px #586c87,
+    0 0 18px rgba(102, 168, 238, 0.28),
+    0 12px 24px rgba(0, 0, 0, 0.72);
+}
+
+/* Distinct Iron Gate Frame */
+.door-iron .door-frame {
+  background: #14171c;
+  border-color: #07080a;
+  box-shadow:
+    0 0 0 2px #3d434d,
+    inset 0 0 14px rgba(0, 0, 0, 0.85),
+    0 10px 22px rgba(0, 0, 0, 0.7);
+}
+
+/* Light glowing behind the door leaf */
+.door-interior-glow {
+  position: absolute;
+  inset: 8px 8px 0;
+  border-radius: 110px 110px 0 0;
+  opacity: 0.48;
+  transition: opacity 0.28s ease;
+}
+
+.door-wood .door-interior-glow {
+  background: radial-gradient(ellipse at 50% 62%, #ffe39e 0%, #e5932b 52%, #5e2c0c 100%);
+}
+
+.door-stone .door-interior-glow {
+  background: radial-gradient(ellipse at 50% 58%, #d4ecff 0%, #5298eb 46%, #14325c 100%);
+  opacity: 0.78;
+}
+
+.door-iron .door-interior-glow {
+  background: radial-gradient(ellipse at 50% 62%, #323a47 0%, #0e1117 72%);
+  opacity: 0.35;
+}
+
+/* Swinging Door Leaf */
+.door-leaf {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 108px 108px 2px 2px;
+  transform-origin: left center;
+  transform: rotateY(0deg);
+  transition: transform 0.36s cubic-bezier(0.22, 0.8, 0.28, 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.door-wood .door-leaf {
+  background-color: var(--castle-wood);
+  background-image: var(--tex-wood-plank);
+  border: 3px solid #2b1a0e;
+}
+
+/* Carved Ashlar Stone Door with masonry blocks, chisel grain, & blue seam */
+.door-stone .door-leaf {
+  background-color: #344152;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='60' viewBox='0 0 90 60'%3E%3Crect width='90' height='60' fill='%23334154'/%3E%3Cg stroke='%2318202c' stroke-width='2'%3E%3Crect x='1' y='1' width='43' height='28' fill='%233a495e'/%3E%3Crect x='46' y='1' width='43' height='28' fill='%23344357'/%3E%3Crect x='-21' y='31' width='43' height='28' fill='%23324052'/%3E%3Crect x='24' y='31' width='43' height='28' fill='%233d4d63'/%3E%3Crect x='69' y='31' width='43' height='28' fill='%23354458'/%3E%3C/g%3E%3Cg stroke='%23637996' stroke-width='1' opacity='0.35'%3E%3Cline x1='3' y1='3' x2='42' y2='3'/%3E%3Cline x1='48' y1='3' x2='87' y2='3'/%3E%3Cline x1='26' y1='33' x2='65' y2='33'/%3E%3C/g%3E%3C/svg%3E");
+  border: 3px solid #161f2b;
+  box-shadow:
+    inset 0 0 0 2px rgba(138, 194, 255, 0.42),
+    inset 0 0 22px rgba(9, 15, 24, 0.68),
+    0 0 12px rgba(102, 168, 238, 0.55);
+}
+
+/* Distinct Forged-Iron Wrought Grate Door (vertical prison bars + dark void + riveted plate) */
+.door-iron .door-leaf {
+  background:
+    linear-gradient(180deg, rgba(10, 12, 16, 0.35) 0%, rgba(10, 12, 16, 0.8) 100%),
+    repeating-linear-gradient(
+      90deg,
+      #101318 0px,
+      #101318 10px,
+      #4b535e 10px,
+      #6a7482 13px,
+      #252a32 16px,
+      #101318 19px
+    );
+  border: 4px solid #2b3038;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.9);
+}
+
+/* Iron straps with metallic rivets */
+.door-strap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 11px;
+  background:
+    radial-gradient(circle at 14px 5.5px, #b8c2cf 0 2px, #1b2026 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 14px) 5.5px, #b8c2cf 0 2px, #1b2026 2.5px, transparent 3px),
+    radial-gradient(circle at 44px 5.5px, #9aa5b4 0 1.8px, transparent 2.5px),
+    radial-gradient(circle at calc(100% - 44px) 5.5px, #9aa5b4 0 1.8px, transparent 2.5px),
+    linear-gradient(180deg, #4a5462 0%, #1c2128 100%);
+  border-top: 1px solid #758294;
+  border-bottom: 1.5px solid #090b0e;
+}
+.door-strap.top { top: 44%; }
+.door-strap.bot { top: 76%; }
+
+/* Diagonal iron chains overlay on locked iron gate */
+.door-iron-chains {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Brass corner rivets on stone door */
+.door-stone-rivets {
+  position: absolute;
+  inset: 6px;
+  border-radius: 102px 102px 0 0;
+  border: 2px dotted rgba(216, 169, 75, 0.65);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.door-ring {
+  position: absolute;
+  right: 18px;
+  top: 58%;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3.5px solid var(--castle-gold);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
+  z-index: 3;
+}
+
+.door-iron .door-ring {
+  border-color: #6b7280;
+}
+
+/* Hanging Cat-Paw Sign / Enlarged Stone Crest / Lock */
+.door-emblem {
+  position: relative;
+  z-index: 3;
+  width: 82px;
+  height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.door-wood .door-emblem {
+  background: #3a2414;
+  border: 3px solid var(--castle-gold);
+  border-radius: 14px;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.6);
+}
+
+.door-stone .door-emblem {
+  width: 108px;
+  height: 108px;
+  background: radial-gradient(circle at 50% 45%, #233c5e 0%, #142236 72%);
+  border: 3.5px solid #a8d2ff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px var(--castle-gold-dim),
+    0 0 18px rgba(102, 168, 238, 0.48),
+    0 6px 14px rgba(0, 0, 0, 0.72);
+}
+
+.door-iron .door-emblem {
+  width: 78px;
+  height: 78px;
+  background: #171a20;
+  border: 3px solid #7c8796;
+  border-radius: 12px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.8);
+}
+
+.door-bottom-seam {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 7px;
+  pointer-events: none;
+  opacity: 0.82;
+  transition: opacity 0.25s ease, height 0.25s ease;
+}
+
+.door-wood .door-bottom-seam {
+  background: linear-gradient(180deg, transparent, #f7b94c);
+}
+.door-stone .door-bottom-seam {
+  height: 12px;
+  opacity: 0.96;
+  background: linear-gradient(180deg, transparent, #6eb8ff 65%, #d9eeff 100%);
+}
+
+/* Hover & Click Push-Open */
+.castle-door-tile:hover:not(.coming-soon) .door-leaf {
+  transform: rotateY(-16deg);
+}
+.castle-door-tile:hover:not(.coming-soon) .door-interior-glow {
+  opacity: 0.92;
+}
+.castle-door-tile:hover:not(.coming-soon) .door-bottom-seam {
+  opacity: 1;
+  height: 11px;
+}
+.castle-door-tile.door-wood:hover .door-frame {
+  box-shadow: 0 0 0 2px var(--castle-gold), 0 12px 30px rgba(229, 147, 43, 0.28);
+}
+.castle-door-tile.door-stone:hover .door-frame {
+  box-shadow: 0 0 0 2px #86bef5, 0 12px 30px rgba(61, 123, 201, 0.3);
+}
+
+.castle-door-tile.door-opening .door-leaf {
+  transform: rotateY(-78deg) !important;
+  transition: transform 0.34s ease-in !important;
+}
+.castle-door-tile.door-opening .door-interior-glow {
+  opacity: 1 !important;
+}
+
+/* Door Label Plaque Below Archway */
+.door-plaque {
+  width: 100%;
+  background-color: var(--castle-parchment);
+  background-image: var(--tex-parchment);
+  color: var(--castle-parchment-ink);
+  border: 2.5px solid #453220;
+  outline: 2px solid var(--castle-ink);
+  border-radius: 8px;
+  padding: 9px 12px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.castle-door-tile.coming-soon .door-plaque {
+  background: #2b3340;
+  color: #adb7c4;
+  border-color: #465060;
+}
+
+.door-plaque-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.door-plaque-title {
+  margin: 0;
+  font-family: var(--font-castle-display);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.door-plaque-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1.5px solid #2b1f14;
+  background: var(--castle-gold-bright);
+  color: #241a10;
+}
+
+.door-stone .door-plaque-badge {
+  background: #1f395c;
+  color: #dcecff;
+  border-color: #0e1a2b;
+}
+
+.coming-soon .door-plaque-badge {
+  background: #3d4654;
+  color: #cbd5e1;
+  border-color: #1f242c;
+}
+
+.door-plaque-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.38;
+  text-align: left;
+  color: #473626;
+  flex: 1;
+}
+
+.coming-soon .door-plaque-desc {
+  color: #9aa5b4;
+}
+
+.door-plaque-cta {
+  margin-top: 4px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-family: var(--font-castle-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  border: 2px solid #23180f;
+}
+
+.door-wood .door-plaque-cta {
+  background: linear-gradient(180deg, #e5ad42 0%, #bd7d1f 100%);
+  color: #211509;
+}
+
+.door-stone .door-plaque-cta {
+  background: linear-gradient(180deg, #27446d 0%, #162944 100%);
+  color: #f4e3bc;
+  border-color: var(--castle-gold);
+}
+
+.coming-soon .door-plaque-cta {
+  background: #1f252e;
+  color: #7c8796;
+  border-color: #363e4a;
+}
+
+/* Selected Game Entry Parchment Panel */
+.game-entry-panel {
+  background-color: var(--castle-parchment) !important;
+  background-image: var(--tex-parchment) !important;
+  border: 3px solid var(--castle-gold-dim) !important;
+  outline: 3px solid var(--castle-ink);
+  border-radius: 12px !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65) !important;
+}
+
+.entry-game-title {
+  font-family: var(--font-castle-display) !important;
+}
+
+/* ==================== SHARED LOBBY & UNIFIED TOPBAR / LOGS ==================== */
+#screen-lobby {
+  background-color: var(--castle-slate-dark);
+  background-image: var(--tex-stone-wall);
+  background-size: 120px 60px;
+}
+
+.lobby-container {
+  background-color: var(--castle-parchment) !important;
+  background-image: var(--tex-parchment) !important;
+  border: 3px solid #4a3520 !important;
+  outline: 3px solid var(--castle-ink);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.68) !important;
+}
+
+/* Unified Castle Slate + Gold Topbar */
+.game-topbar {
+  background-color: var(--castle-slate-dark) !important;
+  background-image: linear-gradient(180deg, #1d2633 0%, #121821 100%) !important;
+  border-bottom: 3px solid var(--castle-gold-dim) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.game-topbar .room-ticket-mini {
+  background: var(--castle-parchment) !important;
+  color: var(--castle-parchment-ink) !important;
+  border: 2px solid var(--castle-gold) !important;
+}
+
+.game-topbar .wood-chip {
+  background: #253040 !important;
+  border: 2px solid #59697f !important;
+  color: #efe1c4 !important;
+}
+
+.game-topbar .wood-chip.alive {
+  border-color: var(--castle-gold-dim) !important;
+}
+
+/* Unified Parchment / Wood Sidebar Logs */
+.sidebar-panel {
+  background-color: #171f2a !important;
+  background-image: var(--tex-stone-wall) !important;
+  background-size: 96px 48px !important;
+  border-left: 3px solid var(--castle-gold-dim) !important;
+}
+
+.sidebar-header {
+  background: rgba(14, 19, 27, 0.88) !important;
+  border-bottom: 2px solid #3c485a !important;
+}
+
+.sidebar-tab {
+  font-family: var(--font-castle-display);
+  font-weight: 700 !important;
+  color: #c2ccd9 !important;
+}
+
+.sidebar-tab.active {
+  background: var(--castle-parchment) !important;
+  color: var(--castle-parchment-ink) !important;
+  border-color: var(--castle-gold-dim) !important;
+}
+
+.log-item {
+  background: rgba(239, 225, 196, 0.94) !important;
+  color: var(--castle-parchment-ink) !important;
+  border: 1.5px solid #5e472f !important;
+  border-left-width: 5px !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+.log-item .log-time {
+  color: #6b5239 !important;
+  font-weight: 700;
+}
+
+.log-item.tone-danger { border-left-color: var(--castle-wine-bright) !important; background: #f8e5e7 !important; }
+.log-item.tone-success { border-left-color: var(--castle-moss-bright) !important; background: #e6f2e8 !important; }
+.log-item.tone-highlight { border-left-color: var(--castle-gold) !important; background: #fbf1d6 !important; }
+.log-item.tone-warn { border-left-color: #c97a24 !important; background: #faeedc !important; }
+
+/* Shared Table Arena Castle Torches (both games) */
+.table-column {
+  position: relative;
+  background-color: var(--castle-slate-dark);
+  background-image: var(--tex-stone-wall);
+  background-size: 120px 60px;
+}
+
+.arena-torch {
+  top: 16px;
+  z-index: 2;
+  transform: scale(0.72);
+  transform-origin: top center;
+}
+.arena-torch.left { left: 10px; }
+.arena-torch.right { right: 10px; }
+
+/* ==================== BOMB CAT CASTLE OUTER FRAME (KEEP GREEN FELT & CARDS!) ==================== */
+#app.theme-bomb-cat {
+  background-color: var(--castle-slate-dark);
+  background-image: var(--tex-stone-wall);
+}
+
+#app.theme-bomb-cat .table-arena {
+  background: transparent;
+}
+
+#app.theme-bomb-cat .table-wood-frame {
+  box-shadow:
+    0 0 0 3px #141a22,
+    0 0 0 5px rgba(216, 169, 75, 0.42),
+    0 16px 34px rgba(0, 0, 0, 0.68);
+}
+
+/* Bomb Cat bottom dock framed in dark castle timber & brass */
+#app.theme-bomb-cat .hand-dock {
+  background-color: #21160e;
+  background-image: var(--tex-wood-plank);
+  border-top: 3px solid var(--castle-gold-dim);
+}
+
+/* ==================== MOBILE PORTRAIT (<= 900px) ==================== */
+@media (max-width: 900px) {
+  #screen-home {
+    justify-content: flex-start;
+  }
+
+  .hall-pillar,
+  .hall-banner,
+  .castle-hall-scene .castle-torch,
+  .arena-torch {
+    display: none;
+  }
+
+  .hall-brand {
+    padding: 12px 22px;
+  }
+
+  .hall-title {
+    font-size: 25px !important;
+    letter-spacing: 1.5px;
+  }
+
+  .hall-profile-bar {
+    padding: 12px 18px !important;
+  }
+
+  .game-hall-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .door-frame {
+    height: 190px;
+  }
+
+  .door-emblem {
+    width: 72px;
+    height: 72px;
+  }
+}

@@ -1,0 +1,184 @@
+(() => {
+  const SFX_KEY = 'platform_sfx_enabled_v1';
+  let soundEnabled = true;
+  try {
+    const saved = localStorage.getItem(SFX_KEY) ?? localStorage.getItem('bombcat_sfx_enabled_v1');
+    if (saved === '0') soundEnabled = false;
+  } catch (_) {}
+
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!soundEnabled) return null;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration, type = 'sine', volume = 0.12, delay = 0, slideTo = null) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    } catch (_) {}
+  }
+
+  function playNoiseBurst(duration, volume = 0.16, delay = 0, filterFreq = 800) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    try {
+      const sampleRate = ctx.sampleRate;
+      const length = Math.floor(sampleRate * duration);
+      const buffer = ctx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (length * 0.45));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = filterFreq;
+      const gain = ctx.createGain();
+      gain.gain.value = volume;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(ctx.currentTime + delay);
+    } catch (_) {}
+  }
+
+  window.PlatformSFX = {
+    isEnabled() {
+      return soundEnabled;
+    },
+    toggle() {
+      soundEnabled = !soundEnabled;
+      try {
+        localStorage.setItem(SFX_KEY, soundEnabled ? '1' : '0');
+      } catch (_) {}
+      if (soundEnabled) this.emote();
+      return soundEnabled;
+    },
+    deal() {
+      playNoiseBurst(0.06, 0.08, 0, 1800);
+      playTone(420, 0.05, 'triangle', 0.07, 0);
+    },
+    playCard() {
+      playNoiseBurst(0.07, 0.09, 0, 1600);
+      playTone(480, 0.08, 'triangle', 0.12, 0, 660);
+    },
+    drawCard() {
+      playNoiseBurst(0.06, 0.08, 0, 2000);
+      playTone(540, 0.08, 'sine', 0.1, 0.02, 720);
+    },
+    nopeSlam() {
+      playNoiseBurst(0.22, 0.24, 0, 320);
+      playTone(135, 0.24, 'triangle', 0.26, 0, 42);
+      playTone(310, 0.16, 'sawtooth', 0.12, 0.02, 180);
+    },
+    attack() {
+      playTone(720, 0.09, 'square', 0.1, 0, 520);
+      playTone(980, 0.13, 'square', 0.11, 0.08, 660);
+    },
+    bomb() {
+      playNoiseBurst(0.65, 0.3, 0, 420);
+      playTone(150, 0.45, 'sawtooth', 0.22, 0, 36);
+      playTone(92, 0.55, 'square', 0.18, 0.08, 30);
+    },
+    defuseRelief() {
+      playNoiseBurst(0.07, 0.16, 0, 3400);
+      playTone(900, 0.05, 'square', 0.08, 0.02, 420);
+      playTone(523, 0.16, 'sine', 0.12, 0.15, 659);
+      playTone(659, 0.22, 'triangle', 0.13, 0.26, 784);
+      playNoiseBurst(0.32, 0.07, 0.28, 900);
+    },
+    voteCast() {
+      playTone(580, 0.07, 'triangle', 0.1, 0, 720);
+    },
+    questSuccess() {
+      playTone(523, 0.12, 'triangle', 0.13, 0);
+      playTone(659, 0.14, 'triangle', 0.13, 0.1);
+      playTone(784, 0.22, 'triangle', 0.15, 0.2);
+    },
+    questFail() {
+      playTone(260, 0.18, 'sawtooth', 0.14, 0, 180);
+      playTone(185, 0.28, 'sawtooth', 0.16, 0.16, 110);
+    },
+    emote() {
+      playTone(680, 0.06, 'sine', 0.08, 0);
+      playTone(880, 0.07, 'sine', 0.08, 0.05);
+    },
+    tick(urgentLow = false) {
+      playTone(urgentLow ? 1050 : 840, 0.045, 'sine', 0.08, 0);
+    },
+    win() {
+      playTone(523, 0.13, 'triangle', 0.14, 0);
+      playTone(659, 0.13, 'triangle', 0.14, 0.11);
+      playTone(784, 0.13, 'triangle', 0.14, 0.22);
+      playTone(1046, 0.3, 'triangle', 0.16, 0.33);
+    },
+    doorOpen() {
+      // Low heavy wooden/stone creak + soft warm chime
+      playNoiseBurst(0.28, 0.14, 0, 420);
+      playTone(145, 0.26, 'sawtooth', 0.08, 0, 98);
+      playTone(220, 0.22, 'triangle', 0.07, 0.06, 175);
+      playTone(392, 0.18, 'sine', 0.06, 0.18, 523);
+    },
+    cardFlip() {
+      // Crisp parchment rustle
+      playNoiseBurst(0.09, 0.13, 0, 2400);
+      playTone(620, 0.06, 'triangle', 0.07, 0.01, 440);
+    },
+    shieldReveal() {
+      // Metallic shield clank reveal
+      playNoiseBurst(0.11, 0.15, 0, 1400);
+      playTone(310, 0.16, 'triangle', 0.14, 0, 220);
+      playTone(520, 0.14, 'square', 0.06, 0.03, 410);
+      playTone(740, 0.12, 'sine', 0.06, 0.06, 620);
+    },
+    waxSeal() {
+      // Heavy muffled thud pressing warm wax seal
+      playNoiseBurst(0.12, 0.18, 0, 520);
+      playTone(125, 0.18, 'sine', 0.2, 0, 58);
+      playTone(290, 0.08, 'triangle', 0.07, 0.05, 190);
+    },
+    daggerDrop() {
+      // Sharp blade whoosh + resonant steel strike
+      playNoiseBurst(0.16, 0.22, 0, 3800);
+      playTone(1180, 0.14, 'sawtooth', 0.08, 0, 340);
+      playNoiseBurst(0.18, 0.26, 0.14, 720);
+      playTone(165, 0.34, 'triangle', 0.22, 0.14, 52);
+    },
+    alertWarn() {
+      playTone(760, 0.09, 'square', 0.11, 0, 880);
+      playTone(760, 0.09, 'square', 0.11, 0.12, 880);
+    },
+    shieldBlock() {
+      playNoiseBurst(0.14, 0.18, 0, 1900);
+      playTone(440, 0.18, 'triangle', 0.16, 0, 880);
+      playTone(660, 0.24, 'sine', 0.14, 0.06, 990);
+    },
+    coinFlip() {
+      playTone(1320, 0.06, 'sine', 0.1, 0, 1760);
+      playTone(1540, 0.06, 'sine', 0.09, 0.09, 2090);
+      playTone(1760, 0.16, 'triangle', 0.12, 0.18, 1320);
+    }
+  };
+})();

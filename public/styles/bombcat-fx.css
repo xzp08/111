@@ -1,0 +1,319 @@
+/* ==================== BOMB CAT PRESENTATION FX & 8 EXPANSION CARDS ==================== */
+
+/* 8 Expansion Card Colors (Full solid vivid fills matching existing cards) */
+.game-card[data-card-type="copycat"] { background: #8b5cf6; border-color: #2e1065; color: #ffffff; }
+.game-card[data-card-type="shield"] { background: #2563eb; border-color: #172554; color: #ffffff; }
+.game-card[data-card-type="swap"] { background: #f59e0b; border-color: #78350f; color: #1f1712; }
+.game-card[data-card-type="peek"] { background: #06b6d4; border-color: #164e63; color: #082f49; }
+.game-card[data-card-type="clover"] { background: #16a34a; border-color: #052e16; color: #ffffff; }
+.game-card[data-card-type="pass_bomb"] { background: #ea580c; border-color: #431407; color: #ffffff; }
+.game-card[data-card-type="seal"] { background: #475569; border-color: #0f172a; color: #f8fafc; }
+.game-card[data-card-type="coin"] { background: #ca8a04; border-color: #422006; color: #fefce8; }
+
+.game-card.shield-highlight {
+  filter: none !important;
+  opacity: 1 !important;
+  transform: translateY(-10px) scale(1.06);
+  box-shadow: 0 0 0 3px #93c5fd, 0 0 18px rgba(59, 130, 246, 0.8) !important;
+  cursor: pointer !important;
+}
+
+/* Central Stage Queue Overlay (Enlarged card showcase for 1s) */
+.bc-stage-overlay {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  z-index: 165;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.bc-stage-banner {
+  background: rgba(17, 24, 39, 0.94);
+  color: #fde68a;
+  border: 2.5px solid #f59e0b;
+  border-radius: 99px;
+  padding: 5px 16px;
+  font-size: 14.5px;
+  font-weight: 900;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  margin-bottom: 24px;
+}
+
+.bc-stage-card-slot {
+  transform: scale(1.32);
+  transform-origin: center center;
+  animation: stagePopIn 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15) forwards;
+}
+
+.bc-stage-card-slot.shattered {
+  animation: cardShatter 0.55s ease-out forwards !important;
+}
+
+@keyframes stagePopIn {
+  0% { transform: scale(0.45) rotate(-10deg); opacity: 0; }
+  100% { transform: scale(1.32) rotate(0deg); opacity: 1; }
+}
+
+@keyframes cardShatter {
+  0% { transform: scale(1.32); filter: grayscale(0); opacity: 1; }
+  35% { transform: scale(1.24) rotate(-6deg); filter: grayscale(1) contrast(1.4); opacity: 0.9; }
+  100% { transform: scale(0.6) translateY(40px) rotate(18deg); filter: grayscale(1); opacity: 0; }
+}
+
+.bc-stage-desc {
+  background: rgba(250, 244, 230, 0.96);
+  color: #1f1712;
+  border: 2px solid #1f1712;
+  border-radius: 10px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  margin-top: 20px;
+}
+
+/* Targeting Arrow Light-Ribbon SVG */
+.target-ribbon-outer {
+  fill: none;
+  stroke: rgba(239, 68, 68, 0.55);
+  stroke-width: 14;
+  stroke-linecap: round;
+  animation: ribbonFade 1.5s ease-out forwards;
+}
+
+.target-ribbon-inner {
+  fill: none;
+  stroke: #fde047;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 14 8;
+  animation: ribbonDash 0.45s linear infinite, ribbonFade 1.5s ease-out forwards;
+}
+
+@keyframes ribbonDash {
+  to { stroke-dashoffset: -22; }
+}
+
+@keyframes ribbonFade {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Target Seat Shake + Red Ring + 3s Last-Targeted Highlight */
+@keyframes seatTargetShake {
+  0%, 100% { transform: translate(-50%, -50%); }
+  20% { transform: translate(calc(-50% - 7px), -50%) rotate(-3deg); }
+  40% { transform: translate(calc(-50% + 7px), -50%) rotate(3deg); }
+  60% { transform: translate(calc(-50% - 5px), -50%) rotate(-2deg); }
+  80% { transform: translate(calc(-50% + 5px), -50%) rotate(2deg); }
+}
+
+.opponent-seat.seat-targeted-shake {
+  animation: seatTargetShake 0.42s ease-in-out !important;
+  box-shadow: 0 0 0 4px #ef4444, 0 0 24px rgba(239, 68, 68, 0.85) !important;
+  z-index: 30 !important;
+}
+
+.opponent-seat.seat-last-targeted {
+  box-shadow: 0 0 0 3px #f87171, 0 0 16px rgba(239, 68, 68, 0.55) !important;
+}
+
+/* Strong Victim Alert Banner */
+.bc-target-alert-banner {
+  position: fixed;
+  left: 50%;
+  top: 58px;
+  transform: translateX(-50%);
+  z-index: 210;
+  background: linear-gradient(135deg, #991b1b 0%, #7f1d1d 100%);
+  color: #fff5f5;
+  border: 3px solid #fde047;
+  border-radius: 14px;
+  padding: 10px 20px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  text-align: center;
+  min-width: min(360px, 92vw);
+  animation: alertBounce 0.3s ease-out;
+}
+
+@keyframes alertBounce {
+  0% { transform: translate(-50%, -18px) scale(0.92); opacity: 0; }
+  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+
+.bc-alert-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.bc-alert-desc {
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+/* Shield Response Banner (5s window) */
+.shield-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 206px;
+  transform: translateX(-50%);
+  z-index: 205;
+  width: min(440px, 92vw);
+  background: linear-gradient(160deg, #1e3a8a 0%, #172554 100%);
+  border: 3px solid #93c5fd;
+  border-radius: 16px;
+  padding: 12px 16px;
+  color: #eff6ff;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+}
+
+.shield-banner-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.btn-shield-use {
+  flex: 1;
+  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 100%);
+  color: #ffffff;
+  border: 2.5px solid #dbeafe;
+  font-weight: 900;
+}
+
+/* Shield Block Stamp FX */
+.shield-stamp-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 220;
+}
+
+.shield-stamp-box {
+  background: rgba(30, 58, 138, 0.94);
+  color: #dbeafe;
+  border: 5px solid #93c5fd;
+  border-radius: 20px;
+  padding: 16px 34px;
+  font-size: 36px;
+  font-weight: 900;
+  box-shadow: 0 0 36px rgba(59, 130, 246, 0.8);
+  animation: shieldSlam 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
+
+@keyframes shieldSlam {
+  0% { transform: scale(2.2); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* 3D Coin Flip Overlay */
+.coin-fx-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(10, 14, 22, 0.55);
+  pointer-events: none;
+  z-index: 230;
+}
+
+.coin-disc {
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fef08a 0%, #eab308 60%, #854d0e 100%);
+  border: 5px solid #fef9c3;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 52px;
+  animation: coinSpin 0.9s cubic-bezier(0.2, 0.7, 0.25, 1) forwards;
+}
+
+.coin-disc.tails {
+  background: radial-gradient(circle at 35% 30%, #fca5a5 0%, #dc2626 60%, #7f1d1d 100%);
+  border-color: #fee2e2;
+}
+
+@keyframes coinSpin {
+  0% { transform: translateY(120px) rotateY(0deg) scale(0.6); }
+  50% { transform: translateY(-90px) rotateY(720deg) scale(1.25); }
+  100% { transform: translateY(0) rotateY(1440deg) scale(1); }
+}
+
+.coin-caption {
+  background: #111827;
+  color: #fde68a;
+  border: 2.5px solid #eab308;
+  border-radius: 99px;
+  padding: 6px 20px;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+/* Seat Status Icon Pills (Sealed, Shield, Extra Turns) */
+.bc-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 900;
+  border: 1.5px solid #1f1712;
+  cursor: pointer;
+}
+
+.bc-status-chip.sealed { background: #334155; color: #f1f5f9; }
+.bc-status-chip.shield { background: #2563eb; color: #eff6ff; }
+.bc-status-chip.extra-turn { background: #ea580c; color: #fff7ed; }
+
+.opponent-seat.is-sealed {
+  box-shadow: 0 0 0 2.5px #64748b, inset 0 0 18px rgba(15, 23, 42, 0.55) !important;
+}
+
+/* Clover Modal Cards */
+.clover-cards-row {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+
+.clover-pos-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* Nope Stack History Badge */
+.nope-stack-sub {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  margin-top: 4px;
+  letter-spacing: 0.5px;
+}
+
+.discard-slot.shattered {
+  animation: cardShatter 0.55s ease-out;
+}

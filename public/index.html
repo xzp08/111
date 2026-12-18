@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>聚会桌游小游戏平台 · 拆弹猫 / 圆桌骑士</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Noto+Serif+SC:wght@600;700;900&family=ZCOOL+KuaiLe&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles/castle.css" />
+  <link rel="stylesheet" href="/styles/bombcat-fx.css" />
+  <link rel="stylesheet" href="/styles/avalon.css" />
+</head>
+<body>
+  <div id="app" class="theme-bomb-cat">
+    <!-- Full-screen Bomb Red Flash Overlay -->
+    <div id="bomb-fx-overlay" class="bomb-fx-overlay" aria-hidden="true"></div>
+
+    <!-- Center Stamp Overlay (Nope! Slam + Odd/Even Stack) -->
+    <div id="nope-stamp-overlay" class="nope-stamp-overlay hidden" aria-hidden="true">
+      <div id="nope-stamp-box" class="nope-stamp-box">
+        <span id="nope-stamp-text">否决！</span>
+        <span id="nope-stack-sub" class="nope-stack-sub"></span>
+      </div>
+    </div>
+
+    <!-- Central Card Play Stage Queue Overlay -->
+    <div id="bc-stage-overlay" class="bc-stage-overlay hidden" aria-hidden="true">
+      <div id="bc-stage-banner" class="bc-stage-banner"></div>
+      <div id="bc-stage-card-slot" class="bc-stage-card-slot"></div>
+      <div id="bc-stage-desc" class="bc-stage-desc"></div>
+    </div>
+
+    <!-- Strong Victim Alert Banner -->
+    <div id="bc-target-alert-banner" class="bc-target-alert-banner hidden" role="alert">
+      <div id="bc-alert-title" class="bc-alert-title"></div>
+      <div id="bc-alert-desc" class="bc-alert-desc"></div>
+    </div>
+
+    <!-- Shield Block Stamp Overlay -->
+    <div id="shield-stamp-overlay" class="shield-stamp-overlay hidden" aria-hidden="true">
+      <div id="shield-stamp-box" class="shield-stamp-box">🛡️ 护盾抵消！</div>
+    </div>
+
+    <!-- 3D Coin Flip Overlay -->
+    <div id="coin-fx-overlay" class="coin-fx-overlay hidden" aria-hidden="true">
+      <div id="coin-disc" class="coin-disc">🪙</div>
+      <div id="coin-caption" class="coin-caption">抛掷命运硬币...</div>
+    </div>
+
+    <!-- Defuse Wire-Cut FX Overlay -->
+    <div id="defuse-fx-overlay" class="defuse-fx-overlay hidden" aria-hidden="true">
+      <div class="defuse-fx-card">
+        <div class="wire-scene">
+          <div class="wire-left"></div>
+          <div class="wire-spark">✦</div>
+          <div class="wire-right"></div>
+          <div class="scissors-snip">✂️</div>
+        </div>
+        <div class="defuse-fx-label">剪线成功 · 化险为夷！</div>
+      </div>
+    </div>
+
+    <!-- Flying Cards & Lightning Layer -->
+    <div id="fx-flight-layer" class="fx-flight-layer" aria-hidden="true"></div>
+    <svg id="fx-bolt-layer" class="fx-bolt-layer" aria-hidden="true"></svg>
+
+    <!-- Confetti Layer (Victory Celebration) -->
+    <div id="confetti-layer" class="confetti-layer hidden" aria-hidden="true"></div>
+
+    <!-- ==================== PLATFORM GAME HALL (HOME SCREEN) ==================== -->
+    <section id="screen-home" class="screen active">
+      <!-- Illustrated Castle Great Hall Backdrop (Pure SVG/CSS) -->
+      <div class="castle-hall-scene" aria-hidden="true">
+        <div class="hall-moonlight-beam"></div>
+        <svg class="hall-stained-window" viewBox="0 0 260 320" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M22 318 V142 C22 68 78 16 130 8 C182 16 238 68 238 142 V318 Z" fill="#132238" stroke="#0a0f17" stroke-width="10"/>
+          <path d="M34 314 V144 C34 78 84 30 130 22 C176 30 226 78 226 144 V314 Z" fill="#1d385c"/>
+          <circle cx="130" cy="112" r="46" fill="#2e5c94" stroke="#0e1622" stroke-width="6"/>
+          <circle cx="130" cy="112" r="24" fill="#6aa5e3" stroke="#0e1622" stroke-width="4" opacity="0.72"/>
+          <path d="M130 22 V314 M34 176 H226 M34 244 H226 M82 144 V314 M178 144 V314" stroke="#0e1622" stroke-width="5"/>
+          <path d="M130 66 L142 112 L130 158 L118 112 Z" fill="#d8a94b" opacity="0.42"/>
+          <path d="M84 112 L130 100 L176 112 L130 124 Z" fill="#9bc7f5" opacity="0.5"/>
+          <rect x="40" y="182" width="36" height="56" fill="#2b4c7a" opacity="0.75"/>
+          <rect x="184" y="182" width="36" height="56" fill="#2b4c7a" opacity="0.75"/>
+          <rect x="88" y="182" width="36" height="56" fill="#5e2130" opacity="0.52"/>
+          <rect x="136" y="182" width="36" height="56" fill="#5e2130" opacity="0.52"/>
+        </svg>
+        <div class="hall-pillar left"></div>
+        <div class="hall-pillar right"></div>
+        <div class="hall-banner banner-left">⚔️</div>
+        <div class="hall-banner banner-right">🛡️</div>
+        <div class="castle-torch torch-hall-left">
+          <div class="torch-halo"></div>
+          <div class="torch-flame"></div>
+          <svg class="torch-sconce" viewBox="0 0 24 64"><path d="M4 6 H20 L16 20 H8 Z" fill="#2c323b" stroke="#0b0f14" stroke-width="2"/><rect x="9.5" y="20" width="5" height="34" fill="#3a2819" stroke="#0b0f14" stroke-width="1.8"/><rect x="6" y="28" width="12" height="5" rx="2" fill="#8a6827" stroke="#0b0f14" stroke-width="1.5"/></svg>
+        </div>
+        <div class="castle-torch torch-hall-right delay-2">
+          <div class="torch-halo"></div>
+          <div class="torch-flame"></div>
+          <svg class="torch-sconce" viewBox="0 0 24 64"><path d="M4 6 H20 L16 20 H8 Z" fill="#2c323b" stroke="#0b0f14" stroke-width="2"/><rect x="9.5" y="20" width="5" height="34" fill="#3a2819" stroke="#0b0f14" stroke-width="1.8"/><rect x="6" y="28" width="12" height="5" rx="2" fill="#8a6827" stroke="#0b0f14" stroke-width="1.5"/></svg>
+        </div>
+        <div class="hall-stone-floor"></div>
+        <div class="castle-mist-layer"></div>
+      </div>
+
+      <div class="platform-hall">
+        <header class="hall-header">
+          <div class="hall-brand">
+            <span class="hall-logo">🎲</span>
+            <div>
+              <h1 class="brand-title hall-title">桌游小游戏平台</h1>
+              <p class="brand-subtitle hall-sub">浏览器即开即玩 · 同一昵称畅玩全场联机桌游</p>
+            </div>
+          </div>
+
+          <!-- Unified Platform Nickname & Quick Join Bar -->
+          <div class="hall-profile-bar">
+            <div class="hall-input-group">
+              <label for="input-nickname">你的昵称（全平台共用）</label>
+              <input
+                id="input-nickname"
+                type="text"
+                maxlength="14"
+                placeholder="例如：阿橘、梅林、拆弹专家..."
+                autocomplete="off"
+              />
+            </div>
+            <div class="hall-input-group hall-join-group">
+              <label for="input-room-code">有房间码？直接加入 / 重连</label>
+              <div class="join-row">
+                <input
+                  id="input-room-code"
+                  type="text"
+                  maxlength="6"
+                  placeholder="6位房间码"
+                  autocomplete="off"
+                />
+                <button id="btn-join-room" class="btn btn-secondary">加入房间</button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- View A: Game Cards Catalog -->
+        <div id="hall-catalog-view" class="hall-catalog-view">
+          <div class="hall-section-title">选择一款桌游开始建房</div>
+          <div id="game-hall-grid" class="game-hall-grid"></div>
+        </div>
+
+        <!-- View B: Selected Game Create / Join Subpanel -->
+        <div id="game-entry-panel" class="game-entry-panel hidden">
+          <div class="entry-top-row">
+            <button id="btn-back-hall" class="btn btn-wood btn-sm" type="button">← 返回游戏大厅</button>
+            <button id="btn-home-rules" class="btn btn-wood btn-sm" type="button">📖 查看玩法规则</button>
+          </div>
+
+          <div class="entry-hero">
+            <div id="entry-game-icon" class="entry-game-icon">💣🐱</div>
+            <div>
+              <h2 id="entry-game-title" class="entry-game-title">拆弹猫</h2>
+              <p id="entry-game-subtitle" class="entry-game-subtitle">4–8 人实时联机桌面卡牌</p>
+            </div>
+          </div>
+
+          <button id="btn-create-room" class="btn btn-primary btn-lg btn-block" type="button">
+            🐾 创建新房间
+          </button>
+
+          <p class="reconnect-hint">
+            🎟️ 建房后将生成 6 位房间码与扫码二维码；断线或刷新页面输入相同<strong>房间码 + 昵称</strong>即可恢复原座位。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SHARED LOBBY SCREEN ==================== -->
+    <section id="screen-lobby" class="screen">
+      <div class="lobby-container">
+        <div class="lobby-header">
+          <div class="lobby-ticket-wrap">
+            <div class="lobby-label">
+              <span id="lobby-game-badge" class="lobby-game-pill">💣🐱 拆弹猫</span>
+              <span>🎟️ 房间入场票据（发给好友加入）</span>
+            </div>
+            <div class="lobby-code-row">
+              <button id="btn-copy-code" class="room-ticket-big" type="button" title="点击复制房间码">
+                <span class="ticket-stub">ROOM</span>
+                <span id="lobby-room-code" class="room-code-big">------</span>
+                <span class="ticket-copy-hint">复制</span>
+              </button>
+              <button id="btn-copy-link" class="btn btn-wood btn-sm">🔗 复制邀请链接</button>
+            </div>
+          </div>
+
+          <div class="lobby-header-right">
+            <div id="lobby-qr-card" class="lobby-qr-card" title="手机扫码直接加入本房间">
+              <img id="lobby-qr-img" alt="房间二维码" />
+              <span>📱 扫码进房</span>
+            </div>
+            <button id="btn-lobby-leave" class="btn btn-danger-outline btn-sm">🚪 离开房间</button>
+          </div>
+        </div>
+
+        <div class="lobby-status-bar">
+          <span id="lobby-count-text" class="wood-plaque-inline">当前 0 / 8 人（至少 4 人开始）</span>
+          <div class="lobby-tools-right">
+            <button id="btn-add-bot" class="btn btn-emerald btn-sm hidden">🤖 添加电脑</button>
+            <button id="btn-lobby-rules" class="btn btn-wood btn-sm">📖 规则说明</button>
+          </div>
+        </div>
+
+        <!-- Dynamic Per-Game Settings Bar -->
+        <div id="lobby-settings-bar" class="lobby-settings-bar"></div>
+
+        <div id="lobby-players-grid" class="lobby-players-grid"></div>
+
+        <div class="lobby-actions">
+          <button id="btn-start-game" class="btn btn-primary btn-lg btn-block" disabled>
+            🚀 开始游戏
+          </button>
+          <p id="lobby-wait-tip" class="lobby-wait-tip hidden">
+            ⏳ 等待房主点击开始游戏...
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SHARED GAME TABLE SCREEN ==================== -->
+    <section id="screen-game" class="screen">
+      <header class="game-topbar">
+        <div class="topbar-left">
+          <button id="btn-topbar-code" class="room-ticket-mini" type="button" title="点击复制房间码">
+            <span class="ticket-mini-label">🎟️ 房</span>
+            <strong id="game-room-code">------</strong>
+          </button>
+          <span id="game-name-badge" class="wood-chip hide-xs">拆弹猫</span>
+          <span id="game-round-badge" class="wood-chip hide-xs">第 1 局</span>
+          <span id="game-alive-badge" class="wood-chip alive">存活 0/0</span>
+          <span id="top-countdown-pill" class="wood-chip countdown-pill hidden">⏱️ 60s</span>
+        </div>
+        <div class="topbar-right">
+          <button id="btn-sound-toggle" class="btn btn-wood btn-xs" title="开启/关闭音效">🔊 音效</button>
+          <button id="btn-game-rules" class="btn btn-wood btn-xs">📖 规则</button>
+          <button id="btn-mobile-log" class="btn btn-wood btn-xs mobile-only">📜 日志</button>
+          <button id="btn-game-leave" class="btn btn-danger-outline btn-xs">退出</button>
+        </div>
+      </header>
+
+      <div class="game-body">
+        <!-- Main Table + Bottom Dock Column -->
+        <main class="table-column">
+          <!-- Shared Round Table Arena -->
+          <div id="table-arena" class="table-arena">
+            <!-- Flanking Castle Wall Torches (Shared Frame for Bomb Cat & Avalon) -->
+            <div class="castle-torch arena-torch left" aria-hidden="true">
+              <div class="torch-halo"></div>
+              <div class="torch-flame"></div>
+              <svg class="torch-sconce" viewBox="0 0 24 64"><path d="M4 6 H20 L16 20 H8 Z" fill="#2c323b" stroke="#0b0f14" stroke-width="2"/><rect x="9.5" y="20" width="5" height="34" fill="#3a2819" stroke="#0b0f14" stroke-width="1.8"/><rect x="6" y="28" width="12" height="5" rx="2" fill="#8a6827" stroke="#0b0f14" stroke-width="1.5"/></svg>
+            </div>
+            <div class="castle-torch arena-torch right delay-2" aria-hidden="true">
+              <div class="torch-halo"></div>
+              <div class="torch-flame"></div>
+              <svg class="torch-sconce" viewBox="0 0 24 64"><path d="M4 6 H20 L16 20 H8 Z" fill="#2c323b" stroke="#0b0f14" stroke-width="2"/><rect x="9.5" y="20" width="5" height="34" fill="#3a2819" stroke="#0b0f14" stroke-width="1.8"/><rect x="6" y="28" width="12" height="5" rx="2" fill="#8a6827" stroke="#0b0f14" stroke-width="1.5"/></svg>
+            </div>
+            <div class="table-wood-frame">
+              <div class="table-felt">
+                <!-- Bomb Cat Felt Cat-Paw Watermarks -->
+                <div id="bombcat-watermarks" class="bombcat-watermarks">
+                  <svg class="felt-paw-watermark paw-center" viewBox="0 0 220 200" aria-hidden="true">
+                    <g fill="currentColor">
+                      <ellipse cx="110" cy="126" rx="44" ry="34" />
+                      <ellipse cx="62" cy="76" rx="17" ry="23" transform="rotate(-18 62 76)" />
+                      <ellipse cx="94" cy="54" rx="16" ry="24" transform="rotate(-6 94 54)" />
+                      <ellipse cx="128" cy="54" rx="16" ry="24" transform="rotate(6 128 54)" />
+                      <ellipse cx="158" cy="76" rx="17" ry="23" transform="rotate(18 158 76)" />
+                    </g>
+                  </svg>
+                  <svg class="felt-paw-watermark paw-q1" viewBox="0 0 220 200" aria-hidden="true">
+                    <g fill="currentColor">
+                      <ellipse cx="110" cy="126" rx="44" ry="34" />
+                      <ellipse cx="62" cy="76" rx="17" ry="23" transform="rotate(-18 62 76)" />
+                      <ellipse cx="94" cy="54" rx="16" ry="24" transform="rotate(-6 94 54)" />
+                      <ellipse cx="128" cy="54" rx="16" ry="24" transform="rotate(6 128 54)" />
+                      <ellipse cx="158" cy="76" rx="17" ry="23" transform="rotate(18 158 76)" />
+                    </g>
+                  </svg>
+                  <svg class="felt-paw-watermark paw-q2" viewBox="0 0 220 200" aria-hidden="true">
+                    <g fill="currentColor">
+                      <ellipse cx="110" cy="126" rx="44" ry="34" />
+                      <ellipse cx="62" cy="76" rx="17" ry="23" transform="rotate(-18 62 76)" />
+                      <ellipse cx="94" cy="54" rx="16" ry="24" transform="rotate(-6 94 54)" />
+                      <ellipse cx="128" cy="54" rx="16" ry="24" transform="rotate(6 128 54)" />
+                      <ellipse cx="158" cy="76" rx="17" ry="23" transform="rotate(18 158 76)" />
+                    </g>
+                  </svg>
+                  <svg class="felt-paw-watermark paw-q3" viewBox="0 0 220 200" aria-hidden="true">
+                    <g fill="currentColor">
+                      <ellipse cx="110" cy="126" rx="44" ry="34" />
+                      <ellipse cx="62" cy="76" rx="17" ry="23" transform="rotate(-18 62 76)" />
+                      <ellipse cx="94" cy="54" rx="16" ry="24" transform="rotate(-6 94 54)" />
+                      <ellipse cx="128" cy="54" rx="16" ry="24" transform="rotate(6 128 54)" />
+                      <ellipse cx="158" cy="76" rx="17" ry="23" transform="rotate(18 158 76)" />
+                    </g>
+                  </svg>
+                  <svg class="felt-paw-watermark paw-q4" viewBox="0 0 220 200" aria-hidden="true">
+                    <g fill="currentColor">
+                      <ellipse cx="110" cy="126" rx="44" ry="34" />
+                      <ellipse cx="62" cy="76" rx="17" ry="23" transform="rotate(-18 62 76)" />
+                      <ellipse cx="94" cy="54" rx="16" ry="24" transform="rotate(-6 94 54)" />
+                      <ellipse cx="128" cy="54" rx="16" ry="24" transform="rotate(6 128 54)" />
+                      <ellipse cx="158" cy="76" rx="17" ry="23" transform="rotate(18 158 76)" />
+                    </g>
+                  </svg>
+                </div>
+
+                <div class="table-felt-ring">
+                  <span class="ring-arrow arrow-top" aria-hidden="true">➜</span>
+                  <span class="ring-arrow arrow-right" aria-hidden="true">➜</span>
+                  <span class="ring-arrow arrow-bottom" aria-hidden="true">➜</span>
+                  <span class="ring-arrow arrow-left" aria-hidden="true">➜</span>
+                </div>
+
+                <!-- Shared Dynamic Opponent Seats -->
+                <div id="opponents-layer" class="opponents-layer"></div>
+
+                <!-- ===== BOMB CAT CENTER MODULE ===== -->
+                <div id="table-center" class="table-center">
+                  <div id="turn-banner" class="turn-banner">准备中...</div>
+                  <div id="direction-pill" class="direction-pill">↻ 顺时针行动</div>
+
+                  <div class="piles-row">
+                    <button id="btn-draw-pile" class="pile-box draw-pile" type="button" title="点击抽 1 张牌">
+                      <div class="deck-stack">
+                        <div class="deck-thickness layer-3"></div>
+                        <div class="deck-thickness layer-2"></div>
+                        <div class="deck-thickness layer-1"></div>
+                        <div class="deck-back top-card">
+                          <div class="deck-back-frame">
+                            <span class="deck-paw">🐾</span>
+                            <span class="deck-label">拆弹猫</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="wood-tags-row">
+                        <span class="wood-tag">剩 <strong id="deck-count">0</strong> 张</span>
+                        <span id="bomb-risk-badge" class="wood-tag risk-tag" title="剩余爆炸猫 / 牌堆剩余张数">💣 0/0</span>
+                      </div>
+                    </button>
+
+                    <div id="discard-pile-box" class="pile-box discard-pile">
+                      <div id="discard-preview" class="discard-slot empty">
+                        <span>弃牌堆</span>
+                      </div>
+                      <div class="wood-tags-row">
+                        <span class="wood-tag">已弃 <strong id="discard-count">0</strong> 张</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- ===== AVALON CENTER MODULE MOUNT (PHASE 2) ===== -->
+                <div id="avalon-table-center" class="avalon-table-center hidden"></div>
+
+                <!-- Shared Self Seat Badge -->
+                <div id="self-seat-badge" class="self-seat-badge"></div>
+
+                <!-- Shared Spectators Pill -->
+                <div id="spectators-pill" class="spectators-pill hidden"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Host-only Bomb Cat Debug Toolbar (?debug=1) -->
+          <div id="debug-toolbar" class="debug-toolbar hidden">
+            <span class="debug-badge">🛠️ 调试</span>
+            <button class="btn btn-debug btn-xs" data-debug="next_bomb">💣 下张炸弹</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_defuse">✂️ 拆除</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_nope">🚫 否决</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_favor">🤝 索要</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_attack">⚡ 攻击</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_copycat">🪞 复制猫</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_shield">🛡️ 护盾</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_swap">🔄 调包</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_peek">🔍 透视</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_clover">🍀 幸运草</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_pass_bomb">↪️ 甩锅</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_seal">🔒 封印</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_coin">🪙 硬币</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_target_shield">🎁 下家护盾</button>
+            <button class="btn btn-debug btn-xs" data-debug="set_turns_2">⚡ 设回合×2</button>
+            <button class="btn btn-debug btn-xs" data-debug="clear_my_defuse">🗑️ 清拆除</button>
+          </div>
+
+          <!-- Shared Bottom Dock -->
+          <section id="hand-dock" class="hand-dock">
+            <div class="hand-toolbar">
+              <div class="hand-toolbar-left">
+                <div class="quick-chat-wrap">
+                  <div id="emote-bar" class="emote-bar" aria-label="快捷表情与短语">
+                    <button class="emote-btn" data-emote="😂" type="button" title="发个笑哭">😂</button>
+                    <button class="emote-btn" data-emote="😱" type="button" title="发个惊恐">😱</button>
+                    <button class="emote-btn" data-emote="💣" type="button" title="发个炸弹">💣</button>
+                    <button class="emote-btn" data-emote="👍" type="button" title="发个点赞">👍</button>
+                    <button id="btn-phrase-toggle" class="emote-btn phrase-toggle-btn" type="button" title="快捷短语">💬</button>
+                  </div>
+                  <div id="phrase-popover" class="phrase-popover hidden"></div>
+                </div>
+                <button id="btn-sort-hand" class="btn btn-wood btn-xs" type="button" title="按牌型自动理牌">🗂️ 理牌: 开</button>
+                <span id="hand-count-tag" class="hand-count-tag">手牌 0 张</span>
+                <div id="hand-hint" class="hand-hint">
+                  点选或双击出牌；2–3 张相同猫咪可组合打出
+                </div>
+              </div>
+              <div id="bombcat-action-buttons" class="hand-action-buttons">
+                <button id="btn-clear-select" class="btn btn-wood btn-sm hidden">取消</button>
+                <button id="btn-play-selected" class="btn btn-amber btn-sm hidden">▶ 出牌</button>
+                <button id="btn-draw-action" class="btn btn-emerald btn-sm" disabled>
+                  🃏 抽 1 张牌
+                </button>
+              </div>
+            </div>
+
+            <!-- Bomb Cat Hand Tray -->
+            <div id="my-hand" class="my-hand"></div>
+
+            <!-- Avalon Dock Mount (Phase 2) -->
+            <div id="avalon-dock-area" class="avalon-dock-area hidden"></div>
+          </section>
+        </main>
+
+        <!-- Mobile Drawer Backdrop -->
+        <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+        <!-- Shared Right Sidebar / Mobile Collapsible Drawer -->
+        <aside id="sidebar-panel" class="sidebar-panel">
+          <div class="sidebar-header">
+            <div class="sidebar-tabs">
+              <button class="sidebar-tab active" data-tab="log">📜 对局日志</button>
+              <button id="tab-btn-guide" class="sidebar-tab" data-tab="cards">🃏 卡牌图鉴</button>
+            </div>
+            <button id="btn-close-sidebar" class="btn btn-wood btn-xs mobile-only">收起 ✕</button>
+          </div>
+          <div id="tab-log" class="sidebar-content active">
+            <div id="log-list" class="log-list"></div>
+          </div>
+          <div id="tab-cards" class="sidebar-content">
+            <div id="card-guide-list" class="card-guide-list"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== BOMB CAT MODALS ==================== -->
+    <div id="nope-banner" class="nope-banner hidden" role="dialog" aria-live="assertive">
+      <div class="nope-banner-inner">
+        <div class="nope-header">
+          <span id="nope-status-tag" class="nope-tag active">⏳ 否决窗口</span>
+          <span id="nope-countdown-text" class="nope-timer">5.0s</span>
+        </div>
+        <div id="nope-action-desc" class="nope-desc">玩家打出了功能牌</div>
+        <div id="nope-chain-info" class="nope-chain"></div>
+        <div class="nope-progress-track">
+          <div id="nope-progress-bar" class="nope-progress-bar"></div>
+        </div>
+        <div class="nope-footer">
+          <button id="btn-play-nope" class="btn btn-nope btn-block">
+            🚫 打出【否决】！
+          </button>
+          <div id="nope-no-card-tip" class="nope-no-card hidden">
+            你手头没有【否决】牌，等待倒计时结束...
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-defuse" class="modal-backdrop hidden">
+      <div class="modal-box modal-danger">
+        <div id="defuse-bomb-art" class="modal-svg-hero"></div>
+        <h2 class="modal-title">💣 你抽到了【爆炸猫】！</h2>
+        <div id="defuse-countdown-badge" class="defuse-countdown-badge">⏱️ 剩余 20s（超时默认放回牌堆顶部）</div>
+        <p class="modal-subtitle">
+          好险！你拥有 <strong>✂️ 拆除</strong> 牌，即将剪断引线化解危机。<br />
+          请秘密选择把爆炸猫放回牌堆的位置（当前剩余 <span id="defuse-deck-count">0</span> 张）：
+        </p>
+        <div class="defuse-options">
+          <button class="defuse-choice" data-pos="top">
+            <span class="choice-icon">⬆️</span>
+            <span class="choice-title">牌堆顶部（第 1 张）</span>
+            <span class="choice-desc">下一次抽牌必中！</span>
+          </button>
+          <button class="defuse-choice" data-pos="second">
+            <span class="choice-icon">2️⃣</span>
+            <span class="choice-title">第二张</span>
+            <span class="choice-desc">放过第 1 张，精准埋伏</span>
+          </button>
+          <button class="defuse-choice" data-pos="bottom">
+            <span class="choice-icon">⬇️</span>
+            <span class="choice-title">牌堆底部</span>
+            <span class="choice-desc">暂时藏到最深处</span>
+          </button>
+          <button class="defuse-choice" data-pos="random">
+            <span class="choice-icon">🎲</span>
+            <span class="choice-title">随机位置</span>
+            <span class="choice-desc">随机插入牌堆任意处</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-favor-give" class="modal-backdrop hidden">
+      <div class="modal-box">
+        <div class="modal-emoji-hero">🤝</div>
+        <h2 class="modal-title">对方正在向你【索要】手牌</h2>
+        <div id="favor-countdown-badge" class="defuse-countdown-badge">⏱️ 剩余 60s（超时自动随机交出）</div>
+        <p id="favor-give-desc" class="modal-subtitle">请选择 1 张手牌交给对方：</p>
+        <div id="favor-card-picker" class="favor-card-picker"></div>
+      </div>
+    </div>
+
+    <div id="modal-target" class="modal-backdrop hidden">
+      <div class="modal-box">
+        <h2 id="target-modal-title" class="modal-title">选择目标玩家</h2>
+        <p id="target-modal-subtitle" class="modal-subtitle">选择一名有手牌的存活玩家</p>
+        <div id="target-player-list" class="target-player-list"></div>
+
+        <div id="triple-type-section" class="triple-type-section hidden">
+          <div class="section-mini-title">选择要指定索要的卡牌类型：</div>
+          <div id="triple-type-grid" class="triple-type-grid"></div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-target-cancel" class="btn btn-wood">取消</button>
+          <button id="btn-target-confirm" class="btn btn-primary" disabled>确认打出</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-future" class="modal-backdrop hidden">
+      <div class="modal-box modal-violet modal-wide">
+        <div class="modal-emoji-hero">🔮</div>
+        <h2 class="modal-title">预见未来（仅你可见）</h2>
+        <p class="modal-subtitle">牌堆顶部即将被抽到的卡牌（从左到右为第 1 → 第 3 张）：</p>
+        <div id="future-cards-row" class="future-cards-row fan-spread"></div>
+        <div class="modal-actions center">
+          <button id="btn-future-close" class="btn btn-primary">👌 记住了</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shield 5s Response Banner -->
+    <div id="shield-banner" class="shield-banner hidden" role="dialog" aria-live="assertive">
+      <div class="nope-header">
+        <span class="nope-tag active" style="background:#3b82f6;color:#fff">🛡️ 护盾响应窗口</span>
+        <span id="shield-countdown-text" class="nope-timer">5.0s</span>
+      </div>
+      <div id="shield-action-desc" class="nope-desc">对方正在针对你！</div>
+      <div class="nope-progress-track">
+        <div id="shield-progress-bar" class="nope-progress-bar" style="background:#60a5fa"></div>
+      </div>
+      <div class="shield-banner-actions">
+        <button id="btn-shield-use" type="button" class="btn btn-shield-use">🛡️ 打出【护盾】抵消！</button>
+        <button id="btn-shield-skip" type="button" class="btn btn-wood btn-sm">不使用</button>
+      </div>
+    </div>
+
+    <!-- Clover (幸运草) Modal -->
+    <div id="modal-clover" class="modal-backdrop hidden">
+      <div class="modal-box modal-wide">
+        <div class="modal-emoji-hero">🍀</div>
+        <h2 class="modal-title">幸运草 · 二选一</h2>
+        <p id="clover-modal-desc" class="modal-subtitle">请选择 1 张留下，另 1 张放回牌堆顶部或底部：</p>
+        <div id="clover-cards-row" class="clover-cards-row"></div>
+        <div class="clover-pos-row">
+          <button id="btn-clover-top" type="button" class="btn btn-primary" disabled>⬆️ 另 1 张放回牌堆顶</button>
+          <button id="btn-clover-bottom" type="button" class="btn btn-secondary" disabled>⬇️ 另 1 张放回牌堆底</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Private Peek Card (透视) Modal -->
+    <div id="modal-peek-card" class="modal-backdrop hidden">
+      <div class="modal-box">
+        <div class="modal-emoji-hero">🔍</div>
+        <h2 class="modal-title">透视结果（仅你可见）</h2>
+        <p id="peek-card-desc" class="modal-subtitle">你私下看到了对方的 1 张手牌：</p>
+        <div id="peek-card-slot" class="clover-cards-row"></div>
+        <div class="modal-actions center">
+          <button id="btn-peek-close" type="button" class="btn btn-primary">👌 记住了</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== AVALON ASSASSINATION VEIL & FALLING DAGGER FX ===== -->
+    <div id="avalon-assassin-veil" class="avalon-assassin-veil hidden" aria-hidden="true">
+      <div class="assassin-spotlight"></div>
+    </div>
+    <div id="avalon-dagger-fx" class="avalon-dagger-fx hidden" aria-hidden="true">
+      <svg class="falling-dagger-svg" viewBox="0 0 120 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M60 250 L44 102 L60 88 L76 102 Z" fill="#d8e0ea" stroke="#0e131b" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M60 246 L60 92" stroke="#7c8a9e" stroke-width="3"/>
+        <rect x="26" y="84" width="68" height="16" rx="5" fill="#d8a94b" stroke="#0e131b" stroke-width="4"/>
+        <rect x="50" y="34" width="20" height="50" rx="4" fill="#5e1b24" stroke="#0e131b" stroke-width="4"/>
+        <circle cx="60" cy="24" r="14" fill="#d8a94b" stroke="#0e131b" stroke-width="4"/>
+      </svg>
+    </div>
+
+    <!-- ===== AVALON MODALS MOUNT (PHASE 2) ===== -->
+    <div id="avalon-modals-mount"></div>
+
+    <!-- ==================== SHARED GAME OVER / VICTORY MODAL ==================== -->
+    <div id="modal-gameover" class="modal-backdrop hidden">
+      <div class="modal-box modal-gold modal-wide">
+        <div class="champion-stage">
+          <div class="champion-crown">👑</div>
+          <div id="gameover-avatar" class="champion-avatar">🏆</div>
+        </div>
+        <h2 id="gameover-title" class="modal-title">游戏结束！</h2>
+        <p id="gameover-subtitle" class="modal-subtitle">本局结算</p>
+        <div id="gameover-standings" class="gameover-standings"></div>
+        <div class="modal-actions center">
+          <button id="btn-rematch" class="btn btn-primary btn-lg">🔄 一键再来一局</button>
+          <button id="btn-back-lobby" class="btn btn-secondary">🏠 返回等待室</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SHARED RULES MODAL ==================== -->
+    <div id="modal-rules" class="modal-backdrop hidden">
+      <div class="modal-box modal-wide">
+        <h2 id="rules-modal-title" class="modal-title">📖 玩法说明</h2>
+        <div id="rules-modal-body" class="rules-body"></div>
+        <div class="modal-actions center">
+          <button id="btn-rules-close" class="btn btn-primary">明白了</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TOAST CONTAINER ==================== -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/shared/sfx.js"></script>
+  <script src="/js/shared/platformUI.js"></script>
+  <script src="/js/games/bombCatClient.js"></script>
+  <script src="/js/games/avalonPortraits.js"></script>
+  <script src="/js/games/avalonClient.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
