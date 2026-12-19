@@ -113,7 +113,8 @@
 
 **D. 宴会抢铃（`banquet_bell`，3 个）**
 
-- `flipCard`、`slapBell` 参数与第 3.4 节同名事件一致，直发和统一路由共用判定与锁。
+- `flipCard` 参数与第 3.4 节同名事件一致，直发和统一路由共用判定与锁。
+- `slapBell` 参数与第 3.4 节同名事件一致，同样共用判定与锁。
 - `end_game` 只经 `game_action` 发送 `{ action: "end_game" }`，仅本局房主可提前结算，成功返回 `{ ok: true }`。房主出局仍保留此权限。
 
 ### 3.3 拆弹猫兼容直连别名（8 个）
@@ -132,6 +133,8 @@
 | 20 | `resolve_clover` | `{ keepCardId?: string \| null, putBackPosition?: "top" \| "bottom" }` |
 
 ### 3.4 宴会抢铃直连事件（2 个）
+
+`GET /api/games` 目录项使用 `id: "banquet_bell"`、`name: "宴会抢铃"`、`themeClass: "theme-banquet-bell"`、`minPlayers: 2`、`maxPlayers: 6`、`supportsBots: true`、`supportsDebug: false`、`comingSoon: false`。`settingsSchema` 只含 `botDifficulty`（见 3.1）。
 
 | # | 事件名 | 客户端 → 服务端 | 成功 Ack |
 | --- | --- | --- | --- |
@@ -215,12 +218,13 @@
 
 | # | 事件名 | Payload | 说明 |
 | --- | --- | --- | --- |
-| 27 | `cardFlipped` | `{ flipId: string, playerId: string, card: FruitCard, source: "manual" \| "timeout" \| "offline" \| "bot", ts: number }` | 翻牌编号、翻牌人、新牌面、来源、翻牌时间 |
-| 28 | `bellResult` | `{ flipId: string, playerId: string, correct: boolean, reason: "five" \| "early" \| "miss", winnerId: string \| null, collectedCount: number, penalties: Penalty[], ts: number }` | 编号、拍铃人、对错、判定原因（凑五、抢拍、未凑五）、赢家、收走张数、罚牌明细、收铃时间。拍错无赢家，收走 0 张 |
+| 27 | `cardFlipped` | `{ flipId: string, playerId: string, card: FruitCard, deckCount: number, discardCount: number, source: "manual" \| "timeout" \| "offline" \| "bot", ts: number }` | 翻牌编号、翻牌人、新牌面、翻牌后其暗牌与弃牌张数（收牌前）、来源、翻牌时间 |
+| 28 | `bellResult` | `{ flipId: string, playerId: string, correct: boolean, reason: "five" \| "early" \| "miss", winnerId: string \| null, collectedCount: number, penalties: Penalty[], matchedFruits: string[], matchedPlayerIds: string[], ts: number }` | 编号、拍铃人、对错、判定原因（凑五、抢拍、未凑五）、赢家、收走张数、罚牌明细、收铃时间。拍错无赢家，收走 0 张 |
 | 29 | `playerEliminated` | `{ playerId: string, flipId: string, ts: number }` | 两堆均空时广播出局玩家、触发的翻牌编号及时间，每人每局至多一次 |
 | 30 | `gameOver` | `{ reason: "all_cards" \| "last_player" \| "host", winnerId: string \| null, rankings: Rank[], ts: number }` | 集齐、仅剩一人或房主结束。并列第一时单一赢家为 null。另沿用平台 `game_over` 的 `winnerTeam: "champion"` 格式 |
 
-- `FruitCard` 为 `{ fruit: "apple" | "banana" | "grape" | "strawberry", count: 1 | 2 | 3 | 4 | 5 }`，即苹果、香蕉、葡萄、草莓与果实个数。
+- `FruitCard` 为 `{ id: string, fruit: "fire" | "ice" | "star" | "moon", count: 1 | 2 | 3 | 4 | 5 }`，分别为单局内唯一的牌 ID、果实种类（火焰果、冰晶果、星星果、月亮果）和个数。
+- 仅在拍对结算后，`matchedFruits` 列出全部凑五果实键，`matchedPlayerIds` 列出为这些果实贡献顶牌的玩家 ID。拍错或抢拍两项均为空数组。
 - `Penalty` 为 `{ fromPlayerId: string, toPlayerId: string, count: 1 }`。只记录实际发出的牌，隐藏牌面。
 - `Rank` 为 `{ rank: number, playerId: string, nickname: string, deckCount: number, discardCount: number, totalCount: number }`。按暗牌与本人面前弃牌合计降序，同分同名次、按座位顺序展示，观战者不参排。
 
@@ -311,7 +315,8 @@ type RoomBase = {
 | 字段 | 类型与含义 |
 | --- | --- |
 | `flipId` | `string | null`，最近翻牌编号，开局前和首翻前为空 |
-| `piles` | `{ playerId: string, deckCount: number, discardCount: number, topCard: FruitCard | null }[]`，依座位列出暗牌数、面前弃牌数及公开顶牌。平台 `players[].handCount` 等于暗牌数 |
+| `piles` | `{ playerId: string, deckCount: number, discardCount: number, topCard: FruitCard | null }[]`，依座位列出暗牌数、面前弃牌数及公开顶牌。平台 `players[].handCount` 等于暗牌数，`players[].alive` 标识存活，`players[].spectator` 标识观战 |
+| `lastBellResult` | 最近一次已结算的 `bellResult` 完整对象，尚无结算时为 `null`。只用于复盘，按 `flipId` 区分历史翻牌 |
 | `result` | 结算前为 `null`，终局同 `gameOver`。重连时恢复当前视角，不重发过往动作 |
 
 - 2–6 人。每种果实的 1 至 5 个分别有 5、3、3、2、1 张，共 56 张。洗匀后按座轮发，余牌从首座起分配。首座先翻，依次跳过暗牌为空者。玩家自行翻牌，15 秒未翻自动翻牌，无倒计时字段。离线也按该时限代翻，绝不代拍。保留在局座位与两堆牌，重连继续。
