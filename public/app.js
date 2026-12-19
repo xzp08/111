@@ -218,6 +218,21 @@
 
   // ==================== RULES CONTENT PER GAME ====================
   function getRulesContent(gameId) {
+    if (gameId === 'freak_games') {
+      return {
+        title: '🏆 怪咖运动会 · 玩法说明',
+        html: `
+          <ul>
+            <li><strong>蛇形选秀（2–6 人）：</strong>36 名原创怪咖选手！每批公开 <code>2 × 人数</code> 名选手，按正序→逆序蛇形挑选。3–6 人局选 2 批（每人 4 名）；2 人局选 4 批（每人 8 名）。</li>
+            <li><strong>四场大乱斗：</strong>依次在 <strong>平稳 → 狂野 → 平稳 → 狂野</strong> 赛道进行 4 场 30 格竞速。金牌分 <strong>3 / 4 / 4 / 5</strong>，银牌分 <strong>2 / 3 / 3 / 4</strong>，累计总分最高者夺冠！</li>
+            <li><strong>秘密派人：</strong>每场开始前秘密派出本场选手（2 人局每场派 2 名，3–6 人局每场派 1 名），全员提交后统一揭晓；派过的选手本届不能重复出场。</li>
+            <li><strong>狂野赛道特殊格：</strong>⭐ <strong>星格</strong>（+1 分）、💥 <strong>绊倒格</strong>（跳过下次移动）、⏩ <strong>箭头格</strong>（传送到指定格，注意 19→14 是反向陷阱！）。</li>
+            <li><strong>能力结算：</strong>同时触发时当前回合选手优先，其余顺时针。需要选择的交互弹窗限时 30 秒（可在等待室切换 15 秒），超时默认不发动。</li>
+          </ul>
+        `
+      };
+    }
+
     if (gameId === 'avalon') {
       return {
         title: '🛡️ 圆桌骑士（阿瓦隆）· 玩法说明',
@@ -301,6 +316,14 @@
       <circle cx="40" cy="11" r="5" fill="#d8a94b" stroke="#0c1522" stroke-width="1.5"/>
       <circle cx="40" cy="26" r="4" fill="#7ec0ff"/>
     </svg>`,
+    freak_games: `<svg viewBox="0 0 80 80" width="76" height="76" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="40" cy="40" r="32" fill="#78350f" stroke="#fef08a" stroke-width="3.2"/>
+      <path d="M24 22 H56 V34 C56 45 49 52 40 52 C31 52 24 45 24 34 Z" fill="#facc15" stroke="#1c1006" stroke-width="3"/>
+      <path d="M24 26 H16 C16 36 20 40 26 40 M56 26 H64 C64 36 60 40 54 40" stroke="#fde047" stroke-width="3.5" stroke-linecap="round"/>
+      <rect x="35" y="52" width="10" height="8" fill="#f59e0b" stroke="#1c1006" stroke-width="2.5"/>
+      <rect x="27" y="60" width="26" height="6" rx="2" fill="#fef08a" stroke="#1c1006" stroke-width="2.5"/>
+      <polygon points="40,26 42.5,32 49,32.5 44,36.5 45.5,43 40,39.5 34.5,43 36,36.5 31,32.5 37.5,32" fill="#fffbeb"/>
+    </svg>`,
     locked: `<svg viewBox="0 0 80 80" width="60" height="60" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path d="M24 38 V26 C24 15 56 15 56 26 V38" stroke="#cbd5e1" stroke-width="6.5" stroke-linecap="round"/>
       <rect x="16" y="35" width="48" height="34" rx="6" fill="#9c7a3c" stroke="#1a1206" stroke-width="3.5"/>
@@ -320,8 +343,13 @@
     els.gameHallGrid.innerHTML = '';
 
     gameCatalog.forEach((game) => {
-      const isWood = game.id === 'bomb_cat';
-      const doorKind = game.comingSoon ? 'door-iron' : isWood ? 'door-wood' : 'door-stone';
+      const doorKind = game.comingSoon
+        ? 'door-iron'
+        : game.id === 'bomb_cat'
+        ? 'door-wood'
+        : game.id === 'freak_games'
+        ? 'door-stadium'
+        : 'door-stone';
       const emblemSvg = DOOR_EMBLEM_SVGS[game.id] || DOOR_EMBLEM_SVGS.avalon;
 
       const card = document.createElement('button');
@@ -402,7 +430,7 @@
     els.entryGameIcon.textContent = game.icon;
     els.entryGameTitle.textContent = game.name;
     els.entryGameSubtitle.textContent = `${game.minPlayers}–${game.maxPlayers} 人 · ${game.subtitle}`;
-    els.btnCreateRoom.textContent = `${game.id === 'avalon' ? '🏰' : '🐾'} 创建「${game.name}」房间`;
+    els.btnCreateRoom.textContent = `${game.id === 'avalon' ? '🏰' : game.id === 'freak_games' ? '🏆' : '🐾'} 创建「${game.name}」房间`;
     els.hallCatalogView.classList.add('hidden');
     els.gameEntryPanel.classList.remove('hidden');
   }
@@ -777,7 +805,11 @@
     'avalon_vote_result',
     'avalon_quest_result',
     'avalon_assassinate_result',
-    'avalon_phase_change'
+    'avalon_phase_change',
+    // Freak Games events (Phase 3)
+    'fg_event',
+    'fg_dice',
+    'fg_race_end'
   ];
 
   GAME_SOCKET_EVENTS.forEach((evName) => {

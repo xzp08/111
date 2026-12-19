@@ -179,6 +179,42 @@
       playTone(1320, 0.06, 'sine', 0.1, 0, 1760);
       playTone(1540, 0.06, 'sine', 0.09, 0.09, 2090);
       playTone(1760, 0.16, 'triangle', 0.12, 0.18, 1320);
+    },
+    diceRoll() {
+      playNoiseBurst(0.06, 0.12, 0, 2200);
+      playTone(340, 0.04, 'triangle', 0.09, 0, 480);
+      playNoiseBurst(0.05, 0.1, 0.07, 2500);
+      playTone(460, 0.04, 'triangle', 0.09, 0.07, 620);
+      playTone(680, 0.08, 'triangle', 0.12, 0.14, 520);
+    },
+    abilityPop() {
+      playTone(520, 0.08, 'triangle', 0.13, 0, 780);
+      playTone(780, 0.14, 'sine', 0.12, 0.07, 1040);
+    },
+    footstep() {
+      playNoiseBurst(0.035, 0.055, 0, 620);
+      playTone(150, 0.03, 'triangle', 0.04, 0, 95);
+    },
+    starDing() {
+      playTone(880, 0.09, 'sine', 0.12, 0, 1175);
+      playTone(1318, 0.16, 'triangle', 0.11, 0.06, 1760);
+    },
+    tripBonk() {
+      playNoiseBurst(0.11, 0.16, 0, 480);
+      playTone(260, 0.14, 'sawtooth', 0.13, 0, 95);
+      playTone(520, 0.08, 'sine', 0.07, 0.12, 420);
+    },
+    portalWarp() {
+      playTone(280, 0.18, 'sine', 0.12, 0, 960);
+      playTone(960, 0.18, 'triangle', 0.11, 0.14, 420);
+    },
+    crowdCheer() {
+      playNoiseBurst(0.55, 0.16, 0, 1400);
+      playNoiseBurst(0.5, 0.14, 0.18, 1900);
+      playTone(523, 0.12, 'triangle', 0.14, 0);
+      playTone(659, 0.12, 'triangle', 0.14, 0.09);
+      playTone(784, 0.14, 'triangle', 0.15, 0.18);
+      playTone(1046, 0.28, 'triangle', 0.17, 0.28);
     }
   };
 })();

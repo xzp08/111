@@ -1,0 +1,1704 @@
+/* ==================== 《怪咖运动会》(FREAK GAMES) ==================== */
+/* Horizontal Castle Courtyard Racing Stadium + Animated Runners + Camera */
+
+.theme-freak-games #table-arena,
+.theme-freak-games #hand-dock,
+.theme-freak-games #debug-toolbar {
+  display: none !important;
+}
+
+.theme-freak-games .table-column {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.freak-game-root {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.18), transparent 56%),
+    linear-gradient(180deg, #1b2838 0%, #243b2f 42%, #1d3326 100%);
+  border: 3px solid #5c4328;
+  border-radius: 14px;
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.45);
+  overflow-y: auto;
+  overflow-x: hidden;
+  color: #f8f0dc;
+  position: relative;
+}
+
+.freak-game-root.hidden {
+  display: none !important;
+}
+
+/* ----- Header Scoreboard & Race Strip ----- */
+.fg-hud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: linear-gradient(180deg, rgba(44, 31, 20, 0.94), rgba(28, 20, 13, 0.96));
+  border: 2px solid #c59843;
+  border-radius: 10px;
+  padding: 5px 10px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+  flex-shrink: 0;
+}
+
+.fg-race-schedule {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.fg-race-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(216, 169, 75, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 10px;
+  line-height: 1.2;
+  color: #d6cbb3;
+}
+
+.fg-race-pill.is-active {
+  background: linear-gradient(180deg, #f59e0b, #b45309);
+  border-color: #fef08a;
+  color: #1c1006;
+  font-weight: 800;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
+}
+
+.fg-race-pill.is-done {
+  opacity: 0.6;
+  background: rgba(34, 197, 94, 0.16);
+  border-color: #22c55e;
+}
+
+.fg-standings-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.fg-score-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(246, 232, 200, 0.1);
+  border: 1.5px solid rgba(216, 169, 75, 0.4);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.fg-score-chip.is-me {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+}
+
+.fg-score-chip .fg-pts {
+  color: #fde047;
+  font-weight: 900;
+  font-size: 12px;
+}
+
+.fg-score-chip .fg-medals {
+  font-size: 10px;
+  opacity: 0.9;
+}
+
+/* ----- Phase Banner ----- */
+.fg-phase-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: linear-gradient(90deg, #f3e4c3 0%, #e7d1a1 100%);
+  color: #2a1a0e;
+  border: 2px solid #6b4b24;
+  border-radius: 9px;
+  padding: 5px 12px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+}
+
+.fg-phase-title {
+  font-size: 14px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fg-phase-sub {
+  font-size: 11.5px;
+  color: #5a3e22;
+  font-weight: 600;
+}
+
+.fg-phase-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.fg-tool-btn {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #6b4b24;
+  background: #3a2716;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.fg-tool-btn:hover {
+  transform: translateY(-1px);
+  background: #4e351e;
+}
+
+.fg-tool-btn.is-on {
+  background: #d97706;
+  color: #1c1006;
+  border-color: #78350f;
+}
+
+.fg-timer-pill {
+  background: #2b1d12;
+  color: #fde68a;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-weight: 900;
+  font-size: 12px;
+  border: 1.5px solid #d8a94b;
+}
+
+.fg-timer-pill.is-urgent {
+  background: #991b1b;
+  color: #fff;
+  border-color: #fca5a5;
+  animation: fgPulse 0.65s infinite alternate;
+}
+
+@keyframes fgPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+
+/* ----- Racer Cards (Draft, Lineup, Guide) ----- */
+.fg-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 10px;
+}
+
+.fg-racer-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #fbf3df 0%, #ecd9b0 100%);
+  color: #23160c;
+  border: 3px solid #64748b;
+  border-radius: 12px;
+  padding: 7px;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  box-shadow: 0 4px 0 rgba(20, 12, 6, 0.55);
+  text-align: left;
+  user-select: none;
+}
+
+.fg-racer-card.rarity-common { border-color: #78716c; }
+.fg-racer-card.rarity-rare { border-color: #0284c7; box-shadow: 0 4px 0 #075985; }
+.fg-racer-card.rarity-epic { border-color: #9333ea; box-shadow: 0 4px 0 #581c87; }
+.fg-racer-card.rarity-legendary {
+  border-color: #d97706;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.45), 0 4px 0 #78350f;
+}
+
+.fg-racer-card:hover:not(.is-disabled):not(.is-used) { transform: translateY(-4px); }
+.fg-racer-card.is-selected { outline: 3px solid #22c55e; outline-offset: 2px; transform: translateY(-5px); }
+.fg-racer-card.is-used { opacity: 0.5; filter: grayscale(0.75); cursor: not-allowed; }
+.fg-racer-card.is-disabled { opacity: 0.72; cursor: default; }
+
+.fg-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.fg-cat-chip {
+  background: rgba(35, 22, 12, 0.1);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.fg-card-art {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #2d1d10;
+  margin: 0 auto 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1e293b;
+}
+
+.fg-card-art svg { width: 100%; height: 100%; display: block; }
+
+.fg-used-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.52);
+  color: #fde68a;
+  font-weight: 900;
+  font-size: 14px;
+  letter-spacing: 2px;
+}
+
+.fg-card-name { font-size: 14px; font-weight: 900; line-height: 1.2; }
+.fg-card-timing { font-size: 10px; font-weight: 800; color: #9a3412; margin: 2px 0; }
+.fg-card-desc { font-size: 11px; line-height: 1.35; color: #3f2b19; }
+
+.fg-mini-pill.bonus {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #15803d;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.fg-inspect-btn {
+  position: absolute;
+  top: 24px;
+  right: 11px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid #23160c;
+  background: rgba(255, 248, 225, 0.92);
+  cursor: pointer;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  z-index: 2;
+}
+
+/* ----- Snake Draft & Lineup Helpers ----- */
+.fg-snake-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border-radius: 10px;
+  border: 1px solid rgba(216, 169, 75, 0.3);
+  font-size: 12px;
+}
+
+.fg-snake-node {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.fg-snake-node.is-done { opacity: 0.4; text-decoration: line-through; }
+.fg-snake-node.is-current { background: #f59e0b; color: #1c1006; font-weight: 900; border-color: #fef08a; }
+
+.fg-roster-tray {
+  background: rgba(20, 14, 9, 0.65);
+  border: 1.5px solid rgba(216, 169, 75, 0.4);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.fg-tray-title { font-size: 12px; font-weight: 800; color: #fde68a; margin-bottom: 6px; }
+.fg-roster-mini-list { display: flex; gap: 8px; flex-wrap: wrap; }
+.fg-roster-mini-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #f5e6c4;
+  color: #24160b;
+  border: 2px solid #8a6430;
+  border-radius: 999px;
+  padding: 3px 10px 3px 4px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.fg-roster-mini-chip svg { width: 24px; height: 24px; border-radius: 50%; }
+
+.fg-lineup-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: rgba(20, 14, 9, 0.72);
+  border-radius: 10px;
+  border: 1.5px solid rgba(216, 169, 75, 0.45);
+}
+.fg-submit-status { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.fg-sub-tag { padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+.fg-sub-tag.is-ready { background: rgba(34, 197, 94, 0.25); border: 1px solid #4ade80; color: #bbf7d0; font-weight: 800; }
+
+/* =====================================================================
+   HORIZONTAL SIDE-SCROLLING CASTLE COURTYARD STADIUM
+   ===================================================================== */
+
+.fg-race-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Top Minimap Progress Bar */
+.fg-minimap-bar {
+  position: relative;
+  height: 40px;
+  background: linear-gradient(180deg, #271b11 0%, #1b120b 100%);
+  border: 2px solid #b5883a;
+  border-radius: 10px;
+  padding: 4px 20px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.fg-minimap-rail {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  background: linear-gradient(90deg, #38bdf8 0%, #c86d3b 5%, #b55a2e 95%, #facc15 100%);
+  border-radius: 999px;
+  border: 1.5px solid #0f0a06;
+}
+
+.fg-minimap-tick {
+  position: absolute;
+  top: 12px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 800;
+  color: #d6cbb3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.fg-minimap-special {
+  position: absolute;
+  top: -11px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.fg-minimap-dot {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  border-radius: 50%;
+  border: 2.5px solid #fff;
+  background: #1e293b;
+  overflow: hidden;
+  cursor: pointer;
+  z-index: 3;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  transition: transform 0.15s ease;
+  will-change: left;
+}
+
+.fg-minimap-dot:hover {
+  transform: scale(1.25);
+  z-index: 8;
+}
+
+.fg-minimap-dot.is-current {
+  border-color: #fde047;
+  box-shadow: 0 0 0 2px #f59e0b, 0 2px 8px rgba(0, 0, 0, 0.8);
+  z-index: 6;
+}
+
+.fg-minimap-dot svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Split Main Area: Stadium Scene (Left/Top) + Animated Live Rankings (Right/Bottom) */
+.fg-arena-split {
+  flex: 1;
+  min-height: 310px;
+  display: flex;
+  gap: 8px;
+  position: relative;
+}
+
+/* Camera Viewport */
+.fg-stadium-viewport {
+  flex: 1;
+  min-width: 0;
+  min-height: 310px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 3px solid #7d5b2b;
+  background: #1c2d42;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.5);
+  user-select: none;
+}
+
+/* World Canvas Transformed by Camera */
+.fg-stadium-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* 1. Sky & Castle Courtyard Backdrop (Top ~30%) */
+.fg-courtyard-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 30%;
+  background: linear-gradient(180deg, #3c6ea8 0%, #6ea5d8 52%, #e8c78a 100%);
+  overflow: hidden;
+}
+
+.fg-stadium-world.is-wild .fg-courtyard-bg {
+  background: linear-gradient(180deg, #5a2739 0%, #b54d32 54%, #f4a450 100%);
+}
+
+/* Repeating Castle Stone Wall & Arched Stands */
+.fg-stone-stands {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 82%;
+  background-color: #364152;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(15, 22, 32, 0.45) 0 3px,
+      transparent 3px 64px
+    ),
+    repeating-linear-gradient(
+      180deg,
+      rgba(15, 22, 32, 0.36) 0 2px,
+      transparent 2px 26px
+    );
+  border-top: 5px solid #202937;
+}
+
+.fg-stadium-world.is-wild .fg-stone-stands {
+  background-color: #4f3529;
+  border-top-color: #2c1a12;
+}
+
+/* Decorative Battlements along top of stone wall */
+.fg-battlements {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -12px;
+  height: 12px;
+  background: repeating-linear-gradient(
+    90deg,
+    #364152 0 32px,
+    transparent 32px 54px
+  );
+}
+.fg-stadium-world.is-wild .fg-battlements {
+  background: repeating-linear-gradient(90deg, #4f3529 0 32px, transparent 32px 54px);
+}
+
+/* Fluttering Colorful Bunting Flags (SVG data URI repeat) */
+.fg-bunting {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 24px;
+  background-repeat: repeat-x;
+  background-size: 160px 24px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='24' viewBox='0 0 160 24'%3E%3Cpath d='M0 2 Q40 12 80 2 Q120 12 160 2' stroke='%231e140e' stroke-width='2' fill='none'/%3E%3Cpolygon points='10,5 28,7 19,22' fill='%23ef4444' stroke='%231e140e' stroke-width='1.2'/%3E%3Cpolygon points='34,8 52,8 43,23' fill='%23facc15' stroke='%231e140e' stroke-width='1.2'/%3E%3Cpolygon points='58,7 76,5 67,21' fill='%2338bdf8' stroke='%231e140e' stroke-width='1.2'/%3E%3Cpolygon points='90,5 108,7 99,22' fill='%2322c55e' stroke='%231e140e' stroke-width='1.2'/%3E%3Cpolygon points='114,8 132,8 123,23' fill='%23f97316' stroke='%231e140e' stroke-width='1.2'/%3E%3Cpolygon points='138,7 156,5 147,21' fill='%23a855f7' stroke='%231e140e' stroke-width='1.2'/%3E%3C/svg%3E");
+  animation: fgFlagSway 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes fgFlagSway {
+  from { transform: translateY(0px); }
+  to { transform: translateY(2px); }
+}
+
+/* Crowd Silhouettes in the Stands */
+.fg-crowd-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  height: 44px;
+  background-repeat: repeat-x;
+  background-size: 180px 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='44' viewBox='0 0 180 44'%3E%3Cg fill='%2317202e' opacity='0.82'%3E%3Ccircle cx='18' cy='14' r='7'/%3E%3Cpath d='M6 44 C6 25 30 25 30 44 Z'/%3E%3Ccircle cx='48' cy='11' r='6.5'/%3E%3Cpath d='M36 44 C36 22 60 22 60 44 Z'/%3E%3Ccircle cx='78' cy='15' r='7'/%3E%3Cpath d='M66 44 C66 26 90 26 90 44 Z'/%3E%3Ccircle cx='110' cy='12' r='6.5'/%3E%3Cpath d='M98 44 C98 23 122 23 122 44 Z'/%3E%3Ccircle cx='140' cy='16' r='7'/%3E%3Cpath d='M128 44 C128 27 152 27 152 44 Z'/%3E%3Ccircle cx='168' cy='13' r='6.5'/%3E%3Cpath d='M156 44 C156 24 180 24 180 44 Z'/%3E%3C/g%3E%3Cg fill='%23d8a94b' opacity='0.35'%3E%3Ccircle cx='48' cy='11' r='2'/%3E%3Ccircle cx='110' cy='12' r='2'/%3E%3C/g%3E%3C/svg%3E");
+  animation: fgCrowdWave 1.6s ease-in-out infinite alternate;
+}
+
+.fg-crowd-layer.back {
+  bottom: 20px;
+  opacity: 0.55;
+  background-position-x: 45px;
+  animation-duration: 2.1s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes fgCrowdWave {
+  from { transform: translateY(0px); }
+  to { transform: translateY(-4px); }
+}
+
+.fg-low-power .fg-crowd-layer,
+.fg-low-power .fg-bunting {
+  animation: none !important;
+}
+
+/* Balustrade wall separating stands & track */
+.fg-balustrade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  background: linear-gradient(180deg, #9c8a6c 0%, #6b5a42 100%);
+  border-top: 2px solid #e5d5b3;
+  border-bottom: 3px solid #2b1e12;
+}
+
+/* 2. Foreground Track Lanes (Bottom ~70%) */
+.fg-track-ground {
+  position: absolute;
+  top: 30%;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #c25b37 0%, #a84829 50%, #943d22 100%);
+  border-top: 3px solid #f4ebd0;
+}
+
+.fg-stadium-world.is-wild .fg-track-ground {
+  background: linear-gradient(180deg, #b87c36 0%, #9c6224 52%, #804d19 100%);
+}
+
+/* Lane horizontal dividers */
+.fg-lane-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 2px dashed rgba(255, 248, 225, 0.36);
+  pointer-events: none;
+}
+
+.fg-lane-strip:nth-child(even) {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* Vertical Tile Grid Lines */
+.fg-grid-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(255, 248, 225, 0.16);
+  pointer-events: none;
+}
+
+.fg-grid-line.is-major {
+  background: rgba(254, 240, 138, 0.42);
+  width: 3px;
+}
+
+/* Distance Signposts (every 5 tiles) */
+.fg-signpost {
+  position: absolute;
+  top: -26px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #fbf0d3, #dfc48e);
+  color: #2b1a0c;
+  border: 2px solid #4d3418;
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+  z-index: 4;
+}
+
+.fg-signpost.is-finish-sign {
+  background: linear-gradient(180deg, #fde047, #d97706);
+  color: #1c1006;
+  border-color: #78350f;
+}
+
+/* Start Line & Finish Checkered Line */
+.fg-start-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 16px;
+  transform: translateX(-50%);
+  background: repeating-conic-gradient(#ffffff 0% 25%, #1e293b 0% 50%) 0 0 / 12px 12px;
+  opacity: 0.85;
+  border-left: 2px solid #fff;
+  border-right: 2px solid #fff;
+  z-index: 2;
+}
+
+.fg-finish-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  transform: translateX(-50%);
+  background: repeating-conic-gradient(#111827 0% 25%, #ffffff 0% 50%) 0 0 / 12px 12px;
+  border-left: 3px solid #facc15;
+  border-right: 3px solid #facc15;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.55);
+  z-index: 2;
+}
+
+/* Ornate Finish Archway (at tile 30, spanning courtyard + top of track) */
+.fg-finish-arch {
+  position: absolute;
+  top: 6%;
+  bottom: 0;
+  width: 96px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fg-arch-header {
+  background: linear-gradient(180deg, #fde047 0%, #d97706 100%);
+  color: #241304;
+  border: 3px solid #3c1f07;
+  border-radius: 12px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fg-arch-ribbon {
+  width: 82px;
+  height: 10px;
+  background: repeating-linear-gradient(90deg, #ef4444 0 10px, #facc15 10px 20px, #38bdf8 20px 30px);
+  border: 1.5px solid #241304;
+  border-radius: 0 0 6px 6px;
+}
+
+.fg-arch-pillars {
+  flex: 1;
+  width: 78px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.fg-arch-pillar {
+  width: 10px;
+  height: 100%;
+  background: linear-gradient(90deg, #8a6022, #f5d27a, #6b4714);
+  border-left: 2px solid #241304;
+  border-right: 2px solid #241304;
+}
+
+/* Wild Track Ground Markings (Star / Banana Trip / Swirling Arrow Portal) */
+.fg-ground-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 78px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-around;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.fg-ground-mark.mark-star {
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.22), rgba(245, 158, 11, 0.3));
+  border-left: 2px dashed rgba(254, 240, 138, 0.7);
+  border-right: 2px dashed rgba(254, 240, 138, 0.7);
+}
+
+.fg-ground-mark.mark-trip {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(239, 68, 68, 0.24) 0 10px,
+    rgba(250, 204, 21, 0.16) 10px 20px
+  );
+  border-left: 2px solid rgba(252, 165, 165, 0.65);
+  border-right: 2px solid rgba(252, 165, 165, 0.65);
+}
+
+.fg-ground-mark.mark-arrow {
+  background: linear-gradient(180deg, rgba(139, 92, 246, 0.26), rgba(56, 189, 248, 0.24));
+  border-left: 2px solid rgba(196, 181, 253, 0.75);
+  border-right: 2px solid rgba(196, 181, 253, 0.75);
+}
+
+.fg-mark-badge {
+  background: rgba(20, 14, 9, 0.86);
+  color: #fef3c7;
+  border: 1.5px solid #fde047;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.fg-portal-swirl {
+  width: 34px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px dashed #c084fc;
+  background: radial-gradient(circle, #38bdf8 0%, #6d28d9 65%, transparent 100%);
+  animation: fgPortalSpin 2.4s linear infinite;
+}
+
+@keyframes fgPortalSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.fg-low-power .fg-portal-swirl { animation: none; }
+
+/* 3. Animated Runner Character Sprites */
+.fg-runners-layer {
+  position: absolute;
+  top: 30%;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.fg-runner-actor {
+  position: absolute;
+  width: 48px;
+  height: 46px;
+  margin-left: -24px;
+  margin-top: -28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: auto;
+  cursor: pointer;
+  will-change: left;
+  transform: scale(var(--lane-scale, 1));
+  transform-origin: center bottom;
+}
+
+.fg-actor-turn-arrow {
+  position: absolute;
+  top: -26px;
+  font-size: 13px;
+  color: #fde047;
+  text-shadow: 0 2px 4px #000;
+  display: none;
+  animation: fgArrowBob 0.55s ease-in-out infinite alternate;
+}
+
+.fg-runner-actor.is-current .fg-actor-turn-arrow {
+  display: block;
+}
+
+@keyframes fgArrowBob {
+  from { transform: translateY(0px); }
+  to { transform: translateY(4px); }
+}
+
+.fg-actor-medal {
+  position: absolute;
+  top: -30px;
+  font-size: 20px;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.75));
+  animation: fgMedalFloat 1.2s ease-in-out infinite alternate;
+  z-index: 6;
+}
+
+@keyframes fgMedalFloat {
+  from { transform: translateY(0px) scale(1); }
+  to { transform: translateY(-4px) scale(1.1); }
+}
+
+.fg-actor-nameplate {
+  position: absolute;
+  top: 6px;
+  left: 44px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #fef3c7;
+  border: 1.8px solid var(--owner-color, #fde047);
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.fg-actor-owner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--owner-color, #fde047);
+  flex-shrink: 0;
+}
+
+/* Floating Ability / Score Pop Bubble */
+.fg-actor-pop {
+  position: absolute;
+  top: -48px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fef08a;
+  color: #1c1006;
+  border: 2px solid #78350f;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  animation: fgPopFloat 1.15s ease-out forwards;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.fg-actor-pop.tone-warn { background: #fed7aa; border-color: #9a3412; }
+.fg-actor-pop.tone-good { background: #bbf7d0; border-color: #166534; }
+.fg-actor-pop.tone-portal { background: #e9d5ff; border-color: #6b21a8; }
+
+@keyframes fgPopFloat {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.75); }
+  20% { opacity: 1; transform: translate(-50%, -4px) scale(1.12); }
+  80% { opacity: 1; transform: translate(-50%, -22px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(0.95); }
+}
+
+/* Character Rig (Head + Jersey + Swinging Arms/Legs) */
+.fg-actor-rig {
+  position: relative;
+  width: 44px;
+  height: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: center bottom;
+  transition: transform 0.2s ease;
+}
+
+.fg-runner-actor.is-idle .fg-actor-rig {
+  animation: fgIdleJog 0.9s ease-in-out infinite;
+}
+
+@keyframes fgIdleJog {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50% { transform: translateY(-3px) scaleY(1.03); }
+}
+
+.fg-runner-actor.is-running .fg-actor-rig {
+  animation: fgRunBounce 0.22s ease-in-out infinite;
+}
+
+@keyframes fgRunBounce {
+  0%, 100% { transform: translateY(0px) rotate(6deg); }
+  50% { transform: translateY(-7px) rotate(11deg); }
+}
+
+.fg-runner-actor.is-facing-left .fg-actor-rig {
+  transform: scaleX(-1);
+}
+
+.fg-runner-actor.is-tripped .fg-actor-rig {
+  animation: fgTumble 0.55s ease-out forwards !important;
+}
+
+@keyframes fgTumble {
+  0% { transform: rotate(0deg) translateY(0); }
+  45% { transform: rotate(-45deg) translateY(-10px); }
+  100% { transform: rotate(62deg) translateY(8px); }
+}
+
+.fg-runner-actor.is-warp-in .fg-actor-rig {
+  animation: fgWarpIn 0.26s ease-in forwards !important;
+}
+
+@keyframes fgWarpIn {
+  to { transform: scale(0.1) rotate(360deg); opacity: 0.1; }
+}
+
+.fg-runner-actor.is-warp-out .fg-actor-rig {
+  animation: fgWarpOut 0.3s cubic-bezier(0.2, 1.3, 0.3, 1) forwards !important;
+}
+
+@keyframes fgWarpOut {
+  0% { transform: scale(0.1) rotate(-360deg); opacity: 0.2; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.fg-actor-head {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2.5px solid var(--owner-color, #1d140e);
+  outline: 1.5px solid #1d140e;
+  overflow: hidden;
+  background: #fff;
+  position: relative;
+  z-index: 3;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+.fg-actor-head svg { width: 100%; height: 100%; display: block; }
+
+.fg-actor-torso {
+  position: relative;
+  width: 18px;
+  height: 13px;
+  margin-top: -3px;
+  border-radius: 6px 6px 4px 4px;
+  background: var(--owner-color, #f59e0b);
+  border: 2px solid #1d140e;
+  z-index: 2;
+}
+
+.fg-limb {
+  position: absolute;
+  width: 5px;
+  height: 11px;
+  border-radius: 3px;
+  background: #fde68a;
+  border: 1.5px solid #1d140e;
+  transform-origin: top center;
+}
+
+.fg-arm-l { top: 1px; left: -5px; background: var(--owner-color, #f59e0b); }
+.fg-arm-r { top: 1px; right: -5px; background: var(--owner-color, #f59e0b); }
+.fg-leg-l { bottom: -9px; left: 2px; background: #1e293b; }
+.fg-leg-r { bottom: -9px; right: 2px; background: #1e293b; }
+
+.fg-runner-actor.is-running .fg-leg-l,
+.fg-runner-actor.is-running .fg-arm-r {
+  animation: fgStrideA 0.22s linear infinite alternate;
+}
+.fg-runner-actor.is-running .fg-leg-r,
+.fg-runner-actor.is-running .fg-arm-l {
+  animation: fgStrideB 0.22s linear infinite alternate;
+}
+
+@keyframes fgStrideA {
+  from { transform: rotate(-38deg); }
+  to { transform: rotate(38deg); }
+}
+@keyframes fgStrideB {
+  from { transform: rotate(38deg); }
+  to { transform: rotate(-38deg); }
+}
+
+/* Spinning Dizzy Stars when Tripped */
+.fg-dizzy-stars {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 38px;
+  margin-left: -19px;
+  font-size: 11px;
+  text-align: center;
+  display: none;
+  z-index: 7;
+  animation: fgDizzyOrbit 0.9s linear infinite;
+}
+
+.fg-runner-actor.is-tripped .fg-dizzy-stars {
+  display: block;
+}
+
+@keyframes fgDizzyOrbit {
+  0% { transform: translateX(-4px) rotate(0deg); }
+  50% { transform: translateX(4px) rotate(180deg); }
+  100% { transform: translateX(-4px) rotate(360deg); }
+}
+
+.fg-actor-jinx {
+  position: absolute;
+  right: -8px;
+  top: 2px;
+  font-size: 13px;
+  display: none;
+  z-index: 7;
+}
+.fg-runner-actor.is-jinxed .fg-actor-jinx { display: block; }
+
+/* Ground Shadow & Active Glow Ring */
+.fg-actor-shadow {
+  width: 34px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(15, 10, 5, 0.45);
+  margin-top: 2px;
+  z-index: 1;
+}
+
+.fg-actor-ring {
+  position: absolute;
+  bottom: -2px;
+  width: 48px;
+  height: 15px;
+  border-radius: 50%;
+  border: 3px solid #fde047;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.85);
+  display: none;
+  animation: fgRingPulse 0.9s ease-in-out infinite alternate;
+  z-index: 0;
+}
+
+.fg-runner-actor.is-current .fg-actor-ring {
+  display: block;
+}
+
+@keyframes fgRingPulse {
+  from { transform: scale(0.95); opacity: 0.75; }
+  to { transform: scale(1.1); opacity: 1; }
+}
+
+/* Dust Particles */
+.fg-dust-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.fg-dust-puff {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(254, 243, 199, 0.72);
+  animation: fgDustFade 0.45s ease-out forwards;
+}
+
+@keyframes fgDustFade {
+  0% { transform: scale(0.4) translate(0, 0); opacity: 0.85; }
+  100% { transform: scale(1.7) translate(-18px, -10px); opacity: 0; }
+}
+
+/* Arena Confetti Burst on Finish */
+.fg-arena-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 22;
+  overflow: hidden;
+}
+
+.fg-conf-piece {
+  position: absolute;
+  top: -12px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  animation: fgConfFall 2.1s ease-in forwards;
+}
+
+@keyframes fgConfFall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(380px) rotate(540deg); opacity: 0; }
+}
+
+/* Central Tumbling Dice Overlay (Inside Stadium Viewport) */
+.fg-center-dice-wrap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 25;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.fg-center-dice-wrap.hidden { display: none !important; }
+
+.fg-center-dice-cube {
+  width: 82px;
+  height: 82px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #ffffff 0%, #f1f5f9 60%, #cbd5e1 100%);
+  border: 4px solid #1e140e;
+  box-shadow: 0 8px 0 #0f172a, 0 14px 28px rgba(0, 0, 0, 0.65);
+  color: #1e140e;
+  font-size: 46px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fg-center-dice-cube.is-tumbling {
+  animation: fgCenterTumble 0.42s linear infinite;
+}
+
+.fg-center-dice-cube.is-locked {
+  animation: fgCenterLock 0.28s cubic-bezier(0.2, 1.35, 0.3, 1);
+  border-color: #d97706;
+  color: #b45309;
+}
+
+@keyframes fgCenterTumble {
+  0% { transform: rotate(0deg) scale(0.95); }
+  50% { transform: rotate(180deg) scale(1.16); }
+  100% { transform: rotate(360deg) scale(0.95); }
+}
+
+@keyframes fgCenterLock {
+  0% { transform: scale(1.35) rotate(-10deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.fg-center-dice-label {
+  background: rgba(17, 24, 39, 0.9);
+  color: #fde68a;
+  border: 2px solid #f59e0b;
+  border-radius: 999px;
+  padding: 2px 12px;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+/* Offscreen Edge Indicators (Left & Right) */
+.fg-offscreen-col {
+  position: absolute;
+  top: 46px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  z-index: 18;
+  pointer-events: none;
+}
+.fg-offscreen-col.left { left: 8px; align-items: flex-start; }
+.fg-offscreen-col.right { right: 8px; align-items: flex-end; }
+
+.fg-offscreen-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #fef3c7;
+  border: 2px solid var(--owner-color, #fde047);
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fg-offscreen-pill svg {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Right-hand Animated Live Ranking Panel */
+.fg-ranking-panel {
+  width: 220px;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, rgba(36, 25, 16, 0.95), rgba(22, 15, 10, 0.96));
+  border: 2px solid #b5883a;
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+.fg-ranking-head {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde68a;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(216, 169, 75, 0.35);
+  padding-bottom: 4px;
+}
+
+.fg-ranking-list {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  overflow-y: auto;
+}
+
+.fg-rank-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border-radius: 9px;
+  background: rgba(255, 248, 230, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, border-color 0.2s ease;
+  will-change: transform;
+}
+
+.fg-rank-row:hover {
+  background: rgba(255, 248, 230, 0.16);
+}
+
+.fg-rank-row.is-active {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.34), rgba(251, 191, 36, 0.14));
+  border-color: #fde047;
+}
+
+.fg-rank-row.is-finished {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: #4ade80;
+}
+
+.fg-rank-num {
+  width: 22px;
+  text-align: center;
+  font-weight: 900;
+  font-size: 13px;
+  color: #fde68a;
+  flex-shrink: 0;
+}
+
+.fg-rank-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--owner-color, #fde047);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.fg-rank-avatar svg { width: 100%; height: 100%; display: block; }
+
+.fg-rank-meta {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.15;
+}
+.fg-rank-name {
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fg-rank-owner {
+  font-size: 10px;
+  color: #cbbba0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fg-rank-pos {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde047;
+  flex-shrink: 0;
+}
+
+/* Slide-Out Race Podium Panel (Docked LEFT on desktop so Finish Arch + Medals stay 100% visible!) */
+.fg-podium-slideover {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  bottom: 10px;
+  width: min(370px, calc(100% - 20px));
+  background: linear-gradient(180deg, rgba(36, 25, 16, 0.96), rgba(22, 14, 9, 0.97));
+  border: 3px solid #facc15;
+  border-radius: 14px;
+  padding: 12px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 8px 8px 30px rgba(0, 0, 0, 0.72);
+  animation: fgSlideInLeft 0.36s cubic-bezier(0.2, 0.95, 0.3, 1);
+  overflow-y: auto;
+}
+
+@keyframes fgSlideInLeft {
+  from { transform: translateX(-110%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.fg-podium-slideover.hidden { display: none !important; }
+
+/* ----- Bottom Action Bar (Dice + Active Runner Card) ----- */
+.fg-race-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: linear-gradient(180deg, rgba(40, 28, 18, 0.95), rgba(24, 16, 10, 0.96));
+  border: 2px solid #c59843;
+  border-radius: 11px;
+  padding: 7px 12px;
+  flex-shrink: 0;
+}
+
+.fg-turn-info {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.fg-turn-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2.5px solid #facc15;
+  flex-shrink: 0;
+}
+.fg-turn-avatar svg { width: 100%; height: 100%; }
+
+.fg-dice-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fg-dice-face {
+  width: 46px;
+  height: 46px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #ffffff, #e2e8f0);
+  border: 3px solid #1e140e;
+  color: #1e140e;
+  font-size: 24px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 #0f172a;
+}
+
+.fg-roll-btn {
+  padding: 10px 24px !important;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+  border-radius: 11px !important;
+  background: linear-gradient(180deg, #facc15, #d97706) !important;
+  color: #1c1006 !important;
+  border: 2.5px solid #fef9c3 !important;
+  box-shadow: 0 3px 0 #78350f !important;
+  cursor: pointer;
+}
+
+.fg-roll-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.5);
+}
+
+/* ----- Debug Toolbar ----- */
+.fg-debug-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  background: rgba(88, 28, 135, 0.35);
+  border: 1.5px dashed #c084fc;
+  border-radius: 8px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+/* ----- Central Sequential Event Stage Queue ----- */
+.fg-stage-overlay {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 92vw;
+}
+.fg-stage-overlay.hidden { display: none !important; }
+
+.fg-stage-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #2b1d12, #1a110a);
+  border: 3px solid #f59e0b;
+  color: #fef3c7;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  animation: fgStagePop 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.fg-stage-card.tone-warn { border-color: #f97316; }
+.fg-stage-card.tone-danger { border-color: #ef4444; background: linear-gradient(180deg, #450a0a, #1f0505); }
+.fg-stage-card.tone-good { border-color: #22c55e; }
+.fg-stage-card.tone-gold { border-color: #fde047; box-shadow: 0 0 24px rgba(250, 204, 21, 0.55); }
+
+.fg-stage-art {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #fde047;
+  flex-shrink: 0;
+}
+.fg-stage-art svg { width: 100%; height: 100%; }
+.fg-stage-title { font-size: 15px; font-weight: 900; }
+.fg-stage-desc { font-size: 12.5px; color: #e7d8b5; }
+
+@keyframes fgStagePop {
+  from { opacity: 0; transform: translateY(-16px) scale(0.9); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ----- Ability Prompt & Podium Modals ----- */
+.fg-prompt-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.fg-prompt-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid #8a6430;
+  background: #fbf3df;
+  color: #23160c;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.fg-prompt-opt:hover { border-color: #d97706; transform: translateX(3px); }
+.fg-prompt-opt-art { width: 40px; height: 40px; border-radius: 8px; overflow: hidden; border: 1.5px solid #23160c; flex-shrink: 0; }
+.fg-prompt-opt-title { font-weight: 900; font-size: 14px; }
+.fg-prompt-opt-desc { font-size: 12px; color: #5a3e22; }
+
+.fg-podium-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.fg-podium-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 2.5px solid #d97706;
+  background: #fbf3df;
+  color: #23160c;
+}
+.fg-podium-card.silver { border-color: #64748b; }
+.fg-podium-card svg { width: 62px; height: 62px; border-radius: 12px; }
+
+/* ==================== MOBILE PORTRAIT (<= 900px) ==================== */
+/* Top half = Side-Scrolling Stadium Scene; Bottom half = Rankings & Action Bar */
+@media (max-width: 900px) {
+  .theme-freak-games #game-alive-badge,
+  .theme-freak-games #top-countdown-pill {
+    display: none !important;
+  }
+  .theme-freak-games .game-topbar .btn-xs {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .theme-freak-games .game-topbar {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .freak-game-root {
+    padding: 5px;
+    gap: 5px;
+  }
+  .fg-hud-bar {
+    padding: 4px 7px;
+    gap: 4px;
+  }
+  .fg-race-schedule,
+  .fg-standings-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    padding-bottom: 1px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .fg-race-schedule::-webkit-scrollbar,
+  .fg-standings-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .fg-race-pill,
+  .fg-score-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .fg-phase-banner {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  .fg-phase-title { font-size: 12.5px; }
+  .fg-phase-sub { font-size: 10.5px; }
+  .fg-tool-btn { font-size: 10px; padding: 2px 6px; }
+  .fg-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .fg-minimap-bar {
+    height: 34px;
+    padding: 3px 14px;
+  }
+  .fg-minimap-dot {
+    width: 20px;
+    height: 20px;
+    margin-left: -10px;
+    margin-top: -10px;
+  }
+  .fg-arena-split {
+    flex-direction: column;
+    min-height: 0;
+    gap: 6px;
+  }
+  .fg-stadium-viewport {
+    flex: 0 0 auto;
+    height: 255px;
+    min-height: 255px;
+  }
+  .fg-ranking-panel {
+    width: 100%;
+    height: 146px;
+    max-height: 146px;
+    overflow: hidden;
+    padding: 6px;
+    flex-shrink: 0;
+  }
+  .fg-ranking-list {
+    min-height: 0 !important;
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  .fg-race-controls {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .fg-turn-avatar { width: 34px; height: 34px; }
+  .fg-dice-box { width: 100%; justify-content: space-between; }
+  .fg-dice-face { width: 40px; height: 40px; font-size: 20px; }
+  .fg-roll-btn {
+    flex: 1;
+    padding: 9px 12px !important;
+    font-size: 14px !important;
+  }
+  .fg-podium-slideover {
+    top: auto;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    width: auto;
+    max-height: 88%;
+  }
+  .fg-podium-row { grid-template-columns: 1fr 1fr; }
+}
