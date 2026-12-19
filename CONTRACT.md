@@ -2,7 +2,7 @@
 
 > **维护权**：本文件为 Antigravity（前端）与 Codex（服务端）之间的**唯一接口依据**，仅由 **Codex** 修改，Antigravity 只读。任何接口新增或字段变更须**先更新本文件，再写代码**。
 >
-> **基线版本**：2026-12-19（覆盖平台公共层 + 拆弹猫 `bomb_cat` + 圆桌骑士 `avalon` + 怪咖运动会 `freak_games`）
+> **基线版本**：2026-12-19，按 `f314cb3` 代码核对（覆盖平台公共层 + 拆弹猫 `bomb_cat` + 圆桌骑士 `avalon` + 怪咖运动会 `freak_games`）
 
 ---
 
@@ -26,46 +26,62 @@
 - **C2S 回调（Ack）统一格式**：
   - 成功：`{ ok: true, ...result }`
   - 失败：`{ ok: false, error: string }`
-- **总事件数统计**：**48 个 Socket 事件** = **21 个 Client → Server（C2S）** + **27 个 Server → Client（S2C）**；其中 `game_action` 内部路由 **20 个游戏子动作**。
+- **46 个业务事件**，其中客户端 → 服务端 20 个，服务端 → 客户端 26 个。以服务端实际注册和发出的自定义事件为准。原清单 48 项含内置的 `disconnect` 和仅前端预留的 `kicked`。Ack、子动作和生命周期回调均不重复计数。
+- `io.on('connection', socket)` 是服务端建连回调，客户端 `connect` 无参数。断开时两端本地触发 `disconnect(reason, details?)`，项目忽略参数，服务端标记离线。三者均由 Socket.IO 管理，无业务 Ack。
+- 客户端在 `public/app.js` 监听 `kicked`，预期 `{ message?: string }`，当前无服务端发送点。`game_over` 有服务端广播，当前前端未直接监听，终局状态也在 `room_state` 中。
+- `?` 表示字段可省略，`null` 表示显式空值。ID、昵称、房间码、会话 token 均为字符串。时间戳和时长均为毫秒。无参数请求传 `{}`，Ack 额外字段为空时成功只返回 `{ ok: true }`。
 
 ---
 
-## 3. Client → Server（C2S）事件清单（共 21 个）
+## 3. Client → Server（C2S）事件清单（共 20 个）
 
-### 3.1 平台共享事件（12 个）
+### 3.1 平台共享事件（11 个）
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
 | 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
-| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或凭房间码+昵称/token 断线重连 |
+| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或凭房间码和昵称（可带 token） 断线重连 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
-| 5 | `update_settings` | `Record<string, any>`（按游戏 `settingsSchema` 键名传入补丁） | `{ settings }` | 房主在等待室修改房间设置 |
+| 5 | `update_settings` | 按下表直接提交设置补丁 | `{ settings }` | 房主在等待室修改房间设置 |
 | 6 | `leave_room` | `{}` | `{}` | 离开房间（对局中标记离线保留座位） |
 | 7 | `start_game` | `{}` | `{}` | 房主开局（校验 `minPlayers..maxPlayers`） |
 | 8 | `rematch` | `{}` | `{}` | 结束后一键再来一局 |
 | 9 | `return_to_lobby` | `{}` | `{}` | 结束后返回等待室 |
 | 10 | `kick_player` | `{ targetPlayerId: string }` | `{}` | 房主踢出离线玩家（等待室可移 bot） |
 | 11 | `send_emote` | `{ emoji: string }` | `{}` | 发送表情或快捷短语（800ms 节流） |
-| 12 | `disconnect` | *（Socket.IO 内置事件）* | *（无 Ack）* | 连接断开，服务端标记玩家离线 |
 
-### 3.2 统一游戏动作路由（1 个，内含 20 个子动作）
+昵称去除两端空格后长度为 1–14。房间码为 6 位字母或数字，统一转大写。
+
+#### `update_settings` 与 `room_state.settings`
+
+下表列出各游戏的设置。补丁只传需要修改的键，成功 Ack 的 `settings` 返回完整对象。`settingsSchema` 为 `{ key, label, options: { value, label }[] }[]`，选项值沿用各设置类型。
+
+| 游戏 | 可提交的字段和值 | 返回的设置 |
+| --- | --- | --- |
+| `bomb_cat` | `turnTimeoutMs` 为 30000 或 60000，`nopeWindowMs` 为 3000 或 5000，`expansionEnabled` 和 `fastMode` 为布尔值 | 同左四个键 |
+| `avalon` | 界面列出 `pace` 的 `standard` 和 `fast`，当前模块未实现平台调用的 `updateSettings`，提交会收到失败 Ack | 状态含 `pace, proposeTimeoutMs, voteTimeoutMs, questTimeoutMs, assassinateTimeoutMs` |
+| `freak_games` | `abilitiesEnabled` 和 `fastAnim` 为布尔值，`promptTimeoutMs` 为 15000 或 30000，`animSpeed` 为 1 或 2 | 同左四个键，`animSpeed` 未列入选项表 |
+
+### 3.2 统一游戏动作路由（1 个）
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
-| 13 | `game_action` | `{ action: string, ...params }` | `{ ok: true, ... }` | 按房间当前游戏模块路由至 `game.handleAction` |
+| 12 | `game_action` | `{ action: string, ...params }` | 见下方各动作 | 按房间当前游戏模块路由至 `game.handleAction` |
 
-#### `game_action.action` 子动作全集（20 个）
+#### 游戏动作参数
+
+按游戏共有 20 个处理分支，含两个同名的 `debug_action`。其中 19 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
 
 **A. 拆弹猫（`bomb_cat`，8 个）**
 - `play_cards`：`{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }`
-- `play_nope`：`{ cardId?: string \| null }`
+- `play_nope`：`{ cardId?: string | null }`
 - `give_favor_card`：`{ cardId: string }`
-- `draw_card`：`{}`
-- `defuse_bomb`：`{ position: "top" \| "second" \| "bottom" \| "random" }`
+- `draw_card`：`{}`，经统一路由时成功 Ack 另含 `{ drawn: Card | null, exploded: boolean, needsDefuse: boolean }`
+- `defuse_bomb`：`{ position: "top" | "second" | "bottom" | "random" }`
 - `respond_shield`：`{ use: boolean }`
-- `resolve_clover`：`{ keepCardId: string, returnPosition: "top" \| "bottom" }`
-- `debug_action`（仅房主）：`{ action: "next_bomb" \| "give_defuse" \| "give_nope" \| "give_favor" \| "give_attack" \| "give_copycat" \| "give_shield" \| "give_swap" \| "give_peek" \| "give_clover" \| "give_pass_bomb" \| "give_seal" \| "give_coin" \| "give_target_shield" \| "set_turns_2" \| "clear_my_defuse" }`
+- `resolve_clover`：`{ keepCardId?: string | null, putBackPosition?: "top" | "bottom" }`，有两张安全牌时须指定保留的牌，默认放回顶部
+- `debug_action`（仅房主）直接发送 `{ action: string }`。命令为 `next_bomb`、`clear_my_defuse`、`set_turns_2`、`give_target_shield` 或 `give_<牌型>`（除 `bomb` 外的卡牌定义键）。统一路由会取走 `action`，无法再把同名命令字段传给拆弹猫。
 
 **B. 圆桌骑士（`avalon`，4 个）**
 - `propose_team`：`{ teamIds: string[] }`（队长提名本轮出征队员）
@@ -79,75 +95,102 @@
 - `roll_dice`：`{}`（当前行动选手掷骰）
 - `respond_prompt`：`{ choice: string }`（响应能力交互弹窗 `ABILITY_PROMPT`）
 - `next_race`：`{}`（房主在 `RACE_RESULT` 阶段进入下一场或终局结算）
-- `set_fast_anim`（仅房主）：`{ enabled: boolean }`（切换跳过跑动动画的快速模式，保留能力播报）
-- `set_anim_speed`（仅房主）：`{ speed: 1 \| 2 }`（切换电脑演出倍速）
-- `debug_action`（仅房主）：`{ cmd: "force_roll" \| "set_runner_ability" \| "set_runner_pos" \| "set_last_gold" \| "set_sat_out" \| "set_track" \| "set_current_runner" \| "auto_finish_draft" \| "spread_demo" \| "finish_demo", value?, runnerId?, abilityId?, pos?, trackType? }`
+- `set_fast_anim`（仅房主）：`{ enabled: boolean }`（切换跳过跑动动画的快速模式，保留能力播报），成功 Ack 另含 `fastAnim: boolean`
+- `set_anim_speed`（仅房主）：`{ speed: 1 | 2 }`（切换电脑演出倍速），成功 Ack 另含 `animSpeed: 1 | 2`
+- `debug_action`（仅房主）使用 `{ cmd: string, ...参数 }`。各命令参数如下。
+
+| cmd | 额外参数 |
+| --- | --- |
+| `force_roll` | `{ value: number }`，整数 1–6，成功 Ack 另含 `value` |
+| `set_runner_ability` | `{ runnerId, abilityId }` |
+| `set_runner_pos` | `{ runnerId, pos: number }` |
+| `set_last_gold` | `{ abilityId?: string }`，省略时清空 |
+| `set_sat_out` | `{ runnerId, value: boolean }` |
+| `set_track` | `{ trackType: "calm" \| "wild" }` |
+| `set_current_runner` | `{ runnerId }` |
+| `auto_finish_draft`、`spread_demo`、`finish_demo` | 无 |
 
 ### 3.3 拆弹猫兼容直连别名（8 个）
 
-以下 8 个事件均直接转发至同名 `game_action`，保留向后兼容：
+这 8 个事件按当前房间游戏分派，直接提交下表对象。成功 Ack 仅含 `ok: true`，包括直发的 `draw_card`。拆弹猫客户端目前使用这些直连事件。
 
-| # | 事件名 | 对应 `game_action` |
+| # | 事件名 | 请求 Payload |
 | :-: | :--- | :--- |
-| 14 | `play_cards` | `game_action("play_cards", payload)` |
-| 15 | `play_nope` | `game_action("play_nope", payload)` |
-| 16 | `give_favor_card` | `game_action("give_favor_card", payload)` |
-| 17 | `draw_card` | `game_action("draw_card", {})` |
-| 18 | `defuse_bomb` | `game_action("defuse_bomb", payload)` |
-| 19 | `debug_action` | `game_action("debug_action", payload)` |
-| 20 | `respond_shield` | `game_action("respond_shield", payload)` |
-| 21 | `resolve_clover` | `game_action("resolve_clover", payload)` |
+| 13 | `play_cards` | `{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }` |
+| 14 | `play_nope` | `{ cardId?: string \| null }` |
+| 15 | `give_favor_card` | `{ cardId: string }` |
+| 16 | `draw_card` | `{}` |
+| 17 | `defuse_bomb` | `{ position: "top" \| "second" \| "bottom" \| "random" }` |
+| 18 | `debug_action` | 拆弹猫用 `{ action: string }`，怪咖运动会也接受直发，按上表取 `action` 或 `cmd` 和相应参数 |
+| 19 | `respond_shield` | `{ use: boolean }` |
+| 20 | `resolve_clover` | `{ keepCardId?: string \| null, putBackPosition?: "top" \| "bottom" }` |
 
 ---
 
-## 4. Server → Client（S2C）事件清单（共 27 个）
+## 4. Server → Client（S2C）事件清单（共 26 个）
 
-### 4.1 平台共享事件（4 个）
+### 4.1 平台共享事件（3 个）
 
 | # | 事件名 | 投递范围 | Payload 数据结构 |
 | :-: | :--- | :--- | :--- |
 | 1 | `room_state` | 私发（按玩家隔离视角） | 见第 5 节《`room_state` 权威视角数据结构》 |
 | 2 | `player_emote` | 房间广播 | `{ playerId, nickname, avatar, emoji, isPhrase: boolean, ts: number }` |
 | 3 | `game_over` | 房间广播 | 个人胜：`{ winnerId, winnerName, winnerAvatar }`；阵营/总冠军胜：`{ winnerId, winnerTeam, reason }` |
-| 4 | `kicked` | 私发（预留/前端已监听） | `{ message?: string }` |
 
 ### 4.2 拆弹猫事件（`bomb_cat`，16 个）
 
 | # | 事件名 | 投递范围 | Payload 数据结构 |
 | :-: | :--- | :--- | :--- |
-| 5 | `card_played` | 房间广播 | `{ actorId, actorName, actorAvatar, actionType, mainCardType, card: CardDef \| null, cardCount, actionLabel, isCopycat, copiedActionName, targetId, targetName }` |
-| 6 | `nope_played` | 房间广播 | `{ playerId, nopeCount, cancelled: boolean }` |
-| 7 | `action_cancelled` | 房间广播 | `{ actorId, actorName, actionType, mainCardType, nopeCount }` |
-| 8 | `shield_blocked` | 房间广播 | `{ blockerId, blockerName, attackerId, attackerName, actionLabel }` |
-| 9 | `player_attacked` | 房间广播 | `{ attackerId, attackerName, victimId, victimName, turnsRemaining }` |
-| 10 | `card_transferred` | 房间广播 | `{ fromPlayerId, toPlayerId, kind: "favor" \| "cat_pair" \| "cat_triple" \| "swap" }` |
-| 11 | `coin_flipped` | 房间广播 | `{ actorId, actorName, result: "heads" \| "tails" }` |
-| 12 | `bomb_drawn` | 房间广播 | `{ playerId, playerName, hasDefuse: boolean }` |
-| 13 | `bomb_defused` | 房间广播 | `{ playerId, playerName }` |
-| 14 | `player_exploded` | 房间广播 | `{ playerId, playerName, avatar }` |
-| 15 | `future_peek` | 私发 | `{ cards: Card[] }`（牌堆顶最多 3 张，仅出牌者可见） |
-| 16 | `private_peek_card` | 私发 | `{ targetId, targetName, card: Card }`（透视结果，仅出牌者可见） |
-| 17 | `card_drawn` | 私发 | `{ card: Card }`（抽到的安全牌） |
-| 18 | `target_alert` | 私发 | `{ type: "shield" \| "favor" \| "steal" \| "swap" \| "peek" \| "pass_bomb" \| "seal", title, desc, expiresAt?, durationMs? }` |
-| 19 | `toast_info` | 私发（亦被 `freak_games` 复用） | `{ text?: string, message?: string }` |
-| 20 | `toast_warn` | 私发 | `{ text?: string, message?: string }` |
+| 4 | `card_played` | 房间广播 | `{ actorId, actorName, actorAvatar, actionType, mainCardType, card: CardDef \| null, cardCount, actionLabel, isCopycat, copiedActionName, targetId, targetName }` |
+| 5 | `nope_played` | 房间广播 | `{ playerId, nopeCount, cancelled: boolean }` |
+| 6 | `action_cancelled` | 房间广播 | `{ actorId, actorName, actionType, mainCardType, nopeCount }` |
+| 7 | `shield_blocked` | 房间广播 | `{ blockerId, blockerName, attackerId, attackerName, actionLabel }` |
+| 8 | `player_attacked` | 房间广播 | `{ attackerId, attackerName, victimId, victimName, turnsRemaining }` |
+| 9 | `card_transferred` | 房间广播 | `{ fromPlayerId, toPlayerId, kind: "favor" \| "cat_pair" \| "cat_triple" \| "swap" }` |
+| 10 | `coin_flipped` | 房间广播 | `{ actorId, actorName, result: "heads" \| "tails" }` |
+| 11 | `bomb_drawn` | 房间广播 | `{ playerId, playerName, hasDefuse: boolean }` |
+| 12 | `bomb_defused` | 房间广播 | `{ playerId, playerName }` |
+| 13 | `player_exploded` | 房间广播 | `{ playerId, playerName, avatar }` |
+| 14 | `future_peek` | 私发 | `{ cards: Card[] }`（牌堆顶最多 3 张，仅出牌者可见） |
+| 15 | `private_peek_card` | 私发 | `{ targetId, targetName, card: Card }`（透视结果，仅出牌者可见） |
+| 16 | `card_drawn` | 私发 | `{ card: Card }`（抽到的安全牌） |
+| 17 | `target_alert` | 私发 | `{ type: "shield" \| "favor" \| "stolen" \| "swap" \| "peek" \| "pass_bomb" \| "seal", title, desc, expiresAt?: number, durationMs: number }` |
+| 18 | `toast_info` | 私发（亦被 `freak_games` 复用） | 拆弹猫 `{ text: string }`，怪咖运动会 `{ message: string }` |
+| 19 | `toast_warn` | 私发 | `{ text: string }` |
 
 ### 4.3 圆桌骑士事件（`avalon`，4 个）
 
 | # | 事件名 | 投递范围 | Payload 数据结构 |
 | :-: | :--- | :--- | :--- |
-| 21 | `avalon_phase_change` | 房间广播 | `{ phase: "TEAM_PROPOSE" \| "TEAM_VOTE" \| "QUEST_VOTE" \| "ASSASSINATE", questNumber?, captainId?, captainName?, teamNames?, assassinId? }` |
-| 22 | `avalon_vote_result` | 房间广播 | `{ approved: boolean, approveIds: string[], rejectIds: string[], approveNames: string[], rejectNames: string[], teamNames: string[], rejectStreak: number }` |
-| 23 | `avalon_quest_result` | 房间广播 | `{ questNumber: number, result: "success" \| "fail", successCount: number, failCount: number, teamNames: string[], failsRequired: number }` |
-| 24 | `avalon_assassinate_result` | 房间广播 | `{ assassinId, assassinName, targetId, targetName, targetRoleId, targetRoleName, hitMerlin: boolean }` |
+| 20 | `avalon_phase_change` | 房间广播 | `{ phase: "TEAM_PROPOSE" \| "TEAM_VOTE" \| "QUEST_VOTE" \| "ASSASSINATE", questNumber?, captainId?, captainName?, teamNames?: string[], teamIds?: string[], assassinId? }` |
+| 21 | `avalon_vote_result` | 房间广播 | `{ questNumber: number, approved: boolean, approveIds: string[], rejectIds: string[], approveNames: string[], rejectNames: string[], teamNames: string[], rejectStreak: number }` |
+| 22 | `avalon_quest_result` | 房间广播 | `{ questNumber: number, result: "success" \| "fail", successCount: number, failCount: number, teamNames: string[], failsRequired: number, goodScore: number, evilScore: number }` |
+| 23 | `avalon_assassinate_result` | 房间广播 | `{ assassinId, assassinName, targetId, targetName, targetRoleId, targetRoleName, hitMerlin: boolean }` |
+
+阶段切换按 `phase` 携带字段。`TEAM_PROPOSE` 带 `questNumber, captainId, captainName`，`TEAM_VOTE` 带 `questNumber, teamNames`，`QUEST_VOTE` 带 `questNumber, teamIds`，`ASSASSINATE` 带 `assassinId`（可为 `null`）。
 
 ### 4.4 怪咖运动会事件（`freak_games`，3 个）
 
 | # | 事件名 | 投递范围 | Payload 数据结构 |
 | :-: | :--- | :--- | :--- |
-| 25 | `fg_event` | 房间广播 | `{ seq: number, ts: number, kind: "race_start" \| "dice" \| "move" \| "ability" \| "tile" \| "trip" \| "finish", anim?: "move" \| "star" \| "trip" \| "teleport" \| "swap", racerId?, abilityId?, runnerId?, targetRunnerId?, fromPos?, toPos?, steps?, value?, tilePos?, scoreDelta?, rank?, raceNumber?, trackType?, title?, desc?, tone?: "info" \| "good" \| "warn" \| "danger" \| "gold" }` |
-| 26 | `fg_dice` | 房间广播 | `{ runnerId, runnerName, ownerName, value: number, rawValue: number, rerolled: boolean, ts: number }` |
-| 27 | `fg_race_end` | 房间广播 | `{ raceNumber, totalRaces, trackType, trackName, goldPoints, silverPoints, gold: FinishAward \| null, silver: FinishAward \| null, bonusNotes: string[], oracleReveals: OracleReveal[], isFinalRace: boolean }` |
+| 24 | `fg_event` | 房间广播 | `{ seq: number, ts: number, kind: "race_start" \| "dice" \| "move" \| "ability" \| "tile" \| "trip" \| "finish", anim?: "move" \| "star" \| "trip" \| "teleport" \| "swap", racerId?, abilityId?, runnerId?, targetRunnerId?, fromPos?, toPos?, steps?, value?, tilePos?, scoreDelta?, rank?, raceNumber?, trackType?, title?, desc?, tone?: "info" \| "good" \| "warn" \| "danger" \| "gold" }` |
+| 25 | `fg_dice` | 房间广播 | `{ runnerId, runnerName, ownerName, value: number, rawValue: number, rerolled: boolean, ts: number }` |
+| 26 | `fg_race_end` | 房间广播 | `{ raceNumber, totalRaces, trackType, trackName, goldPoints, silverPoints, gold: FinishAward \| null, silver: FinishAward \| null, bonusNotes: string[], oracleReveals: OracleReveal[], isFinalRace: boolean }` |
+
+每个 `fg_event` 都含 `seq, ts, kind`。其余字段按下表组合，其中「文案」表示 `title, desc, tone`，「选手」表示 `racerId, runnerId`。
+
+| kind | 其他字段 |
+| --- | --- |
+| `race_start` | 文案、`raceNumber, trackType` |
+| `dice` | 选手、文案、`value` |
+| `move` | 选手、`anim: "move", fromPos, toPos, steps` |
+| `ability` | 选手、文案、`abilityId`，视效果附带 `anim, targetRunnerId, fromPos, toPos, tilePos, scoreDelta` 中的相应字段 |
+| `tile` | 选手、文案、`anim`。星格带 `tilePos, scoreDelta`，绊倒带 `targetRunnerId`，传送带 `fromPos, toPos` |
+| `trip` | 选手、文案 |
+| `finish` | 选手、文案、`rank` |
+
+- `FinishAward` 为 `{ runnerId, racerId, racerName, ownerId, ownerName, ownerAvatar }`。
+- `OracleReveal` 为 `{ oracleLabel, predictedLabel, hit: boolean }`。
 
 ---
 
@@ -155,30 +198,25 @@
 
 ### 5.1 平台基础字段（所有游戏共有）
 
-```jsonc
-{
-  "code": "ABC123",
-  "gameType": "bomb_cat | avalon | freak_games",
-  "gameName": "string",
-  "gameIcon": "string",
-  "themeClass": "string",
-  "status": "lobby | playing | finished",
-  "phase": "LOBBY | ...各游戏阶段 | GAME_OVER",
-  "roundNumber": 1,
-  "hostId": "playerId",
-  "winnerId": "playerId | null",
-  "winnerTeam": "good | evil | champion | null",
-  "minPlayers": 2,
-  "maxPlayers": 8,
-  "supportsBots": true,
-  "supportsDebug": true,
-  "settings": {},
-  "settingsSchema": [],
-  "me": { "id", "nickname", "avatar", "seatIndex", "alive", "spectator", "isBot", "isHost" },
-  "players": [
-    { "id", "nickname", "avatar", "seatIndex", "alive", "spectator", "isBot", "connected", "isHost", "handCount" }
-  ],
-  "logs": [{ "id", "time", "text", "tone" }]
+以下用 TypeScript 记法说明共有字段。每次推送将本局游戏的第 5.2、5.3 或 5.4 节字段合并到顶层。玩家仅收到自己的视角。
+
+```ts
+type Seat = {
+  id: string, nickname: string, avatar: string, seatIndex: number,
+  alive: boolean, spectator: boolean, isBot: boolean, isHost: boolean
+}
+type RoomBase = {
+  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games',
+  gameName: string, gameIcon: string, themeClass: string,
+  status: 'lobby' | 'playing' | 'finished', phase: string, roundNumber: number,
+  hostId: string, winnerId: string | null,
+  winnerTeam: 'good' | 'evil' | 'champion' | null,
+  minPlayers: number, maxPlayers: number, supportsBots: boolean, supportsDebug: boolean,
+  settings: Record<string, string | number | boolean>,  // 键见 3.1
+  settingsSchema: { key: string, label: string,
+    options: { value: string | number | boolean, label: string }[] }[],
+  me: Seat | null, players: (Seat & { connected: boolean, handCount: number })[],
+  logs: { id: number, time: string, text: string, tone: string }[]
 }
 ```
 
@@ -186,10 +224,50 @@
 - 顶层混入：`deckCount`, `bombsRemaining`, `discardCount`, `topDiscard`, `currentPlayerId`, `nextPlayerId`, `turnsRemaining`, `myHand`（仅本人）, `turnTimer`, `pendingAction`, `pendingFavor`, `pendingShield`, `pendingClover`（仅本人）, `lastPlayedFunctional`, `copycatUsedThisTurn`, `myShieldCount`, `playerStatuses`（`{ [playerId]: { sealed, extraPendingTurns } }`）, `pendingDefuse`。
 - 阶段值：`LOBBY`, `PLAYER_TURN`, `NOPE_WINDOW`, `SHIELD_WINDOW`, `WAITING_FAVOR`, `CLOVER_PENDING`, `DEFUSE_PENDING`, `GAME_OVER`。
 
+卡牌与倒计时对象的字段如下。计时器、待处理动作、弃牌顶、当前与下位玩家 ID 和上次功能牌在无对应数据时为 `null`。
+
+| 对象 | 字段 |
+| --- | --- |
+| `Card`（含手牌、弃牌、抽牌与窥牌） | `{ id, type, name, emoji, category, desc }` |
+| `CardDef`（卡牌定义） | `{ type, name, emoji, category, desc, playableSingle, needsTarget, accent, expansion? }` |
+| `turnTimer` | `{ playerId, playerName, expiresAt, durationMs, serverNow }` |
+| `pendingAction` | `{ id, actionType, actionLabel, actorId, actorName, targetId, targetName, requestedCardType, requestedCardName, nopeCount, isCancelled, nopeHistory, durationMs, expiresAt, serverNow }`。目标与指定牌可为空，`nopeHistory` 为 `{ playerId, playerName, avatar, nopeNumber }[]` |
+| `pendingFavor` | `{ requesterId, requesterName, targetId, targetName, token, expiresAt, serverNow }`。这里的 token 标识本次索要 |
+| `pendingShield` | `{ id, actorId, actorName, targetId, targetName, actionType, actionLabel, durationMs, expiresAt, serverNow }` |
+| `pendingClover` | `{ id, safeCards: Card[], expiresAt, durationMs, serverNow }`，其他玩家看到 `null` |
+| `pendingDefuse` | `{ playerId, playerName, deckCount, expiresAt, durationMs, serverNow }` |
+| `lastPlayedFunctional` | `{ actionType, name, needsTarget, requireCards }` |
+
 ### 5.3 圆桌骑士附加字段（`gameType === "avalon"`）
 - 顶层含 `serverNow` 与 `avalon` 对象：`questIndex`, `questNumber`, `quests`, `currentQuest`, `goodScore`, `evilScore`, `captainId`, `captainName`, `consecutiveRejects`, `proposedTeamIds`, `votedTeamPlayerIds`, `myTeamVote`, `lastVoteResult`, `votedQuestPlayerIds`, `myQuestVote`, `lastQuestResult`, `isAssassin`, `assassinHintId`, `assassinationResult`, `winReason`, `phaseTimer`, `speakingOrder`, `roleDistributionSummary`, `myRole`（仅本人）, `knownPlayers`（仅本人按视野规则隔离）, `revealedRoles`（终局前恒为 `null`）。
 - 阶段值：`LOBBY`, `TEAM_PROPOSE`, `TEAM_VOTE`, `QUEST_VOTE`, `ASSASSINATE`, `GAME_OVER`。
 
+| avalon 内的字段 | 数据结构 |
+| --- | --- |
+| `quests[]`、`currentQuest` | `{ questNumber, requiredSize, failsRequired, status, teamIds, teamNames, successCount, failCount }`，未结算时两项票数为 `null`，当前任务可为空 |
+| `proposedTeamIds, votedTeamPlayerIds, votedQuestPlayerIds` | 玩家 ID 数组 |
+| `myTeamVote, myQuestVote` | 布尔值，未投时为 `null` |
+| `lastVoteResult, lastQuestResult, assassinationResult` | 分别同 `avalon_vote_result, avalon_quest_result, avalon_assassinate_result`，无结果时为 `null` |
+| `phaseTimer` | `{ phase, durationMs, expiresAt }` 或 `null` |
+| `speakingOrder` | `{ id, nickname, avatar, order }[]` |
+| `roleDistributionSummary` | `{ id, name, camp, icon }[]` |
+| `myRole, revealedRoles` | 角色为 `{ id, name, camp, icon, shortDesc }`。前者为单个角色或 `null`，后者为玩家 ID 到角色的映射或 `null` |
+| `knownPlayers` | `{ playerId, nickname, avatar, tag, tone }[]` |
+
 ### 5.4 怪咖运动会附加字段（`gameType === "freak_games"`）
 - 顶层含 `serverNow` 与 `freakGames` 对象：`raceIndex`, `raceNumber`, `totalRaces`, `track`（`{ type, name, length, stars, trips, arrows }`）, `medals`, `allMedalPoints`, `allTrackTypes`, `picksPerRace`, `lastGoldRacerName`, `draft`, `myRoster`（仅本人）, `rosterCounts`, `submittedPlayerIds`, `myLineup`（仅本人）, `runners`（含 `id, laneIndex, ownerSeatIndex, ownerId, ownerName, ownerAvatar, racerId, name, category, rarity, color, desc, effectiveAbility, effectiveName, effectiveDesc, copiedFromName, pos, tripped, jinxed, rerollUsed, satOutLastRace, finished, finishRank, isCurrent, liveRank`）, `currentRunnerId`, `finishOrder`, `myOraclePredictions`（仅本人，结算前保密）, `activePrompt`（非本人时 `options` 为空数组）, `phaseTimer`, `lastDice`, `lastRaceSummary`, `raceHistory`, `standings`, `forcedRollsCount`, `racersCatalog`。
 - 阶段值：`LOBBY`, `DRAFT`, `LINEUP`, `PRE_RACE`, `RACE_TURN`, `ABILITY_PROMPT`, `RACE_RESULT`, `GAME_OVER`。
+
+| freakGames 内的字段 | 数据结构 |
+| --- | --- |
+| `track` | `type` 为 `calm` 或 `wild`，`stars, trips` 为格号数组，`arrows` 为 `{ from, to }[]` |
+| `medals, allMedalPoints, allTrackTypes` | 单场 `{ gold, silver }`、各场奖分对象数组、赛道类型数组 |
+| `racersCatalog` | `Racer[]`，每个定义含 `{ id, name, category, rarity, timing, color, desc }` |
+| `draft` | `{ batchIndex, totalBatches, batchSize, revealed: Racer[], pickOrder: { id, nickname, avatar }[], pickCursor, currentPickerId, direction }`，方向为 `forward` 或 `reverse`，非选秀阶段为 `null` |
+| `myRoster, rosterCounts` | 本人选手数组，每项含 Racer 全部字段及 `racerId, used, satOutLastRace, pickedBatch`。人数统计按玩家 ID 映射到 `{ total, unused }` |
+| `submittedPlayerIds, myLineup, finishOrder` | 依次为已提交玩家 ID 数组、本人选手 ID 数组或 `null`、完赛的 runner ID 数组 |
+| `myOraclePredictions` | 本人 runner ID 到预测冠军 runner ID 的映射 |
+| `activePrompt` | `{ id, playerId, isMine, playerName, runnerId, abilityId, kind, title, desc, options, expiresAt, durationMs }` 或 `null`。选项为 `{ value, label, desc, racerId? }[]`，应答用 `value` |
+| `phaseTimer` | `{ token, phase, expiresAt, durationMs }` 或 `null` |
+| `lastDice, lastRaceSummary, raceHistory` | 前两项分别同 `fg_dice`、`fg_race_end`，可为 `null`。历史为 `fg_race_end` 对象数组 |
+| `standings` | `{ id, nickname, avatar, isBot, seatIndex, score, gold, silver }[]` |
