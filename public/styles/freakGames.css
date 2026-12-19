@@ -431,6 +431,20 @@
   pointer-events: none;
 }
 
+.fg-minimap-cam-box {
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  left: 0%;
+  width: 35%;
+  border: 2px solid rgba(250, 204, 21, 0.85);
+  background: rgba(250, 204, 21, 0.16);
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 1;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.25);
+}
+
 .fg-minimap-dot {
   position: absolute;
   top: 50%;
@@ -487,6 +501,13 @@
   background: #1c2d42;
   box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.5);
   user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.fg-stadium-viewport.is-dragging {
+  cursor: grabbing;
 }
 
 /* World Canvas Transformed by Camera */
@@ -717,7 +738,7 @@
   position: absolute;
   top: 6%;
   bottom: 0;
-  width: 96px;
+  width: 82px;
   transform: translateX(-50%);
   pointer-events: none;
   z-index: 12;
@@ -742,7 +763,7 @@
 }
 
 .fg-arch-ribbon {
-  width: 82px;
+  width: 72px;
   height: 10px;
   background: repeating-linear-gradient(90deg, #ef4444 0 10px, #facc15 10px 20px, #38bdf8 20px 30px);
   border: 1.5px solid #241304;
@@ -751,7 +772,7 @@
 
 .fg-arch-pillars {
   flex: 1;
-  width: 78px;
+  width: 68px;
   display: flex;
   justify-content: space-between;
 }
@@ -769,7 +790,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 78px;
+  width: 60px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -852,7 +873,8 @@
   pointer-events: auto;
   cursor: pointer;
   will-change: left;
-  transform: scale(var(--lane-scale, 1));
+  /* Pure 1:1 proportional scaling across 50%-200%; readability boost only in overview (<42%) */
+  transform: scale(calc(var(--lane-scale, 1) * clamp(1, calc(0.42 / var(--cam-zoom, 1)), 1.9)));
   transform-origin: center bottom;
 }
 
@@ -891,22 +913,27 @@
 
 .fg-actor-nameplate {
   position: absolute;
-  top: 6px;
+  top: 5px;
   left: 44px;
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   color: #fef3c7;
   border: 1.8px solid var(--owner-color, #fde047);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
   z-index: 5;
   pointer-events: none;
+  /* Inverse-compensated scaling keeps text sharp & readable from overview/50% to 200% */
+  transform: scale(clamp(0.58, calc(1 / var(--cam-zoom, 1)), 1.65));
+  transform-origin: left center;
+  backface-visibility: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
 .fg-actor-owner-dot {
@@ -1245,8 +1272,8 @@
 /* Offscreen Edge Indicators (Left & Right) */
 .fg-offscreen-col {
   position: absolute;
-  top: 46px;
-  bottom: 12px;
+  top: 38px;
+  bottom: 52px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1256,6 +1283,152 @@
 }
 .fg-offscreen-col.left { left: 8px; align-items: flex-start; }
 .fg-offscreen-col.right { right: 8px; align-items: flex-end; }
+
+/* Fixed-Scale Camera Zoom / View Mode / Fullscreen HUD (Bottom-Right) */
+.fg-zoom-hud {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 10px;
+  background: rgba(18, 13, 9, 0.9);
+  border: 1.8px solid rgba(216, 169, 75, 0.85);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.fg-zhud-btn {
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(216, 169, 75, 0.48);
+  background: rgba(54, 38, 22, 0.88);
+  color: #f3e4c3;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.fg-zhud-btn:hover {
+  border-color: #fde047;
+  color: #fffbeb;
+}
+
+.fg-zhud-btn.is-active {
+  background: linear-gradient(180deg, #facc15, #d97706);
+  color: #1c1006;
+  border-color: #fef9c3;
+}
+
+.fg-zhud-btn.is-paused {
+  border-color: #f59e0b;
+  color: #fde68a;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45);
+}
+
+.fg-zhud-btn.is-pending {
+  border-color: #38bdf8;
+  color: #bae6fd;
+  background: rgba(14, 116, 144, 0.55);
+}
+
+.fg-zhud-step {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1.5px solid rgba(216, 169, 75, 0.55);
+  background: rgba(54, 38, 22, 0.92);
+  color: #fef3c7;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.fg-zhud-step:hover:not(:disabled) {
+  border-color: #fde047;
+  background: rgba(120, 74, 24, 0.95);
+}
+
+.fg-zhud-step:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fg-zhud-slider {
+  width: 82px;
+  height: 4px;
+  margin: 0 2px;
+  accent-color: #facc15;
+  cursor: pointer;
+}
+
+.fg-zhud-pct {
+  min-width: 36px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-zhud-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(216, 169, 75, 0.35);
+  margin: 0 1px;
+}
+
+/* Fullscreen Scene Layout (Fixed UI Layer, Maximized Track Viewport) */
+body.fg-scene-fullscreen .game-topbar,
+body.fg-scene-fullscreen #sidebar-panel,
+body.fg-scene-fullscreen #sidebar-backdrop {
+  display: none !important;
+}
+
+body.fg-scene-fullscreen #screen-game,
+body.fg-scene-fullscreen .game-body,
+body.fg-scene-fullscreen .table-column {
+  height: 100vh !important;
+  max-height: 100vh !important;
+  width: 100vw !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+body.fg-scene-fullscreen .freak-game-root {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 900 !important;
+  height: 100vh !important;
+  width: 100vw !important;
+  padding: 8px 10px !important;
+  background: radial-gradient(circle at 50% 0%, #2a2016 0%, #140f0a 100%) !important;
+  overflow: hidden !important;
+}
+
+body.fg-scene-fullscreen .fg-race-shell,
+body.fg-scene-fullscreen .fg-arena-split,
+body.fg-scene-fullscreen .fg-stadium-viewport {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+
+body.fg-scene-fullscreen .fg-hud-bar {
+  padding: 4px 8px;
+}
 
 .fg-offscreen-pill {
   display: flex;
@@ -1650,6 +1823,10 @@
     height: 34px;
     padding: 3px 14px;
   }
+  .fg-minimap-cam-box {
+    top: -5px;
+    bottom: -5px;
+  }
   .fg-minimap-dot {
     width: 20px;
     height: 20px;
@@ -1665,6 +1842,38 @@
     flex: 0 0 auto;
     height: 255px;
     min-height: 255px;
+  }
+  .fg-zoom-hud {
+    right: 5px;
+    bottom: 5px;
+    padding: 3px 5px;
+    gap: 3px;
+    max-width: calc(100% - 10px);
+  }
+  .fg-zhud-btn {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+  .fg-zhud-step {
+    width: 22px;
+    height: 22px;
+    font-size: 14px;
+  }
+  .fg-zhud-slider {
+    width: 56px;
+  }
+  .fg-zhud-pct {
+    min-width: 31px;
+    font-size: 10px;
+  }
+  .fg-offscreen-col {
+    top: 26px;
+    bottom: 40px;
+  }
+  body.fg-scene-fullscreen .fg-stadium-viewport {
+    height: auto !important;
+    min-height: 260px !important;
+    flex: 1 1 auto !important;
   }
   .fg-ranking-panel {
     width: 100%;
