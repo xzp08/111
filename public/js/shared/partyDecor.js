@@ -67,5 +67,35 @@
       <path d="M27 179q30-10 14 12t21 13M465 48q27-13 12-23t26-9" fill="none" stroke="#81ffef" stroke-width="6"/>
     </svg>`;
   }
-  window.PartyDecor = { icon, logo };
+
+  // Coordinates are in the 1600 × 900 castle viewBox. Each detail has its own
+  // small surface, so its animation never invalidates the background SVG.
+  function castleDetails() {
+    const flags = [
+      [864, 189.75, -0.75, 0.75],
+      [1182, 109.69, 0.81, 0.81],
+      [965, 132.77, -0.73, 0.73],
+      [1051, 50.68, 1.76, 1.32],
+      [939, 194.12, -0.88, 0.88],
+      [1150, 214.16, 0.84, 0.84],
+      [841, 260.45, -1.05, 1.05],
+      [1257, 268.92, 1.08, 1.08],
+      [730, 379.85, -0.65, 0.65],
+      [1383, 379.32, 0.68, 0.68]
+    ];
+    const stars = [[78,237], [127,108], [239,85], [595,200], [685,319],
+      [775,67], [890,115], [1313,58], [1425,344], [1540,123]];
+    const lights = [[1013,317], [1051,321], [1089,317], [939,375], [1150,386],
+      [841,476], [1257,490], [730,513], [1383,516]];
+    function part(type, x, y, w, h, i, mirror = false) {
+      const style = 'left:'+x/16+'%;top:'+y/9+'%;width:'+w/16+'%;height:'+h/9+
+        '%;animation-delay:-'+(i*0.47)+'s';
+      return '<span class="pm-'+type+(mirror ? ' pm-mirror' : '')+'" style="'+style+'"></span>';
+    }
+    return flags.map(([x,y,sx,sy],i) =>
+      part('flag', x, y, 68*Math.abs(sx), 35*sy, i, sx<0)).join('') +
+      stars.map(([x,y],i) => part('star', x-9, y-12, 18, 24, i)).join('') +
+      lights.map(([x,y],i) => part('light', x-24, y-28, 48, 56, i)).join('');
+  }
+  window.PartyDecor = { icon, logo, castleDetails };
 })();

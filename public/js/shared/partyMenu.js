@@ -106,7 +106,25 @@
     saveNickname(initialName);
     root.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
     $('pm-logo').innerHTML = logo();
-    $('pm-crew').innerHTML = ids.map((id,i) =>
+    $('pm-details').innerHTML = window.PartyDecor.castleDetails();
+    const castle = $('pm-scene'), crew = $('pm-crew');
+    let frame = 0, x = 0, y = 0, targetX = 0, targetY = 0;
+    function resetPan() {
+      if (frame) cancelAnimationFrame(frame);
+      frame = x = y = targetX = targetY = 0;
+      castle.style.transform = crew.style.transform = '';
+    }
+    function pan() {
+      // Only update the two layers, never inherited properties on the menu.
+      x += (targetX - x) * .16;
+      y += (targetY - y) * .16;
+      const done = Math.abs(targetX-x) + Math.abs(targetY-y) < .08;
+      if (done) { x = targetX; y = targetY; }
+      castle.style.transform = 'translate3d('+(-x)+'px,'+(-y)+'px,0)';
+      crew.style.transform = 'translate3d('+x+'px,'+y+'px,0)';
+      frame = done ? 0 : requestAnimationFrame(pan);
+    }
+    crew.innerHTML = ids.map((id,i) =>
       `<div class="pm-pal" style="--i:${i}">${mascot(id, 'pal'+i)}</div>`).join('');
     $('pm-avatars').innerHTML = ids.map((id,i) =>
       `<button data-avatar="${id}" aria-label="${games[id][4]}" title="${games[id][4]}">${mascot(id,'avatar'+i)}</button>`).join('');
@@ -138,8 +156,7 @@
       $('pm-motion').setAttribute('aria-checked', prefs.motion);
       $('pm-motion').textContent = prefs.motion ? '开' : '关';
       root.classList.toggle('pm-still', !prefs.motion);
-      const src = '/art/party-castle.svg' + (prefs.motion ? '' : '#still');
-      if ($('pm-sky').getAttribute('src') !== src) $('pm-sky').src = src;
+      if (!prefs.motion) resetPan();
     }
     profile();
     updatePrefs();
@@ -340,6 +357,7 @@
       if (next === 'settings' && page !== next) lastFocus = document.activeElement;
       if (!reverse && next !== page) history.push(page);
       const old = page;
+      if (page === 'home' && next !== page) resetPan();
       page = next;
       root.dataset.view = page;
       root.classList.toggle('pm-back', reverse);
@@ -397,9 +415,10 @@
     });
     root.addEventListener('focusin', e => pick(e.target));
     root.addEventListener('pointermove', e => {
-      if (!prefs.motion || e.pointerType !== 'mouse') return;
-      root.style.setProperty('--pan-x', (e.clientX/innerWidth-.5)*16+'px');
-      root.style.setProperty('--pan-y', (e.clientY/innerHeight-.5)*10+'px');
+      if (!visible || page !== 'home' || !prefs.motion || e.pointerType !== 'mouse') return;
+      targetX = (e.clientX/innerWidth-.5)*16;
+      targetY = (e.clientY/innerHeight-.5)*10;
+      if (!frame) frame = requestAnimationFrame(pan);
     });
 
     // Holding Enter must not select the next screen's default action as well.
@@ -484,7 +503,7 @@
         visible = value;
         audio.visible(value);
         if (value) profile();
-        else finishHelp();
+        else { resetPan(); finishHelp(); }
       }
     };
   };

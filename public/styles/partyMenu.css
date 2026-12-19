@@ -7,7 +7,6 @@
   --font:'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif;
   --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='76' viewBox='0 0 260 76'%3E%3Cg stroke='%23572218' opacity='.22' fill='none' stroke-linecap='round'%3E%3Cpath stroke-width='2' d='M0 16Q53 11 69 16T130 16Q158 11 189 15T260 16M0 42Q40 48 52 40C61 32 70 36 83 39Q110 44 124 41L185 43Q213 35 260 42M0 65C32 72 79 58 113 63S183 64 199 65L260 65'/%3E%3Cpath d='M3 11L52 9M24 27Q54 22 77 29T123 29M136 26Q174 29 222 23M8 53Q41 49 48 50M176 55Q234 47 251 53M100 70H213M8 32L29 31M181 9L237 9'/%3E%3Cellipse cx='65' cy='42' rx='13' ry='4'/%3E%3Cellipse cx='65' cy='42' rx='5' ry='1.5'/%3E%3C/g%3E%3C/svg%3E");
   --topgap:clamp(12px,2.6vh,32px);
-  --pan-x:0px; --pan-y:0px;
   font-family:var(--font); isolation:isolate; overflow:hidden;
   background:#2d55a4; padding:0; position:relative; color:var(--cream);
   align-items:center; justify-content:center; font-weight:750;
@@ -50,28 +49,60 @@
   #screen-home button:not(.pm-card,:disabled):hover {filter:brightness(1.12);transform:scale(1.05)}
 }
 .pm-world,.pm-scrim {position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-2}
-#pm-sky {position:absolute;width:calc(100% + 28px);height:calc(100% + 24px);inset:-12px -14px;object-fit:cover;object-position:58% 55%;transform:translate(calc(-1 * var(--pan-x)),calc(-1 * var(--pan-y)));transition:transform .48s ease-out}
-.pm-scrim {background:#15174880;opacity:1;transition:opacity .25s;z-index:-1;backdrop-filter:blur(4px)}
-[data-view=home] .pm-scrim {opacity:0;backdrop-filter:none}
-#pm-crew {position:absolute;bottom:12%;left:40%;width:56%;display:flex;align-items:end;justify-content:center;transform:translate(var(--pan-x),var(--pan-y));transition:transform .4s ease-out,opacity .25s}
-#screen-home:not([data-view=home]) #pm-crew {opacity:0}
+/* Keep the castle and its overlays registered at the same cover scale. */
+.pm-world {container-type:size}
+#pm-scene {
+  --anchor:58%; --horizon:55%;
+  position:absolute; width:max(100cqw + 28px, (100cqh + 24px) * 16 / 9);
+  aspect-ratio:16 / 9; left:var(--anchor); top:var(--horizon);
+  translate:calc(-1 * var(--anchor)) calc(-1 * var(--horizon));
+}
+#pm-sky,#pm-details {position:absolute;inset:0;width:100%;height:100%}
+#pm-details span {position:absolute}
+.pm-flag {
+  background:url('/art/party-flag.svg') center / 100% 100% no-repeat;
+  transform-origin:0 0;animation:pm-wave 1.85s ease-in-out infinite alternate;
+}
+.pm-flag.pm-mirror {scale:-1 1}
+.pm-flag:nth-child(3n) {animation-duration:2.4s}
+.pm-star {
+  background:#fffaca;clip-path:polygon(50% 0,59% 40%,100% 50%,59% 60%,50% 100%,41% 60%,0 50%,41% 40%);
+  animation:pm-twinkle 2.3s ease-in-out infinite alternate;
+}
+.pm-light {
+  background:radial-gradient(ellipse,#fffcc3b8,#ffb44352 42%,transparent 70%);
+  animation:pm-twinkle 3.2s ease-in-out infinite alternate;
+}
+@keyframes pm-wave {
+  from {transform:skewY(-3deg) scaleX(.94)}
+  to {transform:skewY(8deg) scaleX(1.04)}
+}
+@keyframes pm-twinkle {0%,15%{opacity:.08}85%,100%{opacity:1}}
+.pm-scrim {background:#15174880;opacity:1;transition:opacity .25s;z-index:-1}
+[data-view=home] .pm-scrim {opacity:0}
+#pm-crew {position:absolute;bottom:12%;left:40%;width:56%;display:flex;align-items:end;justify-content:center;container-type:inline-size}
+#screen-home[data-view=home]:not(.pm-still) :is(#pm-crew,#pm-scene) {will-change:transform}
+/* Other views only need one blurred, stationary backdrop. */
+#screen-home:not([data-view=home]) #pm-scene {filter:blur(4px)}
+#screen-home:not([data-view=home]) #pm-details span {animation:none}
+#screen-home:not([data-view=home]) #pm-crew {display:none}
 .pm-pal {flex:none;position:relative;width:min(28%,29vh);aspect-ratio:1;margin:0 -1.3%}
 .pm-pal:before {content:'';position:absolute;inset:83% 12% 2%;border-radius:50%;background:#261b5080;filter:blur(3px);animation:pm-shadow 3.6s infinite;animation-delay:calc(var(--i) * -.9s)}
 .pm-pal svg {position:relative;animation:pm-jump 3.6s ease-in-out infinite;animation-delay:calc(var(--i) * -.9s);transform-origin:50% 94%}
 #pm-crew::after {
-  content:'★';position:absolute;top:0;left:77%;color:#ffda3b;line-height:1;
+  content:'★';position:absolute;top:0;left:0;opacity:0;color:#ffda3b;line-height:1;
   font-size:min(3.6vw,6vh);-webkit-text-stroke:.05em #6b3025;paint-order:stroke;
   text-shadow:0 3px #ef741d;animation:pm-toss 3.6s linear infinite;pointer-events:none;
 }
 @keyframes pm-toss {
   0%,32%,100%{opacity:0}
-  33%{opacity:1;left:82%;top:17%;transform:rotate(0)}
-  45%{left:71%;top:-26%}
-  58%{left:60%;top:4%}
-  70%{left:49%;top:-38%}
-  83%{left:36%;top:-12%}
-  91%{left:25%;top:-29%}
-  99%{opacity:1;left:14%;top:2%;transform:rotate(-360deg)}
+  33%{opacity:1;transform:translate(82cqw,5cqw) rotate(0)}
+  45%{transform:translate(71cqw,-8cqw) rotate(-66deg)}
+  58%{transform:translate(60cqw,1cqw) rotate(-136deg)}
+  70%{transform:translate(49cqw,-11cqw) rotate(-202deg)}
+  83%{transform:translate(36cqw,-4cqw) rotate(-272deg)}
+  91%{transform:translate(25cqw,-9cqw) rotate(-316deg)}
+  99%{opacity:1;transform:translate(14cqw,1cqw) rotate(-360deg)}
 }
 .pm-pal:nth-child(2) {margin-bottom:2.3%}
 .pm-pal:nth-child(3) {margin-bottom:-1.5%}
@@ -141,6 +172,7 @@
 #pm-track {position:relative;width:100%;height:calc(var(--cw)*1.32);touch-action:none}
 #game-hall-grid {height:100%;width:100%;display:grid;place-items:center}
 #screen-home .pm-card {
+  will-change:transform,opacity;
   --color:#bb3735;--accent:#ffe08f;
   display:flex;position:absolute;flex-direction:column;width:var(--cw);height:100%;padding:calc(var(--cw)*.035);
   background-color:#ffe6aa;background-image:var(--felt-noise),linear-gradient(100deg,#f8c977,#ffefc4 20%,#fff2ce 75%,#ffdb90);
@@ -256,12 +288,11 @@
 #pm-guide li {margin-bottom:.65em}
 #pm-guide strong,#pm-guide li::marker {color:#ad3430;font-weight:900}
 #screen-home.pm-still *,#screen-home.pm-still *::before,#screen-home.pm-still *::after {animation:none!important;transition:none!important}
-#screen-home.pm-still #pm-crew,#screen-home.pm-still #pm-sky {transform:none}
 
 @media (max-aspect-ratio: 4/3) {
   #pm-main {width:48%;left:0}
   #pm-crew {left:43%;width:54%}
-  #pm-sky {object-position:56% center}
+  #pm-scene {--anchor:56%;--horizon:50%}
   #pm-list {width:72%}
   #screen-home #pm-list button {font-size:min(2.8vw,3.6vh)}
   #hall-catalog-view {--cw:min(42vw,50vh)}
@@ -272,7 +303,7 @@
 }
 @media (max-aspect-ratio: 1/1), (max-width:700px) and (orientation:portrait) {
   #screen-home {--topgap:max(14px,env(safe-area-inset-top))}
-  #pm-sky {object-position:66% center}
+  #pm-scene {--anchor:66%;--horizon:50%}
   #pm-bar {right:4%;gap:8px}
   #screen-home #pm-profile {height:42px;padding:0 10px 0 39px;font-size:15px;gap:5px;margin-left:6px;border-radius:22px}
   #pm-profile i {width:15px}

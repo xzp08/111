@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 68 35" preserveAspectRatio="none" stroke-linejoin="round">
+<defs>
+<linearGradient id="paint-banner" x2="0" y2="1"><stop offset="0" stop-color="#fa7756" stop-opacity="1"/><stop offset="0.5" stop-color="#dd304d" stop-opacity="1"/><stop offset="1" stop-color="#af224b" stop-opacity="1"/></linearGradient>
+<linearGradient id="paint-star" x2="0" y2="1"><stop offset="0" stop-color="#ffffda" stop-opacity="1"/><stop offset="0.5" stop-color="#ffde54" stop-opacity="1"/><stop offset="1" stop-color="#ff8c25" stop-opacity="1"/></linearGradient>
+<g id="motif">
+<path d="M0 -9L3 -3L10 -1L5 4L6 10L0 7L-6 10L-5 4L-10 -1L-3 -3Z" fill="url(#paint-star)" stroke="#954a39" stroke-width="1.4" />
+<path d="M0 -7L2 -1L-6 0L-2 -2Z" fill="#fff5be" />
+</g>
+</defs>
+<path d="M0 0C21 -1 29 13 62 6L49 18L65 28C36 35 20 15 0 24Z" fill="url(#paint-banner)" stroke="#58234c" stroke-width="2" />
+<path d="M0 2C24 1 28 17 57 8Q33 20 0 8" fill="#ff9566" />
+<path d="M0 20Q12 12 34 23L25 9Q43 17 45 27Q23 20 0 22" fill="#ac2550" />
+<use href="#motif" transform="translate(15 11) rotate(0) scale(0.62 0.62)" />
+</svg>
