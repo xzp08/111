@@ -33,7 +33,7 @@
 
 > 格式：`- [日期] [状态: 待处理/已确认/已完成] [所属游戏] 需求描述 + 期望字段/事件建议`
 
-- *（当前暂无未处理接口需求）*
+- [2026-12-19] [状态: 已完成] [宴会抢铃] Codex 已按需求在 `server/codex` 的 `CONTRACT.md`（第 3.4、4.5、5.5 节）完成契约定义与服务端实现；Antigravity 已严格按契约完成前端对接与联调验收。
 
 ---
 
@@ -44,3 +44,4 @@
 | 日期 | 谁 | 做了什么 | 改了哪些文件 | 自测结果 |
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-19 | Antigravity | 初始化双线协作文档与全量接口契约，建立 `main` 基线提交并切换至 `ui/antigravity` 分支 | `COLLAB.md`, `CONTRACT.md` | 未改业务代码；沿用已通过的 `npm test` 25/25 基线并核对全部 48 个 Socket 事件与 5 个 HTTP 端点 |
+| 2026-12-19 | Antigravity | 按 `CONTRACT.md` 完成第四款游戏《宴会抢铃》前端场景与演出：城堡大厅第 4 扇宴会厅烛光金铃拱门、俯视宴会长桌、4 种原创 SVG 果实牌（1–5 点清晰排布）、金铃呼吸/拍铃手掌/金光四射/哑铃罚牌/结算后 5 果高亮复盘、空格键与拇指防误触大金铃按钮及 5 种专属音效 | `public/index.html`, `public/app.js`, `public/styles/castle.css`, `public/js/shared/sfx.js`, `public/js/games/banquetBellArt.js`, `public/js/games/banquetBellClient.js`, `public/styles/banquetBell.css`, `COLLAB.md` | 与 `server/codex` 实机联调通过：五门大厅、4 人全景、翻牌瞬间（无提前提示）、拍对收牌（5 果复盘）、拍错罚牌、手机竖屏（390×844，翻牌与拍铃间距 20px 防误触 + 刷新重连）全部截图验收，前端 DOM 与脚本校验全过，未触碰服务端与契约文件 |
