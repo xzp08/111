@@ -1,0 +1,46 @@
+# 双线协作约定（COLLAB.md）
+
+本项目由 **Antigravity** 与 **Codex** 双线协作开发。为避免冲突并确保前后端接口严格一致，双方必须遵守以下目录边界、分支规则与接口变更流程。
+
+---
+
+## 1. 目录分工与修改权限
+
+| 角色 | 负责范围 | 允许修改的路径 | 禁止修改的路径 |
+| :--- | :--- | :--- | :--- |
+| **Antigravity（前端）** | 界面布局、场景美术、动画演出、镜头与交互体验、前端音效 | `public/` 下所有文件（`public/index.html`、`public/app.js`、`public/styles.css`、`public/styles/*`、`public/js/*`） | `server/`、`test/`、`CONTRACT.md`、构建与部署配置（`Dockerfile`、`render.yaml`、`package.json`、`DEPLOY.md`） |
+| **Codex（服务端）** | 游戏规则判定、权威状态隔离、联机通信、机器人 AI、自动化测试、部署运维与契约维护 | `server/`、`test/`、`CONTRACT.md`、`package.json`、`package-lock.json`、`Dockerfile`、`.dockerignore`、`render.yaml`、`DEPLOY.md` | `public/` 下所有前端样式、页面与客户端脚本 |
+
+### 共享接口契约约束（严格执行）
+1. **唯一接口依据**：项目根目录的 [CONTRACT.md](./CONTRACT.md) 定义了全部 HTTP 接口、Socket.IO 事件名、方向与数据结构。
+2. **契约单方写入权**：`CONTRACT.md` 以及服务端事件/数据结构定义**只有 Codex 可以修改**，Antigravity **只读**。
+3. **变更先写契约再写代码**：任何新增/调整事件名或字段，必须先由 Codex 更新 `CONTRACT.md`，再在服务端与前端分别实现。
+4. **前端提需求方式**：Antigravity 若在 UI/演出开发中需要新字段或新事件，**不得自行修改服务端或编造字段**，必须在本文件下方「接口需求」区留言说明，待 Codex 评审并更新 `CONTRACT.md` 与服务端后再对接。
+5. **协作文档双方可追加**：`COLLAB.md` 的「接口需求」区与「进度」区双方均可按格式追加，不删除他人历史记录。
+
+---
+
+## 2. Git 分支与合并规则
+
+- **`main`**：可运行的基线与发布分支（连接 Render 自动部署，始终保持 `npm test` 全部通过）。
+- **`ui/antigravity`**：Antigravity 专属开发分支，仅提交 `public/` 与 `COLLAB.md` 改动。
+- **`server/codex`**：Codex 专属开发分支，仅提交 `server/`、`test/`、`CONTRACT.md`、部署配置与 `COLLAB.md` 改动。
+- 合并回 `main` 前须先同步最新 `main` 并确认全量自动化测试（`npm test`）通过。
+
+---
+
+## 3. 接口需求（Antigravity → Codex 留言区）
+
+> 格式：`- [日期] [状态: 待处理/已确认/已完成] [所属游戏] 需求描述 + 期望字段/事件建议`
+
+- *（当前暂无未处理接口需求）*
+
+---
+
+## 4. 进度记录
+
+> 每完成一个任务，在下方追加一行：`日期 | 谁 | 做了什么 | 改了哪些文件 | 自测结果`
+
+| 日期 | 谁 | 做了什么 | 改了哪些文件 | 自测结果 |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-19 | Antigravity | 初始化双线协作文档与全量接口契约，建立 `main` 基线提交并切换至 `ui/antigravity` 分支 | `COLLAB.md`, `CONTRACT.md` | 未改业务代码；沿用已通过的 `npm test` 25/25 基线并核对全部 48 个 Socket 事件与 5 个 HTTP 端点 |
