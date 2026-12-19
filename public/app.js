@@ -34,14 +34,6 @@
     inputNickname: $('input-nickname'),
     inputRoomCode: $('input-room-code'),
     btnJoinRoom: $('btn-join-room'),
-    hallCatalogView: $('hall-catalog-view'),
-    gameHallGrid: $('game-hall-grid'),
-    gameEntryPanel: $('game-entry-panel'),
-    btnBackHall: $('btn-back-hall'),
-    btnHomeRules: $('btn-home-rules'),
-    entryGameIcon: $('entry-game-icon'),
-    entryGameTitle: $('entry-game-title'),
-    entryGameSubtitle: $('entry-game-subtitle'),
     btnCreateRoom: $('btn-create-room'),
 
     // Shared Lobby
@@ -153,6 +145,7 @@
 
   function showScreen(name) {
     els.screenHome.classList.toggle('active', name === 'home');
+    menu.setVisible(name === 'home');
     els.screenLobby.classList.toggle('active', name === 'lobby');
     els.screenGame.classList.toggle('active', name === 'game');
   }
@@ -310,160 +303,11 @@
         }
       ];
     }
-    renderGameHall();
-  }
-
-  const DOOR_EMBLEM_SVGS = {
-    bomb_cat: `<svg viewBox="0 0 80 80" width="66" height="66" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <ellipse cx="40" cy="50" rx="19" ry="15" fill="#f2cf7e" stroke="#1b1108" stroke-width="3"/>
-      <ellipse cx="21" cy="31" rx="7.5" ry="10" transform="rotate(-18 21 31)" fill="#f2cf7e" stroke="#1b1108" stroke-width="2.8"/>
-      <ellipse cx="34" cy="22" rx="7" ry="10" transform="rotate(-6 34 22)" fill="#f2cf7e" stroke="#1b1108" stroke-width="2.8"/>
-      <ellipse cx="47" cy="22" rx="7" ry="10" transform="rotate(6 47 22)" fill="#f2cf7e" stroke="#1b1108" stroke-width="2.8"/>
-      <ellipse cx="59" cy="31" rx="7.5" ry="10" transform="rotate(18 59 31)" fill="#f2cf7e" stroke="#1b1108" stroke-width="2.8"/>
-      <circle cx="40" cy="49" r="5" fill="#b83242"/>
-    </svg>`,
-    avalon: `<svg viewBox="0 0 80 80" width="84" height="84" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="40" cy="40" r="32" stroke="#a8d2ff" stroke-width="3.5" stroke-dasharray="6 4"/>
-      <circle cx="40" cy="40" r="24" fill="#132238" stroke="#d8a94b" stroke-width="2.8"/>
-      <circle cx="40" cy="40" r="14" stroke="#6eb8ff" stroke-width="1.5" opacity="0.55"/>
-      <path d="M40 8 L44 54 L40 72 L36 54 Z" fill="#f1f5f9" stroke="#0c1522" stroke-width="1.6"/>
-      <path d="M23 26 H57" stroke="#f2cf7e" stroke-width="6" stroke-linecap="round"/>
-      <circle cx="40" cy="11" r="5" fill="#d8a94b" stroke="#0c1522" stroke-width="1.5"/>
-      <circle cx="40" cy="26" r="4" fill="#7ec0ff"/>
-    </svg>`,
-    freak_games: `<svg viewBox="0 0 80 80" width="76" height="76" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="40" cy="40" r="32" fill="#78350f" stroke="#fef08a" stroke-width="3.2"/>
-      <path d="M24 22 H56 V34 C56 45 49 52 40 52 C31 52 24 45 24 34 Z" fill="#facc15" stroke="#1c1006" stroke-width="3"/>
-      <path d="M24 26 H16 C16 36 20 40 26 40 M56 26 H64 C64 36 60 40 54 40" stroke="#fde047" stroke-width="3.5" stroke-linecap="round"/>
-      <rect x="35" y="52" width="10" height="8" fill="#f59e0b" stroke="#1c1006" stroke-width="2.5"/>
-      <rect x="27" y="60" width="26" height="6" rx="2" fill="#fef08a" stroke="#1c1006" stroke-width="2.5"/>
-      <polygon points="40,26 42.5,32 49,32.5 44,36.5 45.5,43 40,39.5 34.5,43 36,36.5 31,32.5 37.5,32" fill="#fffbeb"/>
-    </svg>`,
-    banquet_bell: `<svg viewBox="0 0 80 80" width="76" height="76" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="40" cy="40" r="32" fill="#4a0f19" stroke="#fde68a" stroke-width="3.2"/>
-      <ellipse cx="40" cy="59" rx="22" ry="6.5" fill="#78350f" stroke="#1a0905" stroke-width="2.5"/>
-      <path d="M21 56 C21 37 29 26 40 26 C51 26 59 37 59 56 Z" fill="#facc15" stroke="#1a0905" stroke-width="2.8"/>
-      <path d="M28 50 C28 38 33 32 39 30" stroke="#fffbeb" stroke-width="3.5" stroke-linecap="round" opacity="0.8"/>
-      <rect x="37" y="19" width="6" height="7" rx="2" fill="#ca8a04" stroke="#1a0905" stroke-width="2"/>
-      <ellipse cx="40" cy="18.5" rx="8" ry="3.5" fill="#fef08a" stroke="#1a0905" stroke-width="2.2"/>
-      <path d="M16 32 L21 35 M64 32 L59 35 M19 22 L24 26 M61 22 L56 26" stroke="#fde68a" stroke-width="2.5" stroke-linecap="round"/>
-    </svg>`,
-    locked: `<svg viewBox="0 0 80 80" width="60" height="60" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M24 38 V26 C24 15 56 15 56 26 V38" stroke="#cbd5e1" stroke-width="6.5" stroke-linecap="round"/>
-      <rect x="16" y="35" width="48" height="34" rx="6" fill="#9c7a3c" stroke="#1a1206" stroke-width="3.5"/>
-      <rect x="21" y="40" width="38" height="24" rx="3" fill="#7d602a" stroke="#d8a94b" stroke-width="1.5"/>
-      <circle cx="40" cy="49" r="4.5" fill="#120c04"/>
-      <path d="M40 53 V60" stroke="#120c04" stroke-width="3.5" stroke-linecap="round"/>
-    </svg>`,
-    chains: `<svg class="door-iron-chains" viewBox="0 0 220 220" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M-10 38 L230 198" stroke="#64748b" stroke-width="9" stroke-dasharray="12 7" stroke-linecap="round"/>
-      <path d="M-10 38 L230 198" stroke="#0f172a" stroke-width="3" stroke-dasharray="4 15"/>
-      <path d="M230 38 L-10 198" stroke="#64748b" stroke-width="9" stroke-dasharray="12 7" stroke-linecap="round"/>
-      <path d="M230 38 L-10 198" stroke="#0f172a" stroke-width="3" stroke-dasharray="4 15"/>
-    </svg>`
-  };
-
-  function renderGameHall() {
-    els.gameHallGrid.innerHTML = '';
-
-    gameCatalog.forEach((game) => {
-      const doorKind = game.comingSoon
-        ? 'door-iron'
-        : game.id === 'bomb_cat'
-        ? 'door-wood'
-        : game.id === 'freak_games'
-        ? 'door-stadium'
-        : game.id === 'banquet_bell'
-        ? 'door-banquet'
-        : 'door-stone';
-      const emblemSvg = DOOR_EMBLEM_SVGS[game.id] || DOOR_EMBLEM_SVGS.avalon;
-
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `castle-door-tile ${doorKind}${game.comingSoon ? ' coming-soon' : ''}`;
-      card.dataset.gameId = game.id;
-      card.innerHTML = `
-        <div class="door-frame">
-          <div class="door-interior-glow"></div>
-          <div class="door-leaf">
-            ${doorKind === 'door-stone' ? '<div class="door-stone-rivets"></div>' : ''}
-            ${doorKind === 'door-iron' ? DOOR_EMBLEM_SVGS.chains : ''}
-            <div class="door-strap top"></div>
-            <div class="door-strap bot"></div>
-            <div class="door-emblem">${emblemSvg}</div>
-            <div class="door-ring"></div>
-          </div>
-          <div class="door-bottom-seam"></div>
-        </div>
-        <div class="door-plaque">
-          <div class="door-plaque-head">
-            <h3 class="door-plaque-title">${UI.escapeHtml(game.name)}</h3>
-            <span class="door-plaque-badge">${game.minPlayers}–${game.maxPlayers} 人</span>
-          </div>
-          <p class="door-plaque-desc">${UI.escapeHtml(game.description || game.subtitle || '')}</p>
-          <div class="door-plaque-cta">
-            ${game.comingSoon ? '⏳ 门扉紧锁 · 敬请期待' : '推门进入大厅 →'}
-          </div>
-        </div>
-      `;
-
-      card.addEventListener('click', () => {
-        if (game.comingSoon) {
-          UI.showToast(`「${game.name}」的门扉尚未开启，敬请期待！`, 'info', 2600);
-          return;
-        }
-        if (card.classList.contains('door-opening')) return;
-        card.classList.add('door-opening');
-        SFX.doorOpen?.();
-        setTimeout(() => {
-          card.classList.remove('door-opening');
-          openGameEntryPanel(game.id);
-        }, 320);
-      });
-      els.gameHallGrid.appendChild(card);
-    });
-
-    // Locked Iron Gate placeholder card
-    const placeholder = document.createElement('div');
-    placeholder.className = 'castle-door-tile door-iron coming-soon placeholder-tile';
-    placeholder.innerHTML = `
-      <div class="door-frame">
-        <div class="door-interior-glow"></div>
-        <div class="door-leaf">
-          ${DOOR_EMBLEM_SVGS.chains}
-          <div class="door-strap top"></div>
-          <div class="door-strap bot"></div>
-          <div class="door-emblem">${DOOR_EMBLEM_SVGS.locked}</div>
-          <div class="door-ring"></div>
-        </div>
-      </div>
-      <div class="door-plaque">
-        <div class="door-plaque-head">
-          <h3 class="door-plaque-title">敬请期待</h3>
-          <span class="door-plaque-badge">已上锁</span>
-        </div>
-        <p class="door-plaque-desc">狼人杀、谁是卧底等更多聚会密室正在建造中，新模块注册即可解锁开门。</p>
-        <div class="door-plaque-cta">🔒 铁门紧锁 · 敬请期待</div>
-      </div>
-    `;
-    els.gameHallGrid.appendChild(placeholder);
-  }
-
-  function openGameEntryPanel(gameId) {
-    const game = gameCatalog.find((g) => g.id === gameId);
-    if (!game || game.comingSoon) return;
-    selectedGameId = game.id;
-    els.entryGameIcon.textContent = game.icon;
-    els.entryGameTitle.textContent = game.name;
-    els.entryGameSubtitle.textContent = `${game.minPlayers}–${game.maxPlayers} 人 · ${game.subtitle}`;
-    els.btnCreateRoom.textContent = `${game.id === 'avalon' ? '🏰' : game.id === 'freak_games' ? '🏆' : game.id === 'banquet_bell' ? '🔔' : '🐾'} 创建「${game.name}」房间`;
-    els.hallCatalogView.classList.add('hidden');
-    els.gameEntryPanel.classList.remove('hidden');
+    menu.setCatalog(gameCatalog);
   }
 
   function showGameCatalogView() {
-    els.gameEntryPanel.classList.add('hidden');
-    els.hallCatalogView.classList.remove('hidden');
+    menu.home();
   }
 
   // ==================== SHARED ROOM ACTIONS ====================
@@ -768,6 +612,7 @@
   }
 
   function renderAll() {
+    if (roomState) menu.trackRound(roomState);
     if (!roomState) {
       showScreen('home');
       return;
@@ -875,8 +720,6 @@
     if (e.key === 'Enter') handleJoinRoom();
   });
 
-  els.btnBackHall.addEventListener('click', showGameCatalogView);
-  els.btnHomeRules.addEventListener('click', () => openRulesModal(selectedGameId));
   els.btnCreateRoom.addEventListener('click', handleCreateRoom);
   els.btnJoinRoom.addEventListener('click', () => handleJoinRoom());
 
@@ -957,7 +800,6 @@
   // ==================== BOOTSTRAP ====================
   updateSoundButton();
   initRegisteredGameClients();
-  loadGameCatalog();
 
   const savedNick = loadNickname();
   const savedSess = loadSession();
@@ -971,4 +813,10 @@
   if (roomFromUrl) {
     els.inputRoomCode.value = roomFromUrl.toUpperCase().slice(0, 6);
   }
+
+  const menu = window.mountPartyMenu({
+    selectGame(id) { selectedGameId = id; },
+    getRulesContent, saveNickname
+  });
+  loadGameCatalog();
 })();
