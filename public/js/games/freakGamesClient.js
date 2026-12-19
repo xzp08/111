@@ -3,14 +3,24 @@
   const SFX = window.PlatformSFX;
   const P = window.FreakPortraits;
 
-  const TILE_PX = 96;
-  const START_X = 110;
+  const TILE_PX = 68;
+  const START_X = 92;
   const TRACK_TILES = 30;
-  const WORLD_W = START_X + TRACK_TILES * TILE_PX + 210;
+  const WORLD_W = START_X + TRACK_TILES * TILE_PX + 140;
+  const DEFAULT_ZOOM = 1.3;
+  const MIN_ZOOM = 0.5;
+  const MAX_ZOOM = 2.0;
+  const ZOOM_STEP = 0.1;
   const RANK_ROW_H = 44;
   const OWNER_COLORS = ['#38bdf8', '#f97316', '#22c55e', '#e879f9', '#facc15', '#fb7185'];
   const LOW_POWER_KEY = 'fg_low_power_v1';
   const SPEED_KEY = 'fg_anim_speed_v1';
+  const ZOOM_PREF_KEY = 'fg_zoom_pref_v1';
+  const FULLSCREEN_PREF_KEY = 'fg_fullscreen_pref_v1';
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
 
   function tileToX(pos) {
     return START_X + Math.max(0, Math.min(TRACK_TILES, pos)) * TILE_PX;
@@ -37,6 +47,30 @@
     } catch (_) {
       return 1;
     }
+  }
+
+  function loadZoomPref() {
+    try {
+      const raw = localStorage.getItem(ZOOM_PREF_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const z = Number(parsed?.zoom);
+        const mode = parsed?.viewMode === 'overview' ? 'overview' : 'follow';
+        return {
+          zoom: Number.isFinite(z) ? clamp(Math.round(z * 100) / 100, MIN_ZOOM, MAX_ZOOM) : DEFAULT_ZOOM,
+          viewMode: mode
+        };
+      }
+    } catch (_) {}
+    return { zoom: DEFAULT_ZOOM, viewMode: 'follow' };
+  }
+
+  function saveZoomPref(zoom, viewMode) {
+    try {
+      const safeZoom = clamp(Math.round(Number(zoom) * 100) / 100, MIN_ZOOM, MAX_ZOOM);
+      const safeMode = viewMode === 'overview' ? 'overview' : 'follow';
+      localStorage.setItem(ZOOM_PREF_KEY, JSON.stringify({ zoom: safeZoom, viewMode: safeMode }));
+    } catch (_) {}
   }
 
   window.GameClients = window.GameClients || {};
@@ -69,6 +103,12 @@
       // Presentation preferences
       this.lowPower = loadBoolPref(LOW_POWER_KEY, false);
       this.localSpeed = loadSpeedPref(); // 1 or 2
+      const savedZoom = loadZoomPref();
+      this.userZoom = savedZoom.zoom; // 0.5 .. 2.0 (default 1.3)
+      this.viewMode = savedZoom.viewMode; // 'follow' | 'free' | 'overview'
+      this.fullscreenPref = loadBoolPref(FULLSCREEN_PREF_KEY, false);
+      this.pendingFullscreenRestore = this.fullscreenPref;
+      this.isFullscreenActive = false;
 
       // Persistent Horizontal Stadium State
       this.mountedMode = null; // 'race' | 'other'
@@ -79,12 +119,19 @@
       this.rankRowEls = new Map();
       this.stageRefs = null;
 
-      // Camera State
+      // Camera & Interaction State
       this.camX = 0; // world pixel at viewport center
-      this.camZoom = 1;
+      this.camYRatio = 0.62; // normalized Y focus (0..1 of viewport height)
+      this.camZoom = this.userZoom;
       this.camInitialized = false;
+      this.lastTransform = { tx: 0, ty: 0, zoom: this.userZoom, vpW: 800, vpH: 340 };
       this.manualFocusRunnerId = null;
       this.manualFocusUntil = 0;
+      this.wasMyTurn = false;
+      this.suppressClickUntil = 0;
+      this.dragState = null;
+      this.pinchState = null;
+      this.boundGlobalCleanup = null;
       this.rafId = null;
       this.lastRafTs = 0;
 
@@ -96,6 +143,7 @@
       this.diceTimer = null;
       this.lastOffscreenSig = '';
 
+      this.bindFullscreenListener();
       this.mountModals();
     },
 
@@ -132,6 +180,8 @@
         this.hideOverlays();
         this.stopClock();
         this.stopCameraLoop();
+        this.detachViewportListeners();
+        this.exitSceneFullscreen(false);
       } else {
         this.startClock();
       }
@@ -157,6 +207,8 @@
     resetRoomTracking() {
       this.hideOverlays();
       this.stopCameraLoop();
+      this.detachViewportListeners();
+      this.exitSceneFullscreen(false);
       this.selectedLineupIds = [];
       this.lastLineupRaceKey = '';
       this.mountedMode = null;
@@ -169,6 +221,9 @@
       this.camInitialized = false;
       this.manualFocusRunnerId = null;
       this.manualFocusUntil = 0;
+      this.wasMyTurn = false;
+      this.dragState = null;
+      this.pinchState = null;
     },
 
     startClock() {
@@ -584,6 +639,447 @@
       await this.waitMs(Math.round(520 / speed));
     },
 
+    // ==================== FULLSCREEN, ZOOM, PAN & PINCH CONTROLS ====================
+
+    getFullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    },
+
+    bindFullscreenListener() {
+      if (this._fsBound) return;
+      this._fsBound = true;
+      this.usingNativeFullscreen = false;
+      const onFsChange = () => {
+        const fsEl = this.getFullscreenElement();
+        if (fsEl) {
+          this.usingNativeFullscreen = true;
+          if (this.mountedMode === 'race') {
+            this.isFullscreenActive = true;
+            document.body.classList.add('fg-scene-fullscreen');
+            this.updateZoomHud();
+          }
+          return;
+        }
+        if (this.usingNativeFullscreen) {
+          this.usingNativeFullscreen = false;
+          if (this.isFullscreenActive && this.mountedMode === 'race') {
+            // User explicitly exited native fullscreen (e.g. Esc key)
+            this.fullscreenPref = false;
+            this.pendingFullscreenRestore = false;
+            saveBoolPref(FULLSCREEN_PREF_KEY, false);
+          }
+          this.isFullscreenActive = false;
+          document.body.classList.remove('fg-scene-fullscreen');
+          this.updateZoomHud();
+        }
+      };
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape' && this.isFullscreenActive && !this.usingNativeFullscreen) {
+          this.exitSceneFullscreen(true);
+        }
+      };
+      document.addEventListener('fullscreenchange', onFsChange);
+      document.addEventListener('webkitfullscreenchange', onFsChange);
+      document.addEventListener('keydown', onKeyDown);
+    },
+
+    enterSceneFullscreen() {
+      const target = document.documentElement;
+      const req = target.requestFullscreen || target.webkitRequestFullscreen;
+      this.fullscreenPref = true;
+      this.pendingFullscreenRestore = false;
+      saveBoolPref(FULLSCREEN_PREF_KEY, true);
+
+      // Apply immersive fullscreen layout immediately so UI responds even if browser blocks/delays Fullscreen API
+      this.isFullscreenActive = true;
+      document.body.classList.add('fg-scene-fullscreen');
+      this.updateZoomHud();
+
+      if (typeof req === 'function') {
+        try {
+          const maybePromise = req.call(target);
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise
+              .then(() => {
+                this.usingNativeFullscreen = Boolean(this.getFullscreenElement());
+              })
+              .catch(() => {
+                this.usingNativeFullscreen = false;
+              });
+          } else {
+            this.usingNativeFullscreen = Boolean(this.getFullscreenElement());
+          }
+        } catch (_) {
+          this.usingNativeFullscreen = false;
+        }
+      }
+      return true;
+    },
+
+    exitSceneFullscreen(updatePref = true) {
+      if (updatePref) {
+        this.fullscreenPref = false;
+        this.pendingFullscreenRestore = false;
+        saveBoolPref(FULLSCREEN_PREF_KEY, false);
+      }
+      const hadNative = Boolean(this.getFullscreenElement());
+      this.usingNativeFullscreen = false;
+      this.isFullscreenActive = false;
+      document.body.classList.remove('fg-scene-fullscreen');
+      if (hadNative) {
+        const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+        if (typeof exitFn === 'function') {
+          try {
+            const p = exitFn.call(document);
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_) {}
+        }
+      }
+      this.updateZoomHud();
+    },
+
+    toggleSceneFullscreen() {
+      if (this.isFullscreenActive) {
+        this.exitSceneFullscreen(true);
+      } else {
+        this.enterSceneFullscreen();
+      }
+    },
+
+    getOverviewZoom(vpW) {
+      if (!vpW || vpW <= 0) return 0.36;
+      return clamp((vpW - 12) / WORLD_W, 0.14, 1.0);
+    },
+
+    setZoom(nextZoom, anchorX = null, anchorY = null, pauseFollow = false) {
+      const z = clamp(Math.round(Number(nextZoom) * 100) / 100, MIN_ZOOM, MAX_ZOOM);
+      if (!Number.isFinite(z)) return;
+
+      const vp = this.stageRefs?.viewport;
+      const vpW = vp?.clientWidth || this.lastTransform.vpW || 800;
+      const vpH = vp?.clientHeight || this.lastTransform.vpH || 340;
+      const { tx, ty, zoom: oldZoom } = this.lastTransform;
+      const vx = anchorX === null ? vpW / 2 : anchorX;
+      const vy = anchorY === null ? vpH / 2 : anchorY;
+
+      // Anchor world point under (vx, vy)
+      const wx = (vx - tx) / (oldZoom || 1);
+      const wyRatio = (vy - ty) / (vpH * Math.max(1, oldZoom || 1));
+
+      const scaledW = WORLD_W * z;
+      const desiredTx = vx - wx * z;
+      const clampedTx =
+        scaledW <= vpW ? (vpW - scaledW) / 2 : clamp(desiredTx, vpW - scaledW, 0);
+      this.camX = (vpW / 2 - clampedTx) / z;
+
+      if (z >= 1.0) {
+        const desiredTy = vy - wyRatio * vpH * z;
+        const clampedTy = clamp(desiredTy, vpH - vpH * z, 0);
+        this.camYRatio = (vpH / 2 - clampedTy) / (vpH * z);
+      } else {
+        this.camYRatio = 0.62;
+      }
+
+      this.userZoom = z;
+      this.camZoom = z;
+      this.camInitialized = true;
+
+      if (pauseFollow) {
+        this.viewMode = 'free';
+        this.manualFocusRunnerId = null;
+      } else if (this.viewMode === 'overview') {
+        this.viewMode = 'follow';
+      }
+
+      saveZoomPref(this.userZoom, this.viewMode);
+      this.updateZoomHud();
+    },
+
+    setViewMode(mode) {
+      if (mode === 'overview') {
+        this.viewMode = 'overview';
+        this.manualFocusRunnerId = null;
+        saveZoomPref(this.userZoom, 'overview');
+      } else if (mode === 'follow') {
+        this.viewMode = 'follow';
+        this.manualFocusRunnerId = null;
+        saveZoomPref(this.userZoom, 'follow');
+      } else if (mode === 'free') {
+        this.viewMode = 'free';
+        this.manualFocusRunnerId = null;
+      }
+      this.updateZoomHud();
+    },
+
+    applyDirectPan(nextTx, nextTy) {
+      const { zoom, vpW, vpH } = this.lastTransform;
+      if (!zoom || !vpW) return;
+      const scaledW = WORLD_W * zoom;
+      const clampedTx =
+        scaledW <= vpW ? (vpW - scaledW) / 2 : clamp(nextTx, vpW - scaledW, 0);
+      this.camX = (vpW / 2 - clampedTx) / zoom;
+
+      if (zoom >= 1.0 && vpH > 0) {
+        const clampedTy = clamp(nextTy, vpH - vpH * zoom, 0);
+        this.camYRatio = (vpH / 2 - clampedTy) / (vpH * zoom);
+      }
+    },
+
+    updateZoomHud() {
+      const refs = this.stageRefs;
+      if (!refs) return;
+      const pct = Math.round(this.userZoom * 100);
+      if (refs.zoomSlider && document.activeElement !== refs.zoomSlider) {
+        refs.zoomSlider.value = String(pct);
+      }
+      if (refs.zoomPct) {
+        refs.zoomPct.textContent = this.viewMode === 'overview' ? '全景' : `${pct}%`;
+      }
+      if (refs.zoomOutBtn) {
+        refs.zoomOutBtn.disabled = this.viewMode !== 'overview' && this.userZoom <= MIN_ZOOM + 0.001;
+      }
+      if (refs.zoomInBtn) {
+        refs.zoomInBtn.disabled = this.viewMode !== 'overview' && this.userZoom >= MAX_ZOOM - 0.001;
+      }
+      if (refs.overviewBtn) {
+        refs.overviewBtn.classList.toggle('is-active', this.viewMode === 'overview');
+      }
+      if (refs.followBtn) {
+        refs.followBtn.classList.toggle('is-active', this.viewMode === 'follow');
+        refs.followBtn.classList.toggle('is-paused', this.viewMode === 'free');
+      }
+      if (refs.fullscreenBtn) {
+        refs.fullscreenBtn.classList.toggle('is-active', this.isFullscreenActive);
+        refs.fullscreenBtn.classList.toggle(
+          'is-pending',
+          !this.isFullscreenActive && this.pendingFullscreenRestore
+        );
+        refs.fullscreenBtn.textContent = this.isFullscreenActive
+          ? '⛶ 退出'
+          : this.pendingFullscreenRestore
+          ? '⛶ 恢复全屏'
+          : '⛶ 全屏';
+      }
+    },
+
+    detachViewportListeners() {
+      if (typeof this.boundGlobalCleanup === 'function') {
+        this.boundGlobalCleanup();
+        this.boundGlobalCleanup = null;
+      }
+      this.dragState = null;
+      this.pinchState = null;
+    },
+
+    bindViewportInteractions() {
+      this.detachViewportListeners();
+      const vp = this.stageRefs?.viewport;
+      if (!vp) return;
+
+      const isHudTarget = (target) =>
+        Boolean(
+          target?.closest?.('.fg-zoom-hud, .fg-offscreen-col, .fg-podium-slideover, .fg-center-dice-wrap')
+        );
+
+      // 1. Mouse Wheel Zoom anchored at cursor position
+      const onWheel = (e) => {
+        if (isHudTarget(e.target)) return;
+        e.preventDefault();
+        const rect = vp.getBoundingClientRect();
+        const vx = e.clientX - rect.left;
+        const vy = e.clientY - rect.top;
+        const baseZoom = this.viewMode === 'overview' ? this.camZoom : this.userZoom;
+        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+        const nextZoom = clamp(Math.round(baseZoom * factor * 100) / 100, MIN_ZOOM, MAX_ZOOM);
+        this.setZoom(nextZoom, vx, vy, true);
+      };
+
+      // 2. Mouse Left-Drag Pan
+      const onMouseDown = (e) => {
+        if (e.button !== 0 || isHudTarget(e.target)) return;
+        this.dragState = {
+          startX: e.clientX,
+          startY: e.clientY,
+          startTx: this.lastTransform.tx,
+          startTy: this.lastTransform.ty,
+          moved: false
+        };
+      };
+
+      const onMouseMove = (e) => {
+        if (!this.dragState) return;
+        const dx = e.clientX - this.dragState.startX;
+        const dy = e.clientY - this.dragState.startY;
+        if (!this.dragState.moved && Math.hypot(dx, dy) > 5) {
+          this.dragState.moved = true;
+          vp.classList.add('is-dragging');
+          if (this.viewMode !== 'free') {
+            this.setViewMode('free');
+          }
+        }
+        if (this.dragState.moved) {
+          this.applyDirectPan(this.dragState.startTx + dx, this.dragState.startTy + dy);
+        }
+      };
+
+      const onMouseUp = () => {
+        if (!this.dragState) return;
+        if (this.dragState.moved) {
+          this.suppressClickUntil = Date.now() + 260;
+        }
+        vp.classList.remove('is-dragging');
+        this.dragState = null;
+      };
+
+      // 3. Touch 1-Finger Drag Pan + 2-Finger Pinch Zoom
+      const onTouchStart = (e) => {
+        if (isHudTarget(e.target)) return;
+        if (e.touches.length >= 2) {
+          e.preventDefault();
+          const rect = vp.getBoundingClientRect();
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+          const mx = (t0.clientX + t1.clientX) / 2 - rect.left;
+          const my = (t0.clientY + t1.clientY) / 2 - rect.top;
+          const { tx, ty, zoom, vpH } = this.lastTransform;
+          const baseZoom = zoom || this.userZoom;
+          this.dragState = null;
+          this.pinchState = {
+            active: true,
+            initDist: dist,
+            initZoom: baseZoom,
+            wx: (mx - tx) / baseZoom,
+            wyRatio: (my - ty) / ((vpH || rect.height || 255) * Math.max(1, baseZoom))
+          };
+          if (this.viewMode !== 'free') {
+            this.setViewMode('free');
+          }
+        } else if (e.touches.length === 1) {
+          const t = e.touches[0];
+          this.pinchState = null;
+          this.dragState = {
+            startX: t.clientX,
+            startY: t.clientY,
+            startTx: this.lastTransform.tx,
+            startTy: this.lastTransform.ty,
+            moved: false
+          };
+        }
+      };
+
+      const onTouchMove = (e) => {
+        if (e.touches.length >= 2 && this.pinchState?.active) {
+          e.preventDefault();
+          const rect = vp.getBoundingClientRect();
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+          const mx = (t0.clientX + t1.clientX) / 2 - rect.left;
+          const my = (t0.clientY + t1.clientY) / 2 - rect.top;
+          const nextZoom = clamp(
+            Math.round(this.pinchState.initZoom * (dist / this.pinchState.initDist) * 100) / 100,
+            MIN_ZOOM,
+            MAX_ZOOM
+          );
+          const vpW = vp.clientWidth || rect.width || 360;
+          const vpH = vp.clientHeight || rect.height || 255;
+          const scaledW = WORLD_W * nextZoom;
+          const desiredTx = mx - this.pinchState.wx * nextZoom;
+          const clampedTx =
+            scaledW <= vpW ? (vpW - scaledW) / 2 : clamp(desiredTx, vpW - scaledW, 0);
+          this.camX = (vpW / 2 - clampedTx) / nextZoom;
+          if (nextZoom >= 1.0) {
+            const desiredTy = my - this.pinchState.wyRatio * vpH * nextZoom;
+            const clampedTy = clamp(desiredTy, vpH - vpH * nextZoom, 0);
+            this.camYRatio = (vpH / 2 - clampedTy) / (vpH * nextZoom);
+          } else {
+            this.camYRatio = 0.62;
+          }
+          this.userZoom = nextZoom;
+          this.camZoom = nextZoom;
+          this.camInitialized = true;
+          this.viewMode = 'free';
+          this.updateZoomHud();
+        } else if (e.touches.length === 1 && this.dragState) {
+          const t = e.touches[0];
+          const dx = t.clientX - this.dragState.startX;
+          const dy = t.clientY - this.dragState.startY;
+          if (!this.dragState.moved && Math.hypot(dx, dy) > 5) {
+            this.dragState.moved = true;
+            vp.classList.add('is-dragging');
+            if (this.viewMode !== 'free') {
+              this.setViewMode('free');
+            }
+          }
+          if (this.dragState.moved) {
+            e.preventDefault();
+            this.applyDirectPan(this.dragState.startTx + dx, this.dragState.startTy + dy);
+          }
+        }
+      };
+
+      const onTouchEnd = (e) => {
+        if (this.pinchState?.active && e.touches.length < 2) {
+          this.pinchState = null;
+          this.suppressClickUntil = Date.now() + 260;
+          saveZoomPref(this.userZoom, this.viewMode);
+          if (e.touches.length === 1) {
+            const t = e.touches[0];
+            this.dragState = {
+              startX: t.clientX,
+              startY: t.clientY,
+              startTx: this.lastTransform.tx,
+              startTy: this.lastTransform.ty,
+              moved: false
+            };
+          }
+        }
+        if (e.touches.length === 0) {
+          if (this.dragState?.moved) {
+            this.suppressClickUntil = Date.now() + 260;
+          }
+          vp.classList.remove('is-dragging');
+          this.dragState = null;
+          this.pinchState = null;
+        }
+      };
+
+      // 4. Optional one-shot fullscreen preference restore on first user gesture
+      const onRestoreFsGesture = (e) => {
+        if (!this.pendingFullscreenRestore || this.isFullscreenActive) return;
+        if (e.target?.closest?.('#btn-fg-fullscreen')) return;
+        this.pendingFullscreenRestore = false;
+        this.enterSceneFullscreen();
+      };
+
+      vp.addEventListener('wheel', onWheel, { passive: false });
+      vp.addEventListener('mousedown', onMouseDown);
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+      vp.addEventListener('touchstart', onTouchStart, { passive: false });
+      vp.addEventListener('touchmove', onTouchMove, { passive: false });
+      vp.addEventListener('touchend', onTouchEnd);
+      vp.addEventListener('touchcancel', onTouchEnd);
+      if (this.root && this.pendingFullscreenRestore) {
+        this.root.addEventListener('click', onRestoreFsGesture, { capture: true, once: true });
+      }
+
+      this.boundGlobalCleanup = () => {
+        vp.removeEventListener('wheel', onWheel);
+        vp.removeEventListener('mousedown', onMouseDown);
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+        vp.removeEventListener('touchstart', onTouchStart);
+        vp.removeEventListener('touchmove', onTouchMove);
+        vp.removeEventListener('touchend', onTouchEnd);
+        vp.removeEventListener('touchcancel', onTouchEnd);
+        if (this.root) {
+          this.root.removeEventListener('click', onRestoreFsGesture, { capture: true });
+        }
+      };
+    },
+
     // ==================== CAMERA FOLLOW, DYNAMIC ZOOM & OFFSCREEN INDICATORS ====================
 
     syncVisualPositionsFromState(runners) {
@@ -595,6 +1091,10 @@
     focusRunner(runnerId, openCard = true) {
       this.manualFocusRunnerId = runnerId;
       this.manualFocusUntil = Date.now() + 3800;
+      if (this.viewMode === 'free') {
+        this.viewMode = 'follow';
+        this.updateZoomHud();
+      }
       if (openCard) {
         const state = this.host?.getState?.();
         const r = state?.freakGames?.runners?.find((x) => x.id === runnerId);
@@ -609,19 +1109,14 @@
       const fg = state.freakGames;
       if (!fg || !fg.runners || fg.runners.length === 0) return;
 
-      const { viewport, world, offLeft, offRight } = this.stageRefs;
+      const { viewport, world, offLeft, offRight, minimapCamBox } = this.stageRefs;
       const vpW = viewport.clientWidth;
-      if (vpW <= 0) return;
+      const vpH = viewport.clientHeight;
+      if (vpW <= 0 || vpH <= 0) return;
 
       // 1. Update every runner sprite left position & minimap dot
-      let minPos = TRACK_TILES;
-      let maxPos = 0;
       for (const r of fg.runners) {
         const vPos = this.visualPos.has(r.id) ? this.visualPos.get(r.id) : r.pos;
-        if (!r.finished) {
-          if (vPos < minPos) minPos = vPos;
-          if (vPos > maxPos) maxPos = vPos;
-        }
         const entry = this.runnerEls.get(r.id);
         if (entry?.actor) {
           entry.actor.style.left = `${tileToX(vPos)}px`;
@@ -631,12 +1126,8 @@
           dot.style.left = `${(Math.max(0, Math.min(TRACK_TILES, vPos)) / TRACK_TILES) * 100}%`;
         }
       }
-      if (minPos > maxPos) {
-        minPos = 0;
-        maxPos = TRACK_TILES;
-      }
 
-      // 2. Determine focus runner & target zoom
+      // 2. Determine focus runner, target zoom & camera position
       const now = Date.now();
       let focusId = null;
       if (this.manualFocusRunnerId && now < this.manualFocusUntil) {
@@ -646,61 +1137,94 @@
       } else {
         focusId = fg.currentRunnerId || fg.runners[0]?.id;
       }
-      const focusRunner = fg.runners.find((r) => r.id === focusId) || fg.runners[0];
+      const focusIdx = Math.max(
+        0,
+        fg.runners.findIndex((r) => r.id === focusId)
+      );
+      const focusRunner = fg.runners[focusIdx] || fg.runners[0];
       const focusPos = this.visualPos.has(focusRunner.id)
         ? this.visualPos.get(focusRunner.id)
         : focusRunner.pos;
 
-      const spreadTiles = Math.max(0, maxPos - minPos);
-      const minZoom = vpW < 520 ? 0.64 : 0.72;
-      let targetZoom = 1.0;
-      if (spreadTiles > 5) {
-        const neededWidth = (spreadTiles + 4.5) * TILE_PX;
-        targetZoom = Math.max(minZoom, Math.min(1.0, vpW / neededWidth));
-      }
+      const laneCount = Math.max(1, fg.runners.length);
+      const focusLanePct = (7 + ((focusIdx + 0.5) / laneCount) * 86) / 100;
+      const focusYRatio = 0.3 + 0.7 * focusLanePct;
 
-      // If everyone fits in view at targetZoom (and user isn't manually inspecting one), frame midpoint!
-      const canFitAll = (spreadTiles + 3.2) * TILE_PX * targetZoom <= vpW;
-      const isManual = this.manualFocusRunnerId && now < this.manualFocusUntil;
-      const targetWorldCenterX =
-        canFitAll && !isManual && !this.activeAnimRunnerId
-          ? tileToX((minPos + maxPos) / 2)
-          : tileToX(focusPos);
-
-      // Clamp camera inside world bounds
-      const halfViewWorld = vpW / (2 * targetZoom);
-      const minCamX = halfViewWorld;
-      const maxCamX = Math.max(minCamX, WORLD_W - halfViewWorld);
-      const clampedTargetX = Math.max(minCamX, Math.min(maxCamX, targetWorldCenterX));
+      const targetZoom =
+        this.viewMode === 'overview' ? this.getOverviewZoom(vpW) : this.userZoom;
+      const targetWorldX =
+        this.viewMode === 'overview' ? WORLD_W / 2 : tileToX(focusPos);
+      const targetYRatio = this.viewMode === 'overview' ? 0.5 : focusYRatio;
 
       if (!this.camInitialized) {
-        this.camX = clampedTargetX;
+        this.camX = targetWorldX;
+        this.camYRatio = targetYRatio;
         this.camZoom = targetZoom;
         this.camInitialized = true;
-      } else {
-        const lerp = 1 - Math.exp(-dt * 0.0085);
-        this.camX += (clampedTargetX - this.camX) * lerp;
+      } else if (!this.dragState?.moved && !this.pinchState?.active) {
+        const lerp = 1 - Math.exp(-dt * 0.0095);
         this.camZoom += (targetZoom - this.camZoom) * lerp;
+        if (this.viewMode === 'follow' || this.viewMode === 'overview') {
+          this.camX += (targetWorldX - this.camX) * lerp;
+          this.camYRatio += (targetYRatio - this.camYRatio) * lerp;
+        }
       }
 
-      // Clamp camera strictly inside world bounds so ZERO dark-blue edge gaps ever appear!
-      const rawTranslateX = vpW / 2 - this.camX * this.camZoom;
-      const minTranslateX = Math.min(0, vpW - WORLD_W * this.camZoom);
-      const translateX = Math.min(0, Math.max(minTranslateX, rawTranslateX));
-      world.style.height = `${(100 / this.camZoom).toFixed(2)}%`;
-      world.style.transform = `translate3d(${translateX.toFixed(1)}px, 0, 0) scale(${this.camZoom.toFixed(4)})`;
+      // 3. Strictly clamp world inside viewport bounds (zero edge gaps!)
+      const scaledW = WORLD_W * this.camZoom;
+      let translateX;
+      if (scaledW <= vpW) {
+        translateX = (vpW - scaledW) / 2;
+        this.camX = WORLD_W / 2;
+      } else {
+        const minTranslateX = vpW - scaledW;
+        translateX = clamp(vpW / 2 - this.camX * this.camZoom, minTranslateX, 0);
+        this.camX = (vpW / 2 - translateX) / this.camZoom;
+      }
 
-      // 3. Update Offscreen Edge Indicators (Left & Right)
+      let translateY = 0;
+      if (this.camZoom < 1.0) {
+        world.style.height = `${(100 / this.camZoom).toFixed(2)}%`;
+        translateY = 0;
+      } else {
+        world.style.height = '100%';
+        const minTranslateY = Math.min(0, vpH - vpH * this.camZoom);
+        translateY = clamp(vpH / 2 - this.camYRatio * vpH * this.camZoom, minTranslateY, 0);
+        this.camYRatio = (vpH / 2 - translateY) / (vpH * this.camZoom);
+      }
+
+      this.lastTransform = { tx: translateX, ty: translateY, zoom: this.camZoom, vpW, vpH };
+      world.style.setProperty('--cam-zoom', this.camZoom.toFixed(4));
+      world.style.transform = `translate3d(${translateX.toFixed(1)}px, ${translateY.toFixed(1)}px, 0) scale(${this.camZoom.toFixed(4)})`;
+
+      // 4. Update Minimap Camera Viewport Box (fixed minimap unaffected by zoom)
+      if (minimapCamBox) {
+        const visLeftX = (0 - translateX) / this.camZoom;
+        const visRightX = (vpW - translateX) / this.camZoom;
+        const leftTile = clamp((visLeftX - START_X) / TILE_PX, 0, TRACK_TILES);
+        const rightTile = clamp((visRightX - START_X) / TILE_PX, 0, TRACK_TILES);
+        minimapCamBox.style.left = `${(leftTile / TRACK_TILES) * 100}%`;
+        minimapCamBox.style.width = `${Math.max(5, ((rightTile - leftTile) / TRACK_TILES) * 100)}%`;
+      }
+
+      // 5. Update Offscreen Edge Indicators (Left & Right) dynamically on zoom/pan
       const leftList = [];
       const rightList = [];
-      for (const r of fg.runners) {
-        const vPos = this.visualPos.has(r.id) ? this.visualPos.get(r.id) : r.pos;
-        const screenX = tileToX(vPos) * this.camZoom + translateX;
-        const distFromFocus = Math.round(Math.abs(vPos - focusPos));
-        if (screenX < 24) {
-          leftList.push({ r, vPos: Math.round(vPos), dist: distFromFocus });
-        } else if (screenX > vpW - 24) {
-          rightList.push({ r, vPos: Math.round(vPos), dist: distFromFocus });
+      const refTile =
+        this.viewMode === 'follow'
+          ? focusPos
+          : clamp((this.camX - START_X) / TILE_PX, 0, TRACK_TILES);
+
+      if (this.viewMode !== 'overview') {
+        for (const r of fg.runners) {
+          const vPos = this.visualPos.has(r.id) ? this.visualPos.get(r.id) : r.pos;
+          const screenX = tileToX(vPos) * this.camZoom + translateX;
+          const distFromRef = Math.round(Math.abs(vPos - refTile));
+          if (screenX < 24) {
+            leftList.push({ r, vPos: Math.round(vPos), dist: distFromRef });
+          } else if (screenX > vpW - 24) {
+            rightList.push({ r, vPos: Math.round(vPos), dist: distFromRef });
+          }
         }
       }
 
@@ -879,6 +1403,8 @@
         this.renderPersistentRaceScene(state, fg, meId, isHost, showDebug);
       } else {
         this.stopCameraLoop();
+        this.detachViewportListeners();
+        this.exitSceneFullscreen(false);
         this.mountedMode = 'other';
         this.mountedRaceKey = '';
         this.stageRefs = null;
@@ -1094,6 +1620,7 @@
           <!-- Top Mini Progress Bar -->
           <div class="fg-minimap-bar">
             <div class="fg-minimap-rail">
+              <div id="fg-minimap-cam-box" class="fg-minimap-cam-box" aria-hidden="true"></div>
               ${minimapTicksHtml}
               ${minimapDotsHtml}
             </div>
@@ -1143,6 +1670,28 @@
               <!-- Offscreen Edge Indicators -->
               <div id="fg-offscreen-left" class="fg-offscreen-col left"></div>
               <div id="fg-offscreen-right" class="fg-offscreen-col right"></div>
+
+              <!-- Fixed-Scale Camera Zoom, View Mode & Fullscreen HUD (Bottom-Right) -->
+              <div id="fg-zoom-hud" class="fg-zoom-hud" role="toolbar" aria-label="视角缩放控制">
+                <button id="btn-fg-view-overview" type="button" class="fg-zhud-btn" title="全景模式：整条赛道同框">全景</button>
+                <button id="btn-fg-view-follow" type="button" class="fg-zhud-btn" title="跟随当前行动选手">跟随</button>
+                <span class="fg-zhud-sep" aria-hidden="true"></span>
+                <button id="btn-fg-zoom-out" type="button" class="fg-zhud-step" title="缩小" aria-label="缩小">−</button>
+                <input
+                  id="fg-zoom-slider"
+                  class="fg-zhud-slider"
+                  type="range"
+                  min="50"
+                  max="200"
+                  step="5"
+                  value="${Math.round(this.userZoom * 100)}"
+                  aria-label="缩放比例"
+                />
+                <button id="btn-fg-zoom-in" type="button" class="fg-zhud-step" title="放大" aria-label="放大">+</button>
+                <span id="fg-zoom-pct" class="fg-zhud-pct">${Math.round(this.userZoom * 100)}%</span>
+                <span class="fg-zhud-sep" aria-hidden="true"></span>
+                <button id="btn-fg-fullscreen" type="button" class="fg-zhud-btn fg-zhud-fs" title="全屏显示赛道场景">⛶ 全屏</button>
+              </div>
 
               <!-- Arena Confetti Layer -->
               <div id="fg-arena-confetti" class="fg-arena-confetti"></div>
@@ -1196,6 +1745,14 @@
         centerDiceLabel: this.root.querySelector('#fg-center-dice-label'),
         offLeft: this.root.querySelector('#fg-offscreen-left'),
         offRight: this.root.querySelector('#fg-offscreen-right'),
+        minimapCamBox: this.root.querySelector('#fg-minimap-cam-box'),
+        overviewBtn: this.root.querySelector('#btn-fg-view-overview'),
+        followBtn: this.root.querySelector('#btn-fg-view-follow'),
+        zoomOutBtn: this.root.querySelector('#btn-fg-zoom-out'),
+        zoomInBtn: this.root.querySelector('#btn-fg-zoom-in'),
+        zoomSlider: this.root.querySelector('#fg-zoom-slider'),
+        zoomPct: this.root.querySelector('#fg-zoom-pct'),
+        fullscreenBtn: this.root.querySelector('#btn-fg-fullscreen'),
         podium: this.root.querySelector('#fg-podium-slideover'),
         turnAvatar: this.root.querySelector('#fg-turn-avatar'),
         turnName: this.root.querySelector('#fg-turn-name'),
@@ -1214,7 +1771,10 @@
           actor,
           medal: actor.querySelector('.fg-actor-medal')
         });
-        actor.addEventListener('click', () => this.focusRunner(rid, true));
+        actor.addEventListener('click', () => {
+          if (Date.now() < this.suppressClickUntil) return;
+          this.focusRunner(rid, true);
+        });
       });
 
       this.minimapDotEls.clear();
@@ -1277,6 +1837,36 @@
         if (!res.ok) UI.showToast(res.error, 'danger');
       });
 
+      // Bind Zoom / Overview / Follow / Fullscreen HUD buttons
+      this.stageRefs.overviewBtn?.addEventListener('click', () => {
+        this.setViewMode('overview');
+      });
+
+      this.stageRefs.followBtn?.addEventListener('click', () => {
+        this.setViewMode('follow');
+      });
+
+      this.stageRefs.zoomOutBtn?.addEventListener('click', () => {
+        const base = this.viewMode === 'overview' ? this.userZoom : this.userZoom;
+        this.setZoom(base - ZOOM_STEP, null, null, false);
+      });
+
+      this.stageRefs.zoomInBtn?.addEventListener('click', () => {
+        const base = this.viewMode === 'overview' ? this.userZoom : this.userZoom;
+        this.setZoom(base + ZOOM_STEP, null, null, false);
+      });
+
+      this.stageRefs.zoomSlider?.addEventListener('input', (e) => {
+        const val = Number(e.target.value) / 100;
+        this.setZoom(val, null, null, false);
+      });
+
+      this.stageRefs.fullscreenBtn?.addEventListener('click', () => {
+        this.toggleSceneFullscreen();
+      });
+
+      this.bindViewportInteractions();
+      this.updateZoomHud();
       this.bindDebugButtons(this.stageRefs.debugMount);
     },
 
@@ -1313,6 +1903,15 @@
       const isWild = track.type === 'wild';
       const curRunner = fg.runners.find((r) => r.id === fg.currentRunnerId) || fg.runners[0];
       const isMyTurn = state.phase === 'RACE_TURN' && curRunner && curRunner.ownerId === meId;
+
+      // Resume auto-follow automatically when local player's turn starts after free panning
+      if (!this.wasMyTurn && isMyTurn && this.viewMode === 'free') {
+        this.viewMode = 'follow';
+        this.manualFocusRunnerId = null;
+        saveZoomPref(this.userZoom, 'follow');
+        this.updateZoomHud();
+      }
+      this.wasMyTurn = isMyTurn;
 
       const myOracleNotes = Object.entries(fg.myOraclePredictions || {})
         .map(([, predId]) => {
