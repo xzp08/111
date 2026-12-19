@@ -302,6 +302,13 @@ export function createGameServer(options = {}) {
       })
     );
 
+    socket.on('flipCard', safeHandler((payload) =>
+      manager.dispatchGameAction(socket.id, 'flipCard', payload)
+    ));
+    socket.on('slapBell', safeHandler((payload) =>
+      manager.dispatchGameAction(socket.id, 'slapBell', payload)
+    ));
+
     // ===== LEGACY BOMB CAT EVENT ALIASES (100% BACKWARD COMPATIBLE) =====
     socket.on(
       'play_cards',

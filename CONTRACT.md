@@ -314,8 +314,8 @@ type RoomBase = {
 
 | 字段 | 类型与含义 |
 | --- | --- |
-| `flipId` | `string | null`，最近翻牌编号，开局前和首翻前为空 |
-| `piles` | `{ playerId: string, deckCount: number, discardCount: number, topCard: FruitCard | null }[]`，依座位列出暗牌数、面前弃牌数及公开顶牌。平台 `players[].handCount` 等于暗牌数，`players[].alive` 标识存活，`players[].spectator` 标识观战 |
+| `flipId` | `string \| null`，最近翻牌编号，开局前和首翻前为空 |
+| `piles` | `{ playerId: string, deckCount: number, discardCount: number, topCard: FruitCard \| null }[]`，依座位列出暗牌数、面前弃牌数及公开顶牌。平台 `players[].handCount` 等于暗牌数，`players[].alive` 标识存活，`players[].spectator` 标识观战 |
 | `lastBellResult` | 最近一次已结算的 `bellResult` 完整对象，尚无结算时为 `null`。只用于复盘，按 `flipId` 区分历史翻牌 |
 | `result` | 结算前为 `null`，终局同 `gameOver`。重连时恢复当前视角，不重发过往动作 |
 
