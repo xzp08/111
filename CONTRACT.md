@@ -2,7 +2,7 @@
 
 > **维护权**：本文件为 Antigravity（前端）与 Codex（服务端）之间的**唯一接口依据**，仅由 **Codex** 修改，Antigravity 只读。任何接口新增或字段变更须**先更新本文件，再写代码**。
 >
-> **基线版本**：2026-12-19，按 `f314cb3` 代码核对（覆盖平台公共层 + 拆弹猫 `bomb_cat` + 圆桌骑士 `avalon` + 怪咖运动会 `freak_games`）
+> **基线版本**：2026-12-19，基于 `f314cb3`，新增宴会抢铃 `banquet_bell`（覆盖平台公共层 + 拆弹猫 `bomb_cat` + 圆桌骑士 `avalon` + 怪咖运动会 `freak_games`）
 
 ---
 
@@ -26,20 +26,20 @@
 - **C2S 回调（Ack）统一格式**：
   - 成功：`{ ok: true, ...result }`
   - 失败：`{ ok: false, error: string }`
-- **46 个业务事件**，其中客户端 → 服务端 20 个，服务端 → 客户端 26 个。以服务端实际注册和发出的自定义事件为准。原清单 48 项含内置的 `disconnect` 和仅前端预留的 `kicked`。Ack、子动作和生命周期回调均不重复计数。
+- **52 个业务事件**，其中客户端 → 服务端 22 个，服务端 → 客户端 30 个。以服务端实际注册和发出的自定义事件为准。内置 `disconnect` 与仅前端预留的 `kicked` 单列。Ack、子动作和生命周期回调均不重复计数。
 - `io.on('connection', socket)` 是服务端建连回调，客户端 `connect` 无参数。断开时两端本地触发 `disconnect(reason, details?)`，项目忽略参数，服务端标记离线。三者均由 Socket.IO 管理，无业务 Ack。
 - 客户端在 `public/app.js` 监听 `kicked`，预期 `{ message?: string }`，当前无服务端发送点。`game_over` 有服务端广播，当前前端未直接监听，终局状态也在 `room_state` 中。
 - `?` 表示字段可省略，`null` 表示显式空值。ID、昵称、房间码、会话 token 均为字符串。时间戳和时长均为毫秒。无参数请求传 `{}`，Ack 额外字段为空时成功只返回 `{ ok: true }`。
 
 ---
 
-## 3. Client → Server（C2S）事件清单（共 20 个）
+## 3. Client → Server（C2S）事件清单（共 22 个）
 
 ### 3.1 平台共享事件（11 个）
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
+| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
 | 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或凭房间码和昵称（可带 token） 断线重连 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
@@ -62,6 +62,7 @@
 | `bomb_cat` | `turnTimeoutMs` 为 30000 或 60000，`nopeWindowMs` 为 3000 或 5000，`expansionEnabled` 和 `fastMode` 为布尔值 | 同左四个键 |
 | `avalon` | 界面列出 `pace` 的 `standard` 和 `fast`，当前模块未实现平台调用的 `updateSettings`，提交会收到失败 Ack | 状态含 `pace, proposeTimeoutMs, voteTimeoutMs, questTimeoutMs, assassinateTimeoutMs` |
 | `freak_games` | `abilitiesEnabled` 和 `fastAnim` 为布尔值，`promptTimeoutMs` 为 15000 或 30000，`animSpeed` 为 1 或 2 | 同左四个键，`animSpeed` 未列入选项表 |
+| `banquet_bell` | `botDifficulty` 为 `easy`、`normal`（默认）或 `hard`，仅房主在等待室可改 | `{ botDifficulty }` |
 
 ### 3.2 统一游戏动作路由（1 个）
 
@@ -71,7 +72,7 @@
 
 #### 游戏动作参数
 
-按游戏共有 20 个处理分支，含两个同名的 `debug_action`。其中 19 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
+按游戏共有 23 个处理分支，含两个同名的 `debug_action`。其中 22 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
 
 **A. 拆弹猫（`bomb_cat`，8 个）**
 - `play_cards`：`{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }`
@@ -110,6 +111,11 @@
 | `set_current_runner` | `{ runnerId }` |
 | `auto_finish_draft`、`spread_demo`、`finish_demo` | 无 |
 
+**D. 宴会抢铃（`banquet_bell`，3 个）**
+
+- `flipCard`、`slapBell` 参数与第 3.4 节同名事件一致，直发和统一路由共用判定与锁。
+- `end_game` 只经 `game_action` 发送 `{ action: "end_game" }`，仅本局房主可提前结算，成功返回 `{ ok: true }`。房主出局仍保留此权限。
+
 ### 3.3 拆弹猫兼容直连别名（8 个）
 
 这 8 个事件按当前房间游戏分派，直接提交下表对象。成功 Ack 仅含 `ok: true`，包括直发的 `draw_card`。拆弹猫客户端目前使用这些直连事件。
@@ -125,9 +131,20 @@
 | 19 | `respond_shield` | `{ use: boolean }` |
 | 20 | `resolve_clover` | `{ keepCardId?: string \| null, putBackPosition?: "top" \| "bottom" }` |
 
+### 3.4 宴会抢铃直连事件（2 个）
+
+| # | 事件名 | 客户端 → 服务端 | 成功 Ack |
+| --- | --- | --- | --- |
+| 21 | `flipCard` | `{}`，仅当前玩家翻自己暗牌堆顶，可附 `flipId?: string \| null` 校验上一张翻牌编号 | `{ ok: true, flipId: string }`，返回新编号 |
+| 22 | `slapBell` | `{ flipId: string }`，回传最近一次翻牌编号，在局存活玩家均可拍 | `{ ok: true, correct: boolean }`，拍错也属于已受理 |
+
+- 翻牌编号为本房间内的「局号:翻牌序号」，从 `1:1` 起。编号取自 `cardFlipped` 或 `room_state.banquetBell`。断线重连、换局和延迟包都按此编号校验。
+- 服务端用单调时钟在同步处理入口取时，同一时间按服务端接收顺序处理，忽略客户端的时间、结果与牌面。每次翻牌仅第一次有效请求锁定并判定，拍错也锁定。重复、已锁定或过期拍铃返回 `{ ok: false, error: "慢了一步" }`，不再广播或扣牌。未翻牌、缺少编号、越权等按通用错误 Ack 处理。
+- 距本次翻牌不足 100ms 为抢拍，恰好 100ms 进入正常判定。只统计各家弃牌最上面一张，任一种果实合计恰为 5 即拍对。仅服务端计算，不推送总数、拍铃提示或电脑反应计划。
+
 ---
 
-## 4. Server → Client（S2C）事件清单（共 26 个）
+## 4. Server → Client（S2C）事件清单（共 30 个）
 
 ### 4.1 平台共享事件（3 个）
 
@@ -192,13 +209,28 @@
 - `FinishAward` 为 `{ runnerId, racerId, racerName, ownerId, ownerName, ownerAvatar }`。
 - `OracleReveal` 为 `{ oracleLabel, predictedLabel, hit: boolean }`。
 
+### 4.5 宴会抢铃事件（4 个）
+
+下表均为服务端向房间广播。事件时间 `ts` 为服务端 Unix 毫秒时间，给客户端展示用。每次操作以随后收到的 `room_state` 为准。
+
+| # | 事件名 | Payload | 说明 |
+| --- | --- | --- | --- |
+| 27 | `cardFlipped` | `{ flipId: string, playerId: string, card: FruitCard, source: "manual" \| "timeout" \| "offline" \| "bot", ts: number }` | 翻牌编号、翻牌人、新牌面、来源、翻牌时间 |
+| 28 | `bellResult` | `{ flipId: string, playerId: string, correct: boolean, reason: "five" \| "early" \| "miss", winnerId: string \| null, collectedCount: number, penalties: Penalty[], ts: number }` | 编号、拍铃人、对错、判定原因（凑五、抢拍、未凑五）、赢家、收走张数、罚牌明细、收铃时间。拍错无赢家，收走 0 张 |
+| 29 | `playerEliminated` | `{ playerId: string, flipId: string, ts: number }` | 两堆均空时广播出局玩家、触发的翻牌编号及时间，每人每局至多一次 |
+| 30 | `gameOver` | `{ reason: "all_cards" \| "last_player" \| "host", winnerId: string \| null, rankings: Rank[], ts: number }` | 集齐、仅剩一人或房主结束。并列第一时单一赢家为 null。另沿用平台 `game_over` 的 `winnerTeam: "champion"` 格式 |
+
+- `FruitCard` 为 `{ fruit: "apple" | "banana" | "grape" | "strawberry", count: 1 | 2 | 3 | 4 | 5 }`，即苹果、香蕉、葡萄、草莓与果实个数。
+- `Penalty` 为 `{ fromPlayerId: string, toPlayerId: string, count: 1 }`。只记录实际发出的牌，隐藏牌面。
+- `Rank` 为 `{ rank: number, playerId: string, nickname: string, deckCount: number, discardCount: number, totalCount: number }`。按暗牌与本人面前弃牌合计降序，同分同名次、按座位顺序展示，观战者不参排。
+
 ---
 
 ## 5. `room_state` 权威视角数据结构
 
 ### 5.1 平台基础字段（所有游戏共有）
 
-以下用 TypeScript 记法说明共有字段。每次推送将本局游戏的第 5.2、5.3 或 5.4 节字段合并到顶层。玩家仅收到自己的视角。
+以下用 TypeScript 记法说明共有字段。每次推送将本局游戏的第 5.2、5.3、5.4 或 5.5 节字段合并到顶层。玩家仅收到自己的视角。
 
 ```ts
 type Seat = {
@@ -206,7 +238,7 @@ type Seat = {
   alive: boolean, spectator: boolean, isBot: boolean, isHost: boolean
 }
 type RoomBase = {
-  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games',
+  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell',
   gameName: string, gameIcon: string, themeClass: string,
   status: 'lobby' | 'playing' | 'finished', phase: string, roundNumber: number,
   hostId: string, winnerId: string | null,
@@ -271,3 +303,18 @@ type RoomBase = {
 | `phaseTimer` | `{ token, phase, expiresAt, durationMs }` 或 `null` |
 | `lastDice, lastRaceSummary, raceHistory` | 前两项分别同 `fg_dice`、`fg_race_end`，可为 `null`。历史为 `fg_race_end` 对象数组 |
 | `standings` | `{ id, nickname, avatar, isBot, seatIndex, score, gold, silver }[]` |
+
+### 5.5 宴会抢铃附加字段（`gameType === "banquet_bell"`）
+
+阶段为 `LOBBY`、`PLAYING`、`GAME_OVER`。顶层 `currentPlayerId: string | null` 指下一位翻牌者，无人可翻时为 null。顶层 `banquetBell` 为以下对象。
+
+| 字段 | 类型与含义 |
+| --- | --- |
+| `flipId` | `string | null`，最近翻牌编号，开局前和首翻前为空 |
+| `piles` | `{ playerId: string, deckCount: number, discardCount: number, topCard: FruitCard | null }[]`，依座位列出暗牌数、面前弃牌数及公开顶牌。平台 `players[].handCount` 等于暗牌数 |
+| `result` | 结算前为 `null`，终局同 `gameOver`。重连时恢复当前视角，不重发过往动作 |
+
+- 2–6 人。每种果实的 1 至 5 个分别有 5、3、3、2、1 张，共 56 张。洗匀后按座轮发，余牌从首座起分配。首座先翻，依次跳过暗牌为空者。玩家自行翻牌，15 秒未翻自动翻牌，无倒计时字段。离线也按该时限代翻，绝不代拍。保留在局座位与两堆牌，重连继续。
+- 拍对收取所有弃牌，洗匀后追加到赢家暗牌堆底，由赢家开始。拍错从拍铃者暗牌顶按座次向其余存活者各发一张至牌堆底，不够即止。暗牌为空但有弃牌仍可拍铃，弃牌保留到被收走。两堆都空才出局。
+- 所有人暗牌耗尽时，若本次仍可拍对则等拍铃。否则各自洗回自己的弃牌，从原轮序继续，防止无牌可翻。只有一人持牌或一人持有全部 56 张时立即结算。
+- 电脑每次轮到后 800–1500ms 均匀随机翻牌。每次翻牌后独立决定反应，凑五时尝试拍铃，未凑五时按难度误拍。简单 900–1400ms、8%，普通 600–900ms、4%，困难 350–600ms、1%。新翻牌和已受理的拍铃均使旧反应失效。
