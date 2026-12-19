@@ -316,6 +316,7 @@
       this.shieldRafId = null;
       this.clockIntervalId = null;
       this.lastTickSecondSounded = null;
+      this.fxTimers = window.PlatformUI.createEffectTimers();
       this.stageQueue = [];
       this.stageRunning = false;
       this.lastTargetedId = null;
@@ -503,6 +504,25 @@
       this.els.modalClover?.classList.add('hidden');
       this.els.modalPeekCard?.classList.add('hidden');
       this.els.bcAlertBanner?.classList.add('hidden');
+      this.fxTimers.clear();
+      cancelAnimationFrame(this.dealFrame);
+      this.stageQueue.length = 0;
+      this.stageRunning = false;
+      this.lastTargetedId = this.recentlyDrawnCardId = null;
+      this.lastTargetedTimer = this.alertTimer = null;
+      const el = this.els;
+      for (const overlay of [el.bcStageOverlay, el.nopeStampOverlay,
+        el.shieldStampOverlay, el.coinFxOverlay, el.defuseFxOverlay]) {
+        overlay.classList.add('hidden');
+      }
+      el.bcStageCardSlot.replaceChildren();
+      el.bcStageBanner.textContent = el.bcStageDesc.textContent = '';
+      el.fxFlightLayer.replaceChildren();
+      el.fxBoltLayer.replaceChildren();
+      el.bombFxOverlay.classList.remove('active');
+      el.app.classList.remove('bomb-shake');
+      el.discardPreview.classList.remove('shattered');
+      el.app.querySelectorAll('.seat-targeted-shake').forEach(seat => seat.classList.remove('seat-targeted-shake'));
       this.stopLoops();
     },
 
@@ -592,7 +612,7 @@
 
       if (state.status === 'playing' && state.roundNumber > this.lastRoundAnimated) {
         this.lastRoundAnimated = state.roundNumber;
-        requestAnimationFrame(() => this.playDealAnimation());
+        this.dealFrame = requestAnimationFrame(() => this.playDealAnimation());
       }
     },
 
@@ -904,7 +924,7 @@
           this.els.myHand.appendChild(cardEl);
         });
         if (this.recentlyDrawnCardId) {
-          setTimeout(() => {
+          this.fxTimers.after(() => {
             this.recentlyDrawnCardId = null;
           }, 600);
         }
@@ -1678,12 +1698,12 @@
       this.els.bcStageCardSlot.appendChild(createCardElement(item.card, { clickable: false }));
       this.els.bcStageOverlay.classList.remove('hidden');
 
-      setTimeout(() => {
+      this.fxTimers.after(() => {
         const discardRect = this.els.discardPreview?.getBoundingClientRect();
         const stageRect = this.els.bcStageCardSlot?.getBoundingClientRect();
         if (discardRect && stageRect) this.spawnFlyingCard(stageRect, discardRect, 0);
         this.els.bcStageOverlay.classList.add('hidden');
-        setTimeout(() => this.runNextStageItem(), 120);
+        this.fxTimers.after(() => this.runNextStageItem(), 120);
       }, 1000);
     },
 
@@ -1729,7 +1749,7 @@
       inner.setAttribute('marker-end', 'url(#bc-arrow-head)');
       this.els.fxBoltLayer.appendChild(outer);
       this.els.fxBoltLayer.appendChild(inner);
-      setTimeout(() => {
+      this.fxTimers.after(() => {
         outer.remove();
         inner.remove();
       }, 1550);
@@ -1739,11 +1759,11 @@
         toEl.classList.remove('seat-targeted-shake');
         void toEl.offsetWidth;
         toEl.classList.add('seat-targeted-shake');
-        setTimeout(() => toEl.classList.remove('seat-targeted-shake'), 500);
+        this.fxTimers.after(() => toEl.classList.remove('seat-targeted-shake'), 500);
       }
       this.lastTargetedId = toId;
-      if (this.lastTargetedTimer) clearTimeout(this.lastTargetedTimer);
-      this.lastTargetedTimer = setTimeout(() => {
+      if (this.lastTargetedTimer) this.fxTimers.cancel(this.lastTargetedTimer);
+      this.lastTargetedTimer = this.fxTimers.after(() => {
         this.lastTargetedId = null;
         const st = this.host.getState();
         if (st && st.gameType === 'bomb_cat' && st.status === 'playing') {
@@ -1761,8 +1781,8 @@
       this.els.bcAlertTitle.textContent = payload.title || '⚠️ 注意！你被针对了！';
       this.els.bcAlertDesc.textContent = payload.desc || '';
       this.els.bcAlertBanner.classList.remove('hidden');
-      if (this.alertTimer) clearTimeout(this.alertTimer);
-      this.alertTimer = setTimeout(() => {
+      if (this.alertTimer) this.fxTimers.cancel(this.alertTimer);
+      this.alertTimer = this.fxTimers.after(() => {
         this.els.bcAlertBanner.classList.add('hidden');
       }, Math.min(payload.durationMs || 3800, 5000));
     },
@@ -1770,7 +1790,7 @@
     // ===== FX & SOCKET EVENT HOOKS =====
     spawnFlyingCard(fromRect, toRect, delayMs = 0, extraClass = '', icon = '🐾') {
       if (!fromRect || !toRect) return;
-      setTimeout(() => {
+      this.fxTimers.after(() => {
         const card = document.createElement('div');
         card.className = `flying-card${extraClass ? ' ' + extraClass : ''}`;
         card.textContent = icon;
@@ -1787,7 +1807,7 @@
           card.style.transform = `translate(${dx}px, ${dy}px) scale(0.72) rotate(${(Math.random() * 24 - 12).toFixed(1)}deg)`;
           card.style.opacity = '0.18';
         });
-        setTimeout(() => card.remove(), 470);
+        this.fxTimers.after(() => card.remove(), 470);
       }, delayMs);
     },
 
@@ -1802,7 +1822,7 @@
         const rect = el.getBoundingClientRect();
         if (rect.width > 0) {
           this.spawnFlyingCard(deckRect, rect, idx * 75);
-          setTimeout(() => window.PlatformSFX.deal(), idx * 75);
+          this.fxTimers.after(() => window.PlatformSFX.deal(), idx * 75);
         }
       });
     },
@@ -1837,7 +1857,7 @@
       core.setAttribute('class', 'lightning-bolt-core');
       this.els.fxBoltLayer.appendChild(outer);
       this.els.fxBoltLayer.appendChild(core);
-      setTimeout(() => {
+      this.fxTimers.after(() => {
         outer.remove();
         core.remove();
       }, 680);
@@ -1850,7 +1870,7 @@
       void this.els.app.offsetWidth;
       this.els.app.classList.add('bomb-shake');
       this.els.bombFxOverlay.classList.add('active');
-      setTimeout(() => {
+      this.fxTimers.after(() => {
         this.els.app.classList.remove('bomb-shake');
         this.els.bombFxOverlay.classList.remove('active');
       }, 1000);
@@ -1900,13 +1920,13 @@
           this.els.nopeStampBox.style.animation = 'none';
           void this.els.nopeStampBox.offsetWidth;
           this.els.nopeStampBox.style.animation = '';
-          setTimeout(() => this.els.nopeStampOverlay.classList.add('hidden'), 1400);
+          this.fxTimers.after(() => this.els.nopeStampOverlay.classList.add('hidden'), 1400);
           break;
         }
         case 'action_cancelled': {
           this.els.bcStageCardSlot?.classList.add('shattered');
           this.els.discardPreview?.classList.add('shattered');
-          setTimeout(() => this.els.discardPreview?.classList.remove('shattered'), 600);
+          this.fxTimers.after(() => this.els.discardPreview?.classList.remove('shattered'), 600);
           break;
         }
         case 'shield_blocked': {
@@ -1915,7 +1935,7 @@
             this.els.shieldStampOverlay.querySelector('.shield-stamp-box').textContent =
               `🛡️ ${payload.blockerName} 护盾抵消！`;
             this.els.shieldStampOverlay.classList.remove('hidden');
-            setTimeout(() => this.els.shieldStampOverlay.classList.add('hidden'), 1500);
+            this.fxTimers.after(() => this.els.shieldStampOverlay.classList.add('hidden'), 1500);
           }
           UI.showToast(`🛡️ ${payload.blockerName} 使用【护盾】抵消了 ${payload.attackerName} 的攻击！`, 'success', 3600);
           break;
@@ -1939,7 +1959,7 @@
               ? `🪙 ${payload.actorName} 抛到正面！免抽牌结束回合`
               : `🪙 ${payload.actorName} 抛到反面！立即连抽 2 张！`;
             this.els.coinFxOverlay.classList.remove('hidden');
-            setTimeout(() => this.els.coinFxOverlay.classList.add('hidden'), 1800);
+            this.fxTimers.after(() => this.els.coinFxOverlay.classList.add('hidden'), 1800);
           }
           break;
         }
@@ -1958,7 +1978,7 @@
         case 'bomb_defused': {
           window.PlatformSFX.defuseRelief();
           this.els.defuseFxOverlay.classList.remove('hidden');
-          setTimeout(() => this.els.defuseFxOverlay.classList.add('hidden'), 1550);
+          this.fxTimers.after(() => this.els.defuseFxOverlay.classList.add('hidden'), 1550);
           break;
         }
         case 'player_attacked': {

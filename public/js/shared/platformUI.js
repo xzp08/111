@@ -9,6 +9,38 @@
       .replace(/"/g, '&quot;');
   }
 
+  // Timers belong to a single presentation. Cancel even the currently playing
+  // item, which may otherwise schedule another overlay after the user exits.
+  function createEffectTimers() {
+    const pending = new Set();
+    return {
+      after(callback, ms) {
+        const timer = setTimeout(() => {
+          pending.delete(timer);
+          callback();
+        }, ms);
+        pending.add(timer);
+        return timer;
+      },
+      cancel(timer) {
+        if (pending.delete(timer)) clearTimeout(timer);
+      },
+      clear() {
+        pending.forEach(timer => clearTimeout(timer));
+        pending.clear();
+      }
+    };
+  }
+
+  const notifications = createEffectTimers();
+  let noticeGeneration = 0;
+  function clearNotifications() {
+    noticeGeneration++;
+    notifications.clear();
+    document.getElementById('toast-container')?.replaceChildren();
+    document.querySelectorAll('.emote-bubble').forEach(bubble => bubble.remove());
+  }
+
   function showToast(text, tone = 'info', duration = 3600) {
     const container = document.getElementById('toast-container');
     if (!container) return;
@@ -16,18 +48,21 @@
     div.className = `toast ${tone}`;
     div.textContent = text;
     container.appendChild(div);
-    setTimeout(() => {
+    notifications.after(() => {
       div.style.opacity = '0';
       div.style.transition = 'opacity 0.25s ease';
-      setTimeout(() => div.remove(), 260);
+      notifications.after(() => div.remove(), 260);
     }, duration);
   }
 
   async function copyText(text, label) {
+    const generation = noticeGeneration;
     try {
       await navigator.clipboard.writeText(text);
+      if (generation !== noticeGeneration) return;
       showToast(`已复制${label}：${text}`, 'success', 2200);
     } catch (_) {
+      if (generation !== noticeGeneration) return;
       showToast(`${label}：${text}`, 'info', 3000);
     }
   }
@@ -128,11 +163,13 @@
     bubble.className = `emote-bubble${isPhrase ? ' phrase-bubble' : ''}`;
     bubble.textContent = emoji;
     anchorEl.appendChild(bubble);
-    setTimeout(() => bubble.remove(), isPhrase ? 2800 : 2500);
+    notifications.after(() => bubble.remove(), isPhrase ? 2800 : 2500);
   }
 
   window.PlatformUI = {
     escapeHtml,
+    createEffectTimers,
+    clearNotifications,
     showToast,
     copyText,
     getOpponentPositions,

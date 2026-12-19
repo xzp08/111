@@ -201,8 +201,19 @@
 
           <div class="lobby-header-right">
             <div id="lobby-qr-card" class="lobby-qr-card" title="手机扫码直接加入本房间">
-              <img id="lobby-qr-img" alt="房间二维码" />
-              <span>📱 扫码进房</span>
+              <div class="lobby-qr-frame">
+                <svg class="lobby-qr-placeholder" viewBox="0 0 72 72" fill="none" aria-hidden="true">
+                  <rect width="72" height="72" rx="5" fill="#fffaf0"/>
+                  <g stroke="#ab7542" stroke-width="4" stroke-linecap="round">
+                    <path d="M10 23V10H23 M49 10H62V23 M62 49V62H49 M23 62H10V49"/>
+                    <rect x="26" y="18" width="20" height="36" rx="4" stroke-width="3"/>
+                    <path d="M35 48h2" stroke-width="3"/>
+                    <path d="M17 32H55" stroke="#dc7b2a"/>
+                  </g>
+                </svg>
+                <img id="lobby-qr-img" alt="房间二维码" />
+              </div>
+              <span id="lobby-qr-status" role="status">生成中…</span>
             </div>
             <button id="btn-lobby-leave" class="btn btn-danger-outline btn-sm">🚪 离开房间</button>
           </div>

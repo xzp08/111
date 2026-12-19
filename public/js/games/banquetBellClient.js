@@ -60,6 +60,7 @@
 
     init(host) {
       this.host = host;
+      this.flightTimers = window.PlatformUI.createEffectTimers();
       this.root = document.getElementById('banquet-game-root');
       this.gameAliveBadge = document.getElementById('game-alive-badge');
       this.topCountdownPill = document.getElementById('top-countdown-pill');
@@ -103,6 +104,11 @@
     },
 
     hideOverlays() {
+      this.flightTimers.clear();
+      clearTimeout(this.shakeSeatTimer);
+      this.shakingSeatId = null;
+      this.root?.querySelector('#bb-result-banner')?.classList.add('hidden');
+      this.root?.querySelector('#bb-fx-layer')?.replaceChildren();
       if (this.replayTimer) {
         clearTimeout(this.replayTimer);
         this.replayTimer = null;
@@ -374,7 +380,7 @@
           const allDiscards = this.root.querySelectorAll('.bb-seat .bb-discard-slot');
           allDiscards.forEach((discEl, i) => {
             if (!discEl.querySelector('.bb-face-card')) return;
-            setTimeout(() => {
+            this.flightTimers.after(() => {
               this.spawnFlyingCard(discEl, winnerDeck, { startRot: -6, endRot: 18 });
             }, 260 + i * 90);
           });
@@ -410,7 +416,7 @@
         const penalties = res.penalties || [];
         penalties.forEach((pen, idx) => {
           const toDeck = this.root?.querySelector(`.bb-seat[data-player-id="${pen.toPlayerId}"] .bb-deck-slot`);
-          setTimeout(() => {
+          this.flightTimers.after(() => {
             SFX.penaltyFly?.();
             if (fromDeck && toDeck) {
               this.spawnFlyingCard(fromDeck, toDeck, { isPenalty: true, startRot: 8, endRot: -14 });

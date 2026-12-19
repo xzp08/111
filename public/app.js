@@ -43,6 +43,7 @@
     btnCopyLink: $('btn-copy-link'),
     lobbyQrCard: $('lobby-qr-card'),
     lobbyQrImg: $('lobby-qr-img'),
+    lobbyQrStatus: $('lobby-qr-status'),
     btnLobbyLeave: $('btn-lobby-leave'),
     lobbyCountText: $('lobby-count-text'),
     btnAddBot: $('btn-add-bot'),
@@ -374,14 +375,27 @@
 
   async function handleLeaveRoom() {
     await emitAsync('leave_room');
-    clearSession();
-    Object.values(window.GameClients || {}).forEach((c) => c.resetRoomTracking?.());
-    roomState = null;
-    lastQrCodeRendered = '';
-    els.app.className = 'theme-bomb-cat';
+    returnHome();
+  }
+
+  function clearGamePresentation() {
+    activeGameClient?.setVisible(false);
+    activeGameClient = null;
+    UI.clearNotifications();
     els.modalGameover.classList.add('hidden');
+    els.modalRules.classList.add('hidden');
+    els.phrasePopover.classList.add('hidden');
     UI.stopConfetti(els.confettiLayer);
     openMobileSidebar(false);
+  }
+
+  function returnHome() {
+    clearSession();
+    roomState = null;
+    clearGamePresentation();
+    Object.values(window.GameClients || {}).forEach((c) => c.resetRoomTracking?.());
+    resetLobbyQr();
+    els.app.className = 'theme-bomb-cat';
     showGameCatalogView();
     showScreen('home');
   }
@@ -420,6 +434,32 @@
   }
 
   // ==================== SHARED LOBBY RENDERER ====================
+  function resetLobbyQr() {
+    lastQrCodeRendered = '';
+    els.lobbyQrImg.onload = els.lobbyQrImg.onerror = null;
+    els.lobbyQrImg.removeAttribute('src');
+    els.lobbyQrCard.classList.remove('qr-ready');
+    els.lobbyQrStatus.textContent = '生成中…';
+  }
+
+  function renderLobbyQr(code) {
+    if (lastQrCodeRendered === code) return;
+    resetLobbyQr();
+    lastQrCodeRendered = code;
+    // Each room owns its image. A late load from the last room cannot replace it.
+    const img = els.lobbyQrImg.cloneNode(false);
+    els.lobbyQrImg.replaceWith(img);
+    els.lobbyQrImg = img;
+    img.onload = () => {
+      els.lobbyQrCard.classList.add('qr-ready');
+      els.lobbyQrStatus.textContent = '📱 扫码进房';
+    };
+    img.onerror = () => {
+      els.lobbyQrStatus.textContent = '请用房间码';
+    };
+    img.src = '/api/qr?code=' + encodeURIComponent(code);
+  }
+
   function renderLobby(state) {
     const minP = state.minPlayers || 4;
     const maxP = state.maxPlayers || 8;
@@ -432,10 +472,7 @@
     els.lobbyRoomCode.textContent = state.code;
     els.lobbyCountText.textContent = `当前 ${state.players.length} / ${maxP} 人（至少 ${minP} 人开始）`;
 
-    if (lastQrCodeRendered !== state.code) {
-      lastQrCodeRendered = state.code;
-      els.lobbyQrImg.src = `/api/qr?code=${encodeURIComponent(state.code)}`;
-    }
+    renderLobbyQr(state.code);
 
     const supportsBots = state.supportsBots !== false;
     els.btnAddBot.classList.toggle('hidden', !isHost || !supportsBots);
@@ -618,9 +655,7 @@
       return;
     }
     if (roomState.status === 'lobby') {
-      els.modalGameover.classList.add('hidden');
-      UI.stopConfetti(els.confettiLayer);
-      Object.values(window.GameClients || {}).forEach((c) => c.hideOverlays?.());
+      if (activeGameClient) clearGamePresentation();
       showScreen('lobby');
       renderLobby(roomState);
     } else {
@@ -645,11 +680,7 @@
   });
 
   socket.on('kicked', ({ message }) => {
-    clearSession();
-    Object.values(window.GameClients || {}).forEach((c) => c.resetRoomTracking?.());
-    roomState = null;
-    showGameCatalogView();
-    showScreen('home');
+    returnHome();
     UI.showToast(message || '你已被房主移出房间', 'danger', 5000);
   });
 

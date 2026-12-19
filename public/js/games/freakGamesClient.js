@@ -130,8 +130,6 @@
       if (this.root) this.root.classList.toggle('hidden', !visible);
       if (!visible) {
         this.hideOverlays();
-        this.stopClock();
-        this.stopCameraLoop();
       } else {
         this.startClock();
       }
@@ -140,7 +138,15 @@
     hideOverlays() {
       document.getElementById('modal-fg-inspect')?.classList.add('hidden');
       document.getElementById('modal-fg-prompt')?.classList.add('hidden');
-      if (this.stageOverlay) this.stageOverlay.classList.add('hidden');
+      if (this.stageOverlay) {
+        this.stageOverlay.classList.add('hidden');
+        this.stageOverlay.replaceChildren();
+      }
+      this.stageRefs?.centerDiceWrap?.classList.add('hidden');
+      this.stopClock();
+      this.stopCameraLoop();
+      this.cancelAnimWait?.();
+      this.cancelAnimWait = null;
       this.animQueue = [];
       this.isPlayingAnim = false;
       this.activeAnimRunnerId = null;
@@ -149,14 +155,13 @@
         this.bannerTimer = null;
       }
       if (this.diceTimer) {
-        clearTimeout(this.diceTimer);
+        clearInterval(this.diceTimer);
         this.diceTimer = null;
       }
     },
 
     resetRoomTracking() {
       this.hideOverlays();
-      this.stopCameraLoop();
       this.selectedLineupIds = [];
       this.lastLineupRaceKey = '';
       this.mountedMode = null;
@@ -289,15 +294,18 @@
     async processAnimQueue() {
       if (this.isPlayingAnim) return;
       this.isPlayingAnim = true;
+      const queue = this.animQueue;
 
-      while (this.animQueue.length > 0) {
-        const ev = this.animQueue.shift();
+      while (queue.length > 0) {
+        const ev = queue.shift();
         const state = this.host?.getState?.();
         if (!state || state.gameType !== 'freak_games') break;
 
         try {
           await this.playSingleAnimEvent(ev, state);
         } catch (_) {}
+        // An old animation must never consume the next room's events.
+        if (queue !== this.animQueue) return;
       }
 
       this.isPlayingAnim = false;
@@ -311,7 +319,16 @@
     },
 
     waitMs(ms) {
-      return new Promise((resolve) => setTimeout(resolve, Math.max(16, ms)));
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          this.cancelAnimWait = null;
+          resolve();
+        }, Math.max(16, ms));
+        this.cancelAnimWait = () => {
+          clearTimeout(timer);
+          reject(new DOMException('Animation stopped', 'AbortError'));
+        };
+      });
     },
 
     showStageBanner(ev, durationMs) {
@@ -351,7 +368,7 @@
 
       // Cycle random faces briefly while tumbling
       let ticks = 0;
-      const iv = setInterval(() => {
+      this.diceTimer = setInterval(() => {
         ticks++;
         cube.textContent = String(((ticks * 2 + value) % 6) + 1);
       }, 65);
@@ -360,7 +377,8 @@
       const holdMs = Math.round(420 / speed);
 
       return this.waitMs(tumbleMs).then(async () => {
-        clearInterval(iv);
+        clearInterval(this.diceTimer);
+        this.diceTimer = null;
         cube.classList.remove('is-tumbling');
         cube.classList.add('is-locked');
         cube.textContent = String(value);
@@ -430,6 +448,7 @@
       entry.actor.classList.add('is-running');
       if (dir < 0) entry.actor.classList.add('is-facing-left');
 
+      const queue = this.animQueue;
       for (let step = 0; step < totalTiles; step++) {
         const segStart = fromPos + step * dir;
         const segEnd = segStart + dir;
@@ -439,6 +458,7 @@
 
         await new Promise((resolve) => {
           const frame = (now) => {
+            if (queue !== this.animQueue) return resolve();
             const p = Math.min(1, (now - t0) / msPerTile);
             this.visualPos.set(runnerId, segStart + (segEnd - segStart) * p);
             if (p < 1) requestAnimationFrame(frame);
@@ -446,6 +466,7 @@
           };
           requestAnimationFrame(frame);
         });
+        if (queue !== this.animQueue) return;
       }
 
       this.visualPos.set(runnerId, toPos);

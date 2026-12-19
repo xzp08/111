@@ -3154,15 +3154,28 @@ input[type="text"]:focus {
   box-shadow: 0 3px 0 var(--ink-dark);
 }
 
-.lobby-qr-card img {
+.lobby-qr-frame {
   width: 74px;
   height: 74px;
   display: block;
   border-radius: 5px;
 }
 
+.lobby-qr-frame > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.lobby-qr-card:not(.qr-ready) img,
+.lobby-qr-card.qr-ready .lobby-qr-placeholder {
+  display: none;
+}
+
 .lobby-qr-card span {
   font-size: 10px;
+  line-height: 16px;
   font-weight: 800;
   color: var(--ink-dark);
   white-space: nowrap;
@@ -3365,7 +3378,7 @@ input[type="text"]:focus {
 }
 
 @media (max-width: 959px) {
-  .lobby-qr-card img {
+  .lobby-qr-frame {
     width: 58px;
     height: 58px;
   }

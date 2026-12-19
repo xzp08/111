@@ -207,9 +207,6 @@
 
     resetRoomTracking() {
       this.identityRevealed = false;
-      this.autoCoverTimerId = null;
-      this.autoCoverIntervalId = null;
-      this.autoCoverRemainSec = 0;
       this.lastRenderedCardSig = '';
       this.hoveredAssassinateId = null;
       this.selectedTeamIds = [];
@@ -221,6 +218,12 @@
     },
 
     hideOverlays() {
+      this.pendingSeal = null;
+      clearTimeout(this.sealTimer);
+      clearTimeout(this.daggerTimer);
+      this.els.waxSealFx?.classList.add('hidden');
+      this.els.daggerFx?.classList.add('hidden');
+      this.els.btnQuestSuccess.disabled = false;
       this.els.modalQuest?.classList.add('hidden');
       this.els.modalAssassinate?.classList.add('hidden');
       this.els.modalRolePreview?.classList.add('hidden');
@@ -348,7 +351,8 @@
         void svg.offsetWidth;
         svg.style.animation = '';
       }
-      setTimeout(() => this.els.daggerFx?.classList.add('hidden'), 1000);
+      clearTimeout(this.daggerTimer);
+      this.daggerTimer = setTimeout(() => this.els.daggerFx?.classList.add('hidden'), 1000);
     },
 
     render(state) {
@@ -1112,8 +1116,10 @@
       this.els.btnQuestFail.disabled = true;
       this.els.waxSealFx?.classList.remove('hidden');
 
+      const seal = this.pendingSeal = Symbol();
       const res = await this.host.emitGameAction('vote_quest', { success });
-      setTimeout(() => {
+      if (seal !== this.pendingSeal) return;
+      this.sealTimer = setTimeout(() => {
         this.els.waxSealFx?.classList.add('hidden');
         this.els.btnQuestSuccess.disabled = false;
         if (!res.ok) {
