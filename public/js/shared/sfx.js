@@ -215,6 +215,34 @@
       playTone(659, 0.12, 'triangle', 0.14, 0.09);
       playTone(784, 0.14, 'triangle', 0.15, 0.18);
       playTone(1046, 0.28, 'triangle', 0.17, 0.28);
+    },
+    bellRing() {
+      // Crisp bright metallic golden service bell chime
+      playNoiseBurst(0.03, 0.12, 0, 4200);
+      playTone(1175, 0.55, 'sine', 0.16, 0);
+      playTone(2349, 0.42, 'sine', 0.1, 0);
+      playTone(3520, 0.24, 'triangle', 0.05, 0);
+    },
+    bellCorrect() {
+      // Shimmering golden success chord after crisp bell
+      this.bellRing();
+      playTone(659, 0.14, 'triangle', 0.12, 0.06);
+      playTone(880, 0.16, 'triangle', 0.13, 0.13);
+      playTone(1318, 0.3, 'sine', 0.14, 0.2);
+    },
+    bellDull() {
+      // Muted dull thud when slapping incorrectly
+      playNoiseBurst(0.14, 0.2, 0, 340);
+      playTone(172, 0.22, 'sawtooth', 0.14, 0, 118);
+      playTone(148, 0.24, 'triangle', 0.15, 0.02, 92);
+    },
+    cardFlipCrisp() {
+      playNoiseBurst(0.055, 0.11, 0, 2600);
+      playTone(520, 0.055, 'triangle', 0.09, 0, 740);
+    },
+    penaltyFly() {
+      playNoiseBurst(0.06, 0.08, 0, 1500);
+      playTone(360, 0.09, 'sine', 0.09, 0, 220);
     }
   };
 })();

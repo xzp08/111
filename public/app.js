@@ -218,6 +218,21 @@
 
   // ==================== RULES CONTENT PER GAME ====================
   function getRulesContent(gameId) {
+    if (gameId === 'banquet_bell') {
+      return {
+        title: '🔔 宴会抢铃 · 玩法说明',
+        html: `
+          <ul>
+            <li><strong>2–6 人即时抢铃：</strong>共 56 张原创宴会果实牌（火焰果 / 冰晶果 / 星星果 / 月亮果，每种果实 1–5 个分别 5/3/3/2/1 张），开局均分给所有玩家面朝下放置。</li>
+            <li><strong>轮流翻牌：</strong>轮到你时点击暗牌堆或左下角「翻一张牌」将顶牌翻开放到面前弃牌堆（15 秒未翻系统自动代翻）。</li>
+            <li><strong>眼疾手快拍金铃：</strong>任何时刻只要<strong>场上所有翻开的顶牌中，任一种果实合计恰好 5 个</strong>，立即拍响金铃（点击大金铃或按<strong>空格键 Space</strong>）！系统不会提前提示。</li>
+            <li><strong>拍对与拍错：</strong>最先拍对者收走桌上所有弃牌洗入自己暗牌堆底；拍错（未凑齐 5 个或翻牌后不足 100ms 抢拍）需从暗牌顶向其余存活玩家各罚 1 张牌！</li>
+            <li><strong>淘汰与胜利：</strong>暗牌为空但面前仍有弃牌时仍可继续拍铃；两堆牌均清空时出局。仅剩 1 人或有人集齐全部 56 张牌即获胜！</li>
+          </ul>
+        `
+      };
+    }
+
     if (gameId === 'freak_games') {
       return {
         title: '🏆 怪咖运动会 · 玩法说明',
@@ -324,6 +339,15 @@
       <rect x="27" y="60" width="26" height="6" rx="2" fill="#fef08a" stroke="#1c1006" stroke-width="2.5"/>
       <polygon points="40,26 42.5,32 49,32.5 44,36.5 45.5,43 40,39.5 34.5,43 36,36.5 31,32.5 37.5,32" fill="#fffbeb"/>
     </svg>`,
+    banquet_bell: `<svg viewBox="0 0 80 80" width="76" height="76" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="40" cy="40" r="32" fill="#4a0f19" stroke="#fde68a" stroke-width="3.2"/>
+      <ellipse cx="40" cy="59" rx="22" ry="6.5" fill="#78350f" stroke="#1a0905" stroke-width="2.5"/>
+      <path d="M21 56 C21 37 29 26 40 26 C51 26 59 37 59 56 Z" fill="#facc15" stroke="#1a0905" stroke-width="2.8"/>
+      <path d="M28 50 C28 38 33 32 39 30" stroke="#fffbeb" stroke-width="3.5" stroke-linecap="round" opacity="0.8"/>
+      <rect x="37" y="19" width="6" height="7" rx="2" fill="#ca8a04" stroke="#1a0905" stroke-width="2"/>
+      <ellipse cx="40" cy="18.5" rx="8" ry="3.5" fill="#fef08a" stroke="#1a0905" stroke-width="2.2"/>
+      <path d="M16 32 L21 35 M64 32 L59 35 M19 22 L24 26 M61 22 L56 26" stroke="#fde68a" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>`,
     locked: `<svg viewBox="0 0 80 80" width="60" height="60" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path d="M24 38 V26 C24 15 56 15 56 26 V38" stroke="#cbd5e1" stroke-width="6.5" stroke-linecap="round"/>
       <rect x="16" y="35" width="48" height="34" rx="6" fill="#9c7a3c" stroke="#1a1206" stroke-width="3.5"/>
@@ -349,6 +373,8 @@
         ? 'door-wood'
         : game.id === 'freak_games'
         ? 'door-stadium'
+        : game.id === 'banquet_bell'
+        ? 'door-banquet'
         : 'door-stone';
       const emblemSvg = DOOR_EMBLEM_SVGS[game.id] || DOOR_EMBLEM_SVGS.avalon;
 
@@ -430,7 +456,7 @@
     els.entryGameIcon.textContent = game.icon;
     els.entryGameTitle.textContent = game.name;
     els.entryGameSubtitle.textContent = `${game.minPlayers}–${game.maxPlayers} 人 · ${game.subtitle}`;
-    els.btnCreateRoom.textContent = `${game.id === 'avalon' ? '🏰' : game.id === 'freak_games' ? '🏆' : '🐾'} 创建「${game.name}」房间`;
+    els.btnCreateRoom.textContent = `${game.id === 'avalon' ? '🏰' : game.id === 'freak_games' ? '🏆' : game.id === 'banquet_bell' ? '🔔' : '🐾'} 创建「${game.name}」房间`;
     els.hallCatalogView.classList.add('hidden');
     els.gameEntryPanel.classList.remove('hidden');
   }
@@ -809,7 +835,12 @@
     // Freak Games events (Phase 3)
     'fg_event',
     'fg_dice',
-    'fg_race_end'
+    'fg_race_end',
+    // Banquet Bell events (Contract 4.5)
+    'cardFlipped',
+    'bellResult',
+    'playerEliminated',
+    'gameOver'
   ];
 
   GAME_SOCKET_EVENTS.forEach((evName) => {
