@@ -4,19 +4,21 @@ import { bombCatModule } from './games/bombCat/module.js';
 import { avalonModule } from './games/avalon/module.js';
 import { freakGamesModule } from './games/freakGames/module.js';
 import { banquetBellModule } from './games/banquetBell/module.js';
+import { createSixthBarrelModule } from './games/sixthBarrel/module.js';
 
-export function createDefaultRegistry() {
+export function createDefaultRegistry(options = {}) {
   const registry = new GameRegistry();
   registry.register(bombCatModule);
   registry.register(avalonModule);
   registry.register(freakGamesModule);
   registry.register(banquetBellModule);
+  registry.register(createSixthBarrelModule(options));
   return registry;
 }
 
 export class GameManager extends PlatformManager {
   constructor(options = {}) {
-    const registry = options.registry || createDefaultRegistry();
+    const registry = options.registry || createDefaultRegistry(options);
     super(registry, options);
   }
 }

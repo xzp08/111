@@ -187,10 +187,10 @@ export class PlatformManager {
         throw new Error('该昵称已被电脑玩家占用，请换一个昵称');
       }
       const tokenMatches = Boolean(sessionToken && existing.token === sessionToken);
-      // An offline nickname alone must not grant another client's private ballot or role.
-      if (room.gameType === 'avalon' && room.status === 'playing' && !existing.spectator &&
+      // A nickname alone must not grant access to another player's private state.
+      if ((room.gameType === 'avalon' || game.requiresSeatToken) && room.status === 'playing' && !existing.spectator &&
           existing.socketId !== socketId && !tokenMatches) {
-        throw new Error('请在原标签页恢复圆桌骑士座位，或换一个昵称观战');
+        throw new Error(`请在原标签页恢复${game.name}座位，或换一个昵称观战`);
       }
       if (!existing.connected || tokenMatches || existing.socketId === socketId) {
         this.detachSocket(socketId);
@@ -230,6 +230,7 @@ export class PlatformManager {
     };
 
     room.players.push(player);
+    if (!isLateSpectator) game.onSeatsChanged?.(room);
     this.socketToPlayer.set(socketId, { roomCode: code, playerId: player.id });
     if (isLateSpectator) {
       this.addLog(
@@ -285,6 +286,7 @@ export class PlatformManager {
     };
 
     room.players.push(bot);
+    game.onSeatsChanged?.(room);
     this.addLog(room, `🤖 房主添加了电脑玩家 ${bot.avatar} ${bot.nickname}`, 'system');
     this.onBroadcast(room);
     return bot;
@@ -418,6 +420,7 @@ export class PlatformManager {
         ? room.players[room.currentPlayerIndex]?.id
         : null;
     room.players.splice(idx, 1);
+    if (!removed.spectator) game.onSeatsChanged?.(room);
 
     let seat = 0;
     for (const p of room.players) {

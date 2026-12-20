@@ -42,7 +42,7 @@ export function createGameServer(options = {}) {
   }
   const io = new Server(httpServer, ioOptions);
 
-  const registry = options.registry || createDefaultRegistry();
+  const registry = options.registry || createDefaultRegistry(options);
 
   app.use(express.static(PUBLIC_DIR));
 
