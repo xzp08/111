@@ -2119,12 +2119,15 @@
         )
         .join('');
 
-      const statusHtml = seated
-        .map((p) => {
-          const ready = fg.submittedPlayerIds.includes(p.id);
-          return `<span class="fg-sub-tag${ready ? ' is-ready' : ''}">${p.avatar} ${UI.escapeHtml(p.nickname)} ${ready ? '✅ 已锁定' : '⏳ 思考中'}</span>`;
-        })
-        .join('');
+      const submittedCount =
+        typeof fg.submittedCount === 'number'
+          ? fg.submittedCount
+          : Array.isArray(fg.submittedPlayerIds)
+            ? fg.submittedPlayerIds.length
+            : 0;
+      const totalCount =
+        typeof fg.totalLineupCount === 'number' ? fg.totalLineupCount : seated.length;
+      const statusHtml = `<span class="fg-sub-tag${submitted ? ' is-ready' : ''}">🔒 秘密派人进度：已提交 ${submittedCount} / ${totalCount} 人${submitted ? '（你已提交，等待其他人）' : ''}</span>`;
 
       return `
         <div class="fg-phase-banner">

@@ -221,6 +221,10 @@
       this.pendingSeal = null;
       clearTimeout(this.sealTimer);
       clearTimeout(this.daggerTimer);
+      clearTimeout(this.voteRevealTimer);
+      this.voteRevealTimer = null;
+      this.voteRevealHoldUntil = 0;
+      this.lastUniformSeatSig = '';
       this.els.waxSealFx?.classList.add('hidden');
       this.els.daggerFx?.classList.add('hidden');
       this.els.btnQuestSuccess.disabled = false;
@@ -449,12 +453,12 @@
           ? `👑 轮到你担任队长！请挑选 ${quest?.requiredSize || 2} 名出征队员`
           : `👑 第 ${av.questNumber} 轮 · 等待队长 ${av.captainName} 挑选 ${quest?.requiredSize || 2} 名队员`;
       } else if (state.phase === 'TEAM_VOTE') {
-        bannerText = `🗳️ 全员公投（已投 ${av.selectedCount}/${
+        bannerText = `🗳️ 全员公投（已投票 ${av.selectedCount || 0}/${
           state.players.filter((p) => !p.spectator).length
         }）`;
       } else if (state.phase === 'QUEST_VOTE') {
         bannerClass += ' phase-quest';
-        bannerText = `⛵ 第 ${av.questNumber} 轮任务执行中（已投 ${av.selectedCount}/${av.proposedTeamIds.length}）`;
+        bannerText = `⛵ 第 ${av.questNumber} 轮任务执行中（已投票 ${av.selectedCount || 0}/${av.proposedTeamIds.length}）`;
       } else if (state.phase === 'ASSASSINATE') {
         bannerClass += ' phase-assassinate';
         bannerText = av.isAssassin
@@ -558,6 +562,11 @@
         state.me &&
         av.captainId === state.me.id;
 
+      const isVotingPhase =
+        state.status === 'playing' && (state.phase === 'TEAM_VOTE' || state.phase === 'QUEST_VOTE');
+      const inVoteRevealShowcase = Date.now() < (this.voteRevealHoldUntil || 0);
+      const isUniformVoting = isVotingPhase && !inVoteRevealShowcase;
+
       const orderMap = new Map((av.speakingOrder || []).map((s) => [s.id, s.order]));
       const knownMap = new Map((av.knownPlayers || []).map((k) => [k.playerId, k]));
       const activeTeamSet = new Set(
@@ -568,18 +577,21 @@
 
       const buildSeatTags = (p) => {
         const tags = [];
-        if (av.captainId === p.id && state.status === 'playing') {
-          tags.push('<span class="avalon-seat-tag captain">👑 队长</span>');
-        }
-        if (activeTeamSet.has(p.id) && state.status === 'playing') {
-          tags.push('<span class="avalon-seat-tag team">🛡️ 出征</span>');
-        }
-        if (av.lastVoteResult && state.status === 'playing') {
-          const animCls = this.animateShieldReveal ? ' shield-reveal-anim' : '';
-          if (lastApproveSet.has(p.id)) {
-            tags.push(`<span class="avalon-seat-tag vote-shield-gold${animCls}">🛡️ 金盾赞成</span>`);
-          } else if (lastRejectSet.has(p.id)) {
-            tags.push(`<span class="avalon-seat-tag vote-shield-black${animCls}">🛡️ 黑盾反对</span>`);
+        // During active voting (outside unified reveal showcase), keep ALL seats strictly uniform
+        if (!isUniformVoting) {
+          if (av.captainId === p.id && state.status === 'playing') {
+            tags.push('<span class="avalon-seat-tag captain">👑 队长</span>');
+          }
+          if (activeTeamSet.has(p.id) && state.status === 'playing') {
+            tags.push('<span class="avalon-seat-tag team">🛡️ 出征</span>');
+          }
+          if (av.lastVoteResult && state.status === 'playing') {
+            const animCls = this.animateShieldReveal ? ' shield-reveal-anim' : '';
+            if (lastApproveSet.has(p.id)) {
+              tags.push(`<span class="avalon-seat-tag vote-shield-gold${animCls}">🛡️ 金盾赞成</span>`);
+            } else if (lastRejectSet.has(p.id)) {
+              tags.push(`<span class="avalon-seat-tag vote-shield-black${animCls}">🛡️ 黑盾反对</span>`);
+            }
           }
         }
 
@@ -601,12 +613,11 @@
           );
         }
 
-        if (p.connected === false) tags.push('<span class="offline-chip">离线</span>');
+        if (!isUniformVoting && p.connected === false) tags.push('<span class="offline-chip">离线</span>');
         return tags;
       };
 
       // Opponents clockwise from me
-      this.els.opponentsLayer.innerHTML = '';
       let orderedOpponents = [];
       const myIdx = state.me ? seatedPlayers.findIndex((p) => p.id === state.me.id) : -1;
       if (myIdx !== -1) {
@@ -620,89 +631,108 @@
       const isMobile = window.innerWidth < 960;
       const coords = UI.getOpponentPositions(orderedOpponents.length, isMobile);
 
-      orderedOpponents.forEach((p, idx) => {
-        const [x, y] = coords[idx] || [50, 15];
-        const bgIdx = Math.max(0, p.seatIndex ?? idx) % 8;
-        const isCap = av.captainId === p.id && state.status === 'playing';
-        const isSel = activeTeamSet.has(p.id) && state.status === 'playing';
-        const orderNum = orderMap.get(p.id);
-        const canKick = state.me?.isHost && !p.connected && !p.isBot;
+      // Avoid tearing down/flashing opponent seats when selectedCount updates during uniform voting
+      const uniformSeatSig = isUniformVoting
+        ? JSON.stringify([
+            state.phase,
+            isMobile,
+            this.identityRevealed,
+            orderedOpponents.map((p) => [p.id, p.nickname, p.avatar, orderMap.get(p.id) || 0])
+          ])
+        : '';
 
-        const isLit =
-          state.status === 'playing' &&
-          ((state.phase === 'TEAM_PROPOSE' && isCap) ||
-            state.phase === 'TEAM_VOTE' ||
-            (state.phase === 'QUEST_VOTE' && activeTeamSet.has(p.id)));
-        const isDimmed = state.status === 'playing' && !isLit && state.phase !== 'ASSASSINATE';
+      if (!isUniformVoting || uniformSeatSig !== this.lastUniformSeatSig) {
+        this.lastUniformSeatSig = uniformSeatSig;
+        this.els.opponentsLayer.innerHTML = '';
 
-        const seat = document.createElement('div');
-        seat.dataset.playerId = p.id;
-        seat.className = `opponent-seat${isCap ? ' is-captain' : ''}${
-          isSel ? ' is-selected-team' : ''
-        }${isLit ? ' seat-lit' : ''}${isDimmed ? ' seat-dimmed' : ''}${
-          isCaptainProposing ? ' selectable-seat' : ''
-        }${!p.connected ? ' offline' : ''}`;
-        seat.style.left = `${x}%`;
-        seat.style.top = `${y}%`;
+        orderedOpponents.forEach((p, idx) => {
+          const [x, y] = coords[idx] || [50, 15];
+          const isCap = !isUniformVoting && av.captainId === p.id && state.status === 'playing';
+          const isSel = !isUniformVoting && activeTeamSet.has(p.id) && state.status === 'playing';
+          const orderNum = orderMap.get(p.id);
+          const canKick = !isUniformVoting && state.me?.isHost && !p.connected && !p.isBot;
 
-        const tags = buildSeatTags(p).filter((t) => !t.includes('avalon-seat-tag captain'));
-        if (canKick) {
-          tags.push(`<button class="seat-kick-btn" data-kick="${p.id}">踢出</button>`);
-        }
+          const isLit =
+            !isUniformVoting &&
+            state.status === 'playing' &&
+            ((state.phase === 'TEAM_PROPOSE' && isCap) || inVoteRevealShowcase);
+          const isDimmed =
+            !isUniformVoting &&
+            state.status === 'playing' &&
+            !isLit &&
+            state.phase !== 'ASSASSINATE';
 
-        const revealCardHtml =
-          state.status === 'finished' && av.revealedRoles?.[p.id] && window.AvalonPortraits
-            ? (() => {
-                const rr = av.revealedRoles[p.id];
-                const delayMs = idx * 180;
-                return `
-                  <div class="seat-role-mini-card camp-${rr.camp}" style="animation-delay:${delayMs}ms" title="${UI.escapeHtml(p.nickname)}：${rr.name}">
-                    ${window.AvalonPortraits.getPortraitSvg(rr.id)}
-                    <div class="seat-role-mini-label">${rr.name}</div>
-                  </div>
-                `;
-              })()
-            : '';
+          const seat = document.createElement('div');
+          seat.dataset.playerId = p.id;
+          seat.className = isUniformVoting
+            ? 'opponent-seat seat-voting-uniform'
+            : `opponent-seat${isCap ? ' is-captain' : ''}${
+                isSel ? ' is-selected-team' : ''
+              }${isLit ? ' seat-lit' : ''}${isDimmed ? ' seat-dimmed' : ''}${
+                isCaptainProposing ? ' selectable-seat' : ''
+              }${!p.connected ? ' offline' : ''}`;
+          seat.style.left = `${x}%`;
+          seat.style.top = `${y}%`;
 
-        seat.innerHTML = `
-          ${revealCardHtml}
-          ${isCap ? '<div class="captain-pennant">⚑ 队长</div>' : ''}
-          <div class="seat-top-row">
-            <div class="shield-avatar-wrap"><div class="shield-avatar-inner">${p.avatar}</div></div>
-            <div class="seat-info-col">
-              <span class="seat-name" title="${UI.escapeHtml(p.nickname)}">${UI.escapeHtml(p.nickname)}</span>
-              ${orderNum ? `<span class="avalon-order-pill">🗣️ #${orderNum}</span>` : ''}
+          const tags = buildSeatTags(p).filter((t) => !t.includes('avalon-seat-tag captain'));
+          if (canKick) {
+            tags.push(`<button class="seat-kick-btn" data-kick="${p.id}">踢出</button>`);
+          }
+
+          const revealCardHtml =
+            state.status === 'finished' && av.revealedRoles?.[p.id] && window.AvalonPortraits
+              ? (() => {
+                  const rr = av.revealedRoles[p.id];
+                  const delayMs = idx * 180;
+                  return `
+                    <div class="seat-role-mini-card camp-${rr.camp}" style="animation-delay:${delayMs}ms" title="${UI.escapeHtml(p.nickname)}：${rr.name}">
+                      ${window.AvalonPortraits.getPortraitSvg(rr.id)}
+                      <div class="seat-role-mini-label">${rr.name}</div>
+                    </div>
+                  `;
+                })()
+              : '';
+
+          seat.innerHTML = `
+            ${revealCardHtml}
+            ${isCap ? '<div class="captain-pennant">⚑ 队长</div>' : ''}
+            <div class="seat-top-row">
+              <div class="shield-avatar-wrap"><div class="shield-avatar-inner">${p.avatar}</div></div>
+              <div class="seat-info-col">
+                <span class="seat-name" title="${UI.escapeHtml(p.nickname)}">${UI.escapeHtml(p.nickname)}</span>
+                ${orderNum ? `<span class="avalon-order-pill">🗣️ #${orderNum}</span>` : ''}
+              </div>
             </div>
-          </div>
-          ${tags.length > 0 ? `<div class="seat-bottom-badges">${tags.join('')}</div>` : ''}
-        `;
+            ${tags.length > 0 ? `<div class="seat-bottom-badges">${tags.join('')}</div>` : ''}
+          `;
 
-        if (isCaptainProposing) {
-          seat.addEventListener('click', () => this.toggleTeamMember(p.id));
-        }
+          if (isCaptainProposing) {
+            seat.addEventListener('click', () => this.toggleTeamMember(p.id));
+          }
 
-        this.els.opponentsLayer.appendChild(seat);
-      });
-
-      this.els.opponentsLayer.querySelectorAll('[data-kick]').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.host.kickOfflinePlayer(btn.dataset.kick);
+          this.els.opponentsLayer.appendChild(seat);
         });
-      });
 
-      // Self Seat Badge
+        this.els.opponentsLayer.querySelectorAll('[data-kick]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.host.kickOfflinePlayer(btn.dataset.kick);
+          });
+        });
+      }
+
+      // Self Seat Badge (remains visually unchanged during voting!)
       if (state.me) {
         const myBgIdx = Math.max(0, state.me.seatIndex || 0) % 8;
-        const isMeSel = activeTeamSet.has(state.me.id) && state.status === 'playing';
+        const isMeSel = !isUniformVoting && activeTeamSet.has(state.me.id) && state.status === 'playing';
         const myOrder = orderMap.get(state.me.id);
         const myTags = state.me.spectator
           ? ['<span class="offline-chip">👀 观战（下局入座）</span>']
           : buildSeatTags(state.me);
 
         this.els.selfSeatBadge.className = `self-seat-badge${
-          isMeSel ? ' is-selected-team' : ''
-        }${isCaptainProposing ? ' selectable-seat' : ''}`;
+          isUniformVoting ? ' seat-voting-uniform' : ''
+        }${isMeSel ? ' is-selected-team' : ''}${isCaptainProposing ? ' selectable-seat' : ''}`;
         this.els.selfSeatBadge.innerHTML = `
           <span class="self-avatar-mini avatar-bg-${myBgIdx}">${state.me.avatar}</span>
           <span>${UI.escapeHtml(state.me.nickname)} (我)</span>
@@ -851,7 +881,7 @@
               me?.spectator
                 ? '<div class="avalon-panel-sub">👀 观战中，等待在座骑士完成投票...</div>'
                 : av.hasSelected
-                  ? '<div class="avalon-panel-sub">✅ 你已投票，等待全员亮盾。</div>'
+                  ? `<div class="avalon-panel-sub avalon-submitted-note">✅ 已提交，等待其他人（已投票 ${av.selectedCount || 0}/${seated.length}）</div>`
                   : `
                     <div class="avalon-action-row">
                       <button id="btn-avalon-approve" type="button" class="btn btn-avalon-approve">🛡️ 举起金盾 · 赞成</button>
@@ -877,8 +907,8 @@
                   </div>
                 `
                 : onTeam && av.hasSelected
-                  ? '<div class="avalon-panel-sub">✅ 你已秘密提交任务票，等待其他出征队员...</div>'
-                  : '<div class="avalon-panel-sub">⏳ 出征队员正在秘密执行任务，请等待结果公布...</div>'
+                  ? `<div class="avalon-panel-sub avalon-submitted-note">✅ 已提交，等待其他人（已投票 ${av.selectedCount || 0}/${av.proposedTeamIds.length}）</div>`
+                  : `<div class="avalon-panel-sub">⏳ 出征队员正在秘密执行任务（已投票 ${av.selectedCount || 0}/${av.proposedTeamIds.length}），请等待结果公布...</div>`
             }
           </div>
         `;
@@ -1088,13 +1118,19 @@
     },
 
     async submitTeamVote(approve) {
-      window.PlatformSFX.voteCast();
+      const btnApprove = document.getElementById('btn-avalon-approve');
+      const btnReject = document.getElementById('btn-avalon-reject');
+      if (btnApprove) btnApprove.disabled = true;
+      if (btnReject) btnReject.disabled = true;
       const res = await this.host.emitGameAction('vote_team', { approve });
-      if (!res.ok) window.PlatformUI.showToast(res.error, 'danger');
+      if (!res.ok) {
+        if (btnApprove) btnApprove.disabled = false;
+        if (btnReject) btnReject.disabled = false;
+        window.PlatformUI.showToast(res.error, 'danger');
+      }
     },
 
     async submitQuestVote(success) {
-      window.PlatformSFX.waxSeal?.();
       this.els.btnQuestSuccess.disabled = true;
       this.els.btnQuestFail.disabled = true;
       this.els.waxSealFx?.classList.remove('hidden');
@@ -1109,9 +1145,9 @@
           window.PlatformUI.showToast(res.error, 'danger');
         } else {
           this.els.modalQuest.classList.add('hidden');
-          window.PlatformUI.showToast(`密信已火漆封口：你秘密投出【${success ? '任务成功' : '任务失败'}】`, 'success', 2600);
+          window.PlatformUI.showToast('已提交，等待其他人', 'success', 2200);
         }
-      }, 480);
+      }, 420);
     },
 
     async submitAssassinate() {
@@ -1164,6 +1200,17 @@
       switch (eventName) {
         case 'avalon_vote_result':
           this.animateShieldReveal = true;
+          this.lastUniformSeatSig = '';
+          this.voteRevealHoldUntil = Date.now() + 2200;
+          clearTimeout(this.voteRevealTimer);
+          this.voteRevealTimer = setTimeout(() => {
+            this.voteRevealHoldUntil = 0;
+            this.lastUniformSeatSig = '';
+            const cur = this.host?.getState?.();
+            if (cur?.gameType === 'avalon' && cur.avalon) {
+              this.renderSeats(cur, cur.avalon);
+            }
+          }, 2250);
           window.PlatformSFX.shieldReveal?.();
           UI.showToast(
             payload.approved

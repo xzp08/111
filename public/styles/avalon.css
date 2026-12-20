@@ -419,6 +419,36 @@
     0 6px 16px rgba(0, 0, 0, 0.65);
 }
 
+/* Uniform neutral appearance across ALL seats during active voting (zero voted/unvoted distinction) */
+#app.theme-avalon .opponent-seat.seat-voting-uniform {
+  opacity: 1 !important;
+  filter: none !important;
+  background-color: var(--castle-parchment) !important;
+  border-color: #4a3520 !important;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.62) !important;
+}
+
+#app.theme-avalon .opponent-seat.seat-voting-uniform .shield-avatar-wrap {
+  background: #4f5b6b !important;
+  transform: none !important;
+}
+
+#app.theme-avalon .self-seat-badge.seat-voting-uniform {
+  opacity: 1 !important;
+  filter: none !important;
+  border-color: var(--castle-gold) !important;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.6) !important;
+}
+
+.avalon-submitted-note {
+  color: #1e4620 !important;
+  font-weight: 800 !important;
+  background: rgba(34, 139, 68, 0.14);
+  border: 1.5px solid rgba(34, 139, 68, 0.35);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
 #app.theme-avalon .opponent-seat.selectable-seat {
   cursor: pointer;
 }
