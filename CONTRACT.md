@@ -299,7 +299,10 @@ type RoomBase = {
 - 满足结算条件后，每阶段向全房一次性广播第 4.3 节对应的结果事件。组队结果按座位归组公布赞成和反对者，任务结果始终匿名，只公开汇总，刺杀在终局公开刺客与目标。后续状态保留已揭晓的历史结果供重连恢复，不重复触发揭晓事件。
 
 ### 5.4 怪咖运动会附加字段（`gameType === "freak_games"`）
-- 顶层含 `serverNow` 与 `freakGames` 对象：`raceIndex`, `raceNumber`, `totalRaces`, `track`（`{ type, name, length, stars, trips, arrows }`）, `medals`, `allMedalPoints`, `allTrackTypes`, `picksPerRace`, `lastGoldRacerName`, `draft`, `myRoster`（仅本人）, `rosterCounts`, `submittedPlayerIds`, `myLineup`（仅本人）, `runners`（含 `id, laneIndex, ownerSeatIndex, ownerId, ownerName, ownerAvatar, racerId, name, category, rarity, color, desc, effectiveAbility, effectiveName, effectiveDesc, copiedFromName, pos, tripped, jinxed, rerollUsed, satOutLastRace, finished, finishRank, isCurrent, liveRank`）, `currentRunnerId`, `finishOrder`, `myOraclePredictions`（仅本人，结算前保密）, `activePrompt`（非本人时 `options` 为空数组）, `phaseTimer`, `lastDice`, `lastRaceSummary`, `raceHistory`, `standings`, `forcedRollsCount`, `racersCatalog`。
+
+秘密派人（`LINEUP`）的公开进度只有 `submittedCount / totalLineupCount`。服务端不写逐次提交日志，状态及事件不含他人的提交标记、名单、顺序、时间或出战选择。客户端过滤旧版的点名提交日志，按总数在日志区和派人面板显示当前进度。收齐或超时补齐后，沿用原有阵容揭晓日志、`fg_event` 的 `race_start` 和参赛选手信息。
+
+- 顶层含 `serverNow` 与 `freakGames` 对象：`raceIndex`, `raceNumber`, `totalRaces`, `track`（`{ type, name, length, stars, trips, arrows }`）, `medals`, `allMedalPoints`, `allTrackTypes`, `picksPerRace`, `lastGoldRacerName`, `draft`, `myRoster`（仅本人）, `rosterCounts`, `submittedCount`, `totalLineupCount`, `myLineup`（仅本人）, `runners`（含 `id, laneIndex, ownerSeatIndex, ownerId, ownerName, ownerAvatar, racerId, name, category, rarity, color, desc, effectiveAbility, effectiveName, effectiveDesc, copiedFromName, pos, tripped, jinxed, rerollUsed, satOutLastRace, finished, finishRank, isCurrent, liveRank`）, `currentRunnerId`, `finishOrder`, `myOraclePredictions`（仅本人，结算前保密）, `activePrompt`（非本人时 `options` 为空数组）, `phaseTimer`, `lastDice`, `lastRaceSummary`, `raceHistory`, `standings`, `forcedRollsCount`, `racersCatalog`。
 - 阶段值：`LOBBY`, `DRAFT`, `LINEUP`, `PRE_RACE`, `RACE_TURN`, `ABILITY_PROMPT`, `RACE_RESULT`, `GAME_OVER`。
 
 | freakGames 内的字段 | 数据结构 |
@@ -309,7 +312,10 @@ type RoomBase = {
 | `racersCatalog` | `Racer[]`，每个定义含 `{ id, name, category, rarity, timing, color, desc }` |
 | `draft` | `{ batchIndex, totalBatches, batchSize, revealed: Racer[], pickOrder: { id, nickname, avatar }[], pickCursor, currentPickerId, direction }`，方向为 `forward` 或 `reverse`，非选秀阶段为 `null` |
 | `myRoster, rosterCounts` | 本人选手数组，每项含 Racer 全部字段及 `racerId, used, satOutLastRace, pickedBatch`。人数统计按玩家 ID 映射到 `{ total, unused }` |
-| `submittedPlayerIds, myLineup, finishOrder` | 依次为已提交玩家 ID 数组、本人选手 ID 数组或 `null`、完赛的 runner ID 数组 |
+| `submittedCount` | 本场已提交的在座玩家数，按不同玩家计数。重复提交不累加，揭晓后清零 |
+| `totalLineupCount` | 本场应提交的在座玩家总数，不含观战者。两人局每人选两名选手，仍按两名玩家统计 |
+| `myLineup` | 仅向提交者本人返回其选手 ID 数组。未提交、观战或已揭晓时为 `null` |
+| `finishOrder` | 已完赛的 runner ID 数组 |
 | `myOraclePredictions` | 本人 runner ID 到预测冠军 runner ID 的映射 |
 | `activePrompt` | `{ id, playerId, isMine, playerName, runnerId, abilityId, kind, title, desc, options, expiresAt, durationMs }` 或 `null`。选项为 `{ value, label, desc, racerId? }[]`，应答用 `value` |
 | `phaseTimer` | `{ token, phase, expiresAt, durationMs }` 或 `null` |
