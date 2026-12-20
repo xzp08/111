@@ -807,9 +807,10 @@
       els.spectatorsPill.classList.add('hidden');
     }
 
-    UI.renderLogList(els.logList, els.btnMobileLog, state.logs || []);
-
     const client = activateGameClient(state.gameType);
+    const logs = client?.getDisplayLogs?.(state) ?? state.logs ?? [];
+    UI.renderLogList(els.logList, els.btnMobileLog, logs);
+
     if (client) {
       if (client.guideTabLabel) {
         els.tabBtnGuide.textContent = client.guideTabLabel;

@@ -347,9 +347,8 @@ function submitLineup(room, playerId, racerIds, ctx) {
     }
   }
 
+  // Keep the log unchanged until reveal. Even anonymous per-pick entries leak timing.
   fg.lineupSubmissions.set(playerId, [...racerIds]);
-  const player = room.players.find((p) => p.id === playerId);
-  ctx.addLog(`🔒 ${player?.avatar || ''} ${player?.nickname || ''} 已秘密提交本场出战名单`, 'info');
 
   if (fg.lineupSubmissions.size >= seated.length) {
     clearPhaseAndPromptTimers(room);
@@ -397,6 +396,7 @@ function revealLineupAndStartPreRace(room, ctx) {
   fg.runners = runners;
   fg.currentRunnerIdx = fg.raceIndex % Math.max(1, runners.length);
   fg.lineupSubmissions = new Map();
+  room.phase = 'PRE_RACE';
 
   const lineupText = runners.map((r) => `${RACER_MAP[r.racerId]?.name || r.racerId}(${r.ownerName})`).join('、');
   ctx.addLog(`📣 阵容揭晓！本场参赛：${lineupText}`, 'highlight');
@@ -409,7 +409,6 @@ function revealLineupAndStartPreRace(room, ctx) {
     tone: 'gold'
   });
 
-  room.phase = 'PRE_RACE';
   if (!abilitiesOn(room)) {
     beginRunnerTurn(room, ctx);
     return;
@@ -2205,7 +2204,8 @@ export const freakGamesModule = {
         draft: draftView,
         myRoster,
         rosterCounts,
-        submittedPlayerIds: [...fg.lineupSubmissions.keys()],
+        submittedCount: fg.lineupSubmissions.size,
+        totalLineupCount: seated.length,
         myLineup: fg.lineupSubmissions.get(playerId) || null,
         runners: runnersView,
         currentRunnerId: fg.runners[fg.currentRunnerIdx]?.id || null,

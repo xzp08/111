@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { io } from 'socket.io-client';
+import { createGameServer } from '../server/index.js';
 import { GameManager } from '../server/gameEngine.js';
 import {
   RACE_MEDAL_POINTS,
@@ -115,6 +118,146 @@ test('Stage 1: 36 original racers pool, unique IDs, and 2p vs 4p snake draft ord
   mgr4.clearAllTimers(r4);
 });
 
+test('Secret lineup over Socket.IO: only count and own picks change until the shared reveal', async () => {
+  const server = createGameServer();
+  const clients = [];
+  try {
+    server.httpServer.listen(0, '127.0.0.1');
+    await once(server.httpServer, 'listening');
+    const url = 'http://127.0.0.1:' + server.httpServer.address().port;
+    async function connect() {
+      const socket = io(url, { transports: ['websocket'], forceNew: true, reconnection: false });
+      const client = {
+        socket, packets: [],
+        send: (event, payload = {}) => socket.timeout(3000).emitWithAck(event, payload)
+      };
+      clients.push(client);
+      socket.onAny((event, data) => client.packets.push({ event, data }));
+      socket.on('room_state', state => { client.state = state; });
+      await once(socket, 'connect');
+      return client;
+    }
+    const host = await connect();
+    const { roomCode } = await host.send('create_room', { gameType: 'freak_games', nickname: '队长甲' });
+    for (const nickname of ['队长乙', '队长丙']) {
+      const player = await connect();
+      assert.ok((await player.send('join_room', { roomCode, nickname })).ok);
+    }
+    assert.ok((await host.send('update_settings', { abilitiesEnabled: false })).ok);
+    assert.ok((await host.send('start_game')).ok);
+    let current = host.state;
+    while (current.phase === 'DRAFT') {
+      const { currentPickerId, revealed } = current.freakGames.draft;
+      const picker = clients.find(c => c.state.me.id === currentPickerId);
+      assert.ok((await picker.send('game_action', { action: 'draft_pick', racerId: revealed[0].id })).ok);
+      current = picker.state;
+    }
+    assert.equal(current.phase, 'LINEUP');
+
+    const spectator = await connect();
+    // Wait for the same broadcast on every connection, independently of the sender's ack.
+    async function broadcast(action, ready) {
+      const received = clients.map(c => new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          c.socket.off('room_state', check);
+          reject(new Error('Missing lineup broadcast'));
+        }, 3000);
+        function check(state) {
+          if (!ready(state)) return;
+          clearTimeout(timeout);
+          c.socket.off('room_state', check);
+          resolve();
+        }
+        c.socket.on('room_state', check);
+      }));
+      const [result] = await Promise.all([action(), ...received]);
+      assert.ok(result.ok, result.error);
+      return result;
+    }
+    await broadcast(() => spectator.send('join_room', { roomCode, nickname: '观众' }),
+      state => state.players.length === 4);
+    assert.equal(spectator.state.me.spectator, true);
+    const initial = clients.map(c => c.state);
+    for (const { freakGames: fg } of initial) {
+      assert.ok(!('submittedPlayerIds' in fg));
+      assert.equal(fg.submittedCount, 0);
+      assert.equal(fg.totalLineupCount, 3);
+      assert.equal(fg.myLineup, null);
+    }
+
+    const lineups = new Map();
+    async function submit(player, pick) {
+      const racerIds = [player.state.freakGames.myRoster[pick].racerId];
+      lineups.set(player, racerIds);
+      clients.forEach(c => { c.packets.length = 0; });
+      const ack = await broadcast(() => player.send('game_action', { action: 'submit_lineup', racerIds }),
+        () => true);
+      assert.deepEqual(ack, { ok: true });
+    }
+    // Different seat order and a changed pick must not disclose who acted.
+    for (const [index, pick] of [[2, 0], [0, 0], [2, 1]]) {
+      await submit(clients[index], pick);
+      clients.forEach((client, i) => {
+        assert.deepEqual(client.packets.map(p => p.event), ['room_state']);
+        const { serverNow, ...actual } = client.packets[0].data;
+        const { serverNow: initialClock, ...baseline } = initial[i];
+        // Compare every field, including logs, timestamps, seat and roster metadata.
+        assert.deepEqual(actual, {
+          ...baseline,
+          freakGames: {
+            ...baseline.freakGames,
+            submittedCount: lineups.size,
+            myLineup: lineups.get(client) ?? null
+          }
+        });
+      });
+    }
+
+    await submit(clients[1], 0);
+    for (const client of clients) {
+      const { phase, logs, freakGames: fg } = client.state;
+      assert.equal(phase, 'RACE_TURN');
+      assert.equal(fg.submittedCount, 0);
+      assert.equal(fg.myLineup, null);
+      const reveals = logs.filter(l => l.text.includes('阵容揭晓'));
+      assert.equal(reveals.length, 1);
+      assert.ok(!logs.some(l => l.text.includes('已秘密提交')));
+      for (const [player, [id]] of lineups) {
+        assert.ok(reveals[0].text.includes(RACER_MAP[id].name + '(' + player.state.me.nickname + ')'));
+      }
+      const starts = client.packets.filter(p => p.event === 'fg_event' && p.data.kind === 'race_start');
+      assert.equal(starts.length, 1);
+    }
+  } finally {
+    clients.forEach(c => c.socket.close());
+    await server.close();
+  }
+});
+
+test('Two-racer picks count as one submission and timeout still reveals both teams', async () => {
+  const { mgr, events } = makeManager({ promptTimeoutMs: 50 });
+  const { room, players } = setupRoom(mgr, 2, { abilitiesEnabled: false });
+  try {
+    mgr.startGame(players[0].socketId);
+    finishDraftWithFirstPick(mgr, room, players);
+    const racerIds = room.fg.rosters.get(players[0].id).slice(-2).map(r => r.racerId);
+    const logCount = room.logs.length;
+    mgr.dispatchGameAction(players[0].socketId, 'submit_lineup', { racerIds });
+    const view = mgr.getViewForPlayer(room, players[1].id).freakGames;
+    assert.equal(view.submittedCount, 1);
+    assert.equal(view.totalLineupCount, 2);
+    assert.equal(view.myLineup, null);
+    assert.equal(room.logs.length, logCount);
+    await new Promise(resolve => setTimeout(resolve, 90));
+    assert.equal(room.phase, 'RACE_TURN');
+    assert.equal(room.fg.runners.length, 4);
+    assert.equal(events.filter(e => e.payload.kind === 'race_start').length, 1);
+    assert.equal(room.logs.filter(l => l.text.includes('阵容揭晓')).length, 1);
+  } finally {
+    mgr.clearAllTimers(room);
+  }
+});
+
 test('Stage 1: Secret lineup privacy & calm race without abilities (Gold 3 / Silver 2)', () => {
   const { mgr } = makeManager();
   const { room, players } = setupRoom(mgr, 4, { abilitiesEnabled: false });
@@ -128,7 +271,10 @@ test('Stage 1: Secret lineup privacy & calm race without abilities (Gold 3 / Sil
   const p1View = mgr.getViewForPlayer(room, players[1].id);
   assert.deepEqual(p0View.freakGames.myLineup, [p0Pick]);
   assert.equal(p1View.freakGames.myLineup, null);
-  assert.ok(p1View.freakGames.submittedPlayerIds.includes(players[0].id));
+  assert.equal(p1View.freakGames.submittedCount, 1);
+  assert.equal(p1View.freakGames.totalLineupCount, 4);
+  assert.ok(!('submittedPlayerIds' in p1View.freakGames));
+  assert.ok(!room.logs.some(log => log.text.includes('已秘密提交')));
   assert.equal(p1View.freakGames.runners.length, 0);
 
   // Remaining players submit -> reveals simultaneously & enters RACE_TURN (no pre-race abilities)

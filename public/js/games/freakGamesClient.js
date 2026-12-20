@@ -2102,10 +2102,27 @@
       `;
     },
 
+    lineupProgress(state) {
+      const fg = state.freakGames;
+      const total = fg.totalLineupCount ?? state.players.filter(p => !p.spectator).length;
+      return `秘密派人进度：已提交 ${fg.submittedCount ?? 0} / ${total} 人`;
+    },
+
+    getDisplayLogs(state) {
+      const logs = state.logs || [];
+      if (state.phase !== 'LINEUP') return logs;
+      // Legacy rooms can still carry named submission entries. Never render
+      // those rows or their timestamps, even briefly, in either log drawer.
+      const visible = logs.filter(({ text }) =>
+        !/已(?:经)?\s*(?:秘密\s*)?提交|提交了(?:本场)?(?:出战名单|阵容)/.test(text)
+      );
+      visible.push({ time: '', tone: 'info', text: this.lineupProgress(state) });
+      return visible;
+    },
+
     renderLineupHtml(state, fg, meId) {
       const submitted = Boolean(fg.myLineup);
       const selected = submitted ? fg.myLineup : this.selectedLineupIds;
-      const seated = (state.players || []).filter((p) => !p.spectator);
 
       const cardsHtml = (fg.myRoster || [])
         .map((r) =>
@@ -2119,15 +2136,7 @@
         )
         .join('');
 
-      const submittedCount =
-        typeof fg.submittedCount === 'number'
-          ? fg.submittedCount
-          : Array.isArray(fg.submittedPlayerIds)
-            ? fg.submittedPlayerIds.length
-            : 0;
-      const totalCount =
-        typeof fg.totalLineupCount === 'number' ? fg.totalLineupCount : seated.length;
-      const statusHtml = `<span class="fg-sub-tag${submitted ? ' is-ready' : ''}">🔒 秘密派人进度：已提交 ${submittedCount} / ${totalCount} 人${submitted ? '（你已提交，等待其他人）' : ''}</span>`;
+      const statusHtml = `<span class="fg-sub-tag">🔒 ${UI.escapeHtml(this.lineupProgress(state))}</span>`;
 
       return `
         <div class="fg-phase-banner">
