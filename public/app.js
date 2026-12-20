@@ -17,6 +17,10 @@
   let serverClockOffsetMs = 0;
   let lastFinishedRoundCelebrated = 0;
   let lastQrCodeRendered = '';
+  let qrRenderSeq = 0;
+  let qrFallbackTimer = null;
+  const qrDataUriCache = new Map();
+  const qrFetchInFlight = new Map();
 
   const $ = (id) => document.getElementById(id);
 
@@ -333,6 +337,7 @@
       nickname: res.nickname,
       token: res.token
     });
+    prefetchLobbyQr(res.roomCode);
     UI.showToast(`房间 ${res.roomCode} 创建成功！`, 'success');
   }
 
@@ -367,6 +372,7 @@
       nickname: res.nickname,
       token: res.token
     });
+    prefetchLobbyQr(res.roomCode);
     UI.showToast(
       res.reconnected ? `欢迎回来！已恢复座位与对局状态` : `成功加入房间 ${res.roomCode}`,
       'success'
@@ -434,7 +440,68 @@
   }
 
   // ==================== SHARED LOBBY RENDERER ====================
+  function isLocalHostOrigin() {
+    return /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || '');
+  }
+
+  function buildClientQrDataUri(code) {
+    if (!code || !window.QuickQR?.toSvgDataUri) return null;
+    try {
+      const targetUrl = `${window.location.origin}/?room=${encodeURIComponent(code)}`;
+      return window.QuickQR.toSvgDataUri(targetUrl, {
+        margin: 1,
+        dark: '#1f1712',
+        light: '#faf4e6'
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function fetchServerQrDataUri(code) {
+    if (qrDataUriCache.has(code)) return Promise.resolve(qrDataUriCache.get(code));
+    if (qrFetchInFlight.has(code)) return qrFetchInFlight.get(code);
+
+    const p = fetch('/api/qr?code=' + encodeURIComponent(code))
+      .then((res) => {
+        if (!res.ok) throw new Error('QR HTTP ' + res.status);
+        return res.text();
+      })
+      .then((svgText) => {
+        if (!svgText || !svgText.includes('<svg')) throw new Error('Invalid QR SVG');
+        const uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
+        if (qrDataUriCache.size > 24) qrDataUriCache.clear();
+        qrDataUriCache.set(code, uri);
+        return uri;
+      })
+      .finally(() => {
+        qrFetchInFlight.delete(code);
+      });
+
+    qrFetchInFlight.set(code, p);
+    return p;
+  }
+
+  function prefetchLobbyQr(code) {
+    if (!code) return;
+    if (qrDataUriCache.has(code)) return;
+    if (!isLocalHostOrigin()) {
+      const localUri = buildClientQrDataUri(code);
+      if (localUri) {
+        if (qrDataUriCache.size > 24) qrDataUriCache.clear();
+        qrDataUriCache.set(code, localUri);
+        return;
+      }
+    }
+    fetchServerQrDataUri(code).catch(() => {});
+  }
+
   function resetLobbyQr() {
+    qrRenderSeq += 1;
+    if (qrFallbackTimer) {
+      clearTimeout(qrFallbackTimer);
+      qrFallbackTimer = null;
+    }
     lastQrCodeRendered = '';
     els.lobbyQrImg.onload = els.lobbyQrImg.onerror = null;
     els.lobbyQrImg.removeAttribute('src');
@@ -446,18 +513,70 @@
     if (lastQrCodeRendered === code) return;
     resetLobbyQr();
     lastQrCodeRendered = code;
+    const seq = qrRenderSeq;
+
     // Each room owns its image. A late load from the last room cannot replace it.
     const img = els.lobbyQrImg.cloneNode(false);
     els.lobbyQrImg.replaceWith(img);
     els.lobbyQrImg = img;
-    img.onload = () => {
-      els.lobbyQrCard.classList.add('qr-ready');
-      els.lobbyQrStatus.textContent = '📱 扫码进房';
+
+    const applyQrUri = (uri) => {
+      if (seq !== qrRenderSeq || !uri) return;
+      if (qrFallbackTimer) {
+        clearTimeout(qrFallbackTimer);
+        qrFallbackTimer = null;
+      }
+      img.onload = () => {
+        if (seq !== qrRenderSeq) return;
+        els.lobbyQrCard.classList.add('qr-ready');
+        els.lobbyQrStatus.textContent = '📱 扫码进房';
+      };
+      img.onerror = () => {
+        if (seq !== qrRenderSeq) return;
+        els.lobbyQrStatus.textContent = '请用房间码';
+      };
+      img.src = uri;
+      if (img.complete && img.naturalWidth > 0) {
+        els.lobbyQrCard.classList.add('qr-ready');
+        els.lobbyQrStatus.textContent = '📱 扫码进房';
+      }
     };
-    img.onerror = () => {
-      els.lobbyQrStatus.textContent = '请用房间码';
-    };
-    img.src = '/api/qr?code=' + encodeURIComponent(code);
+
+    // 1. Instant path: cached QR or synchronous client-side QR (~1.5ms) on public/LAN origins
+    if (qrDataUriCache.has(code)) {
+      applyQrUri(qrDataUriCache.get(code));
+      return;
+    }
+    if (!isLocalHostOrigin()) {
+      const instantUri = buildClientQrDataUri(code);
+      if (instantUri) {
+        if (qrDataUriCache.size > 24) qrDataUriCache.clear();
+        qrDataUriCache.set(code, instantUri);
+        applyQrUri(instantUri);
+        return;
+      }
+    }
+
+    // 2. Localhost LAN-IP path: fetch /api/qr (usually ~15ms) with strict 320ms fallback (<0.5s cap)
+    qrFallbackTimer = setTimeout(() => {
+      if (seq !== qrRenderSeq) return;
+      const fallbackUri = buildClientQrDataUri(code);
+      if (fallbackUri) applyQrUri(fallbackUri);
+    }, 320);
+
+    fetchServerQrDataUri(code)
+      .then((serverUri) => {
+        applyQrUri(serverUri);
+      })
+      .catch(() => {
+        if (seq !== qrRenderSeq) return;
+        const fallbackUri = buildClientQrDataUri(code);
+        if (fallbackUri) {
+          applyQrUri(fallbackUri);
+        } else {
+          els.lobbyQrStatus.textContent = '请用房间码';
+        }
+      });
   }
 
   function renderLobby(state) {

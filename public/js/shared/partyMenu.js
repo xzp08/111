@@ -297,7 +297,12 @@
     grid.onclick = e => {
       const card = e.target.closest('.pm-card');
       if (!card) return;
-      if (+card.dataset.offset) rotate(+card.dataset.offset);
+      const offset = +card.dataset.offset;
+      if (offset) {
+        rotate(offset);
+        audio.chime();
+        return;
+      }
       enter();
     };
     $('pm-dots').onclick = e => {

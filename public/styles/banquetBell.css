@@ -536,8 +536,8 @@
 /* Face-Up Discard Slot */
 .bb-discard-slot {
   position: relative;
-  width: 76px;
-  height: 104px;
+  width: 84px;
+  height: 114px;
   border-radius: 11px;
   border: 2px dashed rgba(255, 236, 195, 0.28);
   background: rgba(0, 0, 0, 0.16);
@@ -566,9 +566,9 @@
   height: 100%;
   border-radius: 10px;
   background: var(--fruit-tint, #fffdf5);
-  border: 3px solid var(--fruit-border, #78350f);
-  padding: 3px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.52);
+  border: 3.5px solid var(--fruit-border, #78350f);
+  padding: 2px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.52), inset 0 0 0 1px rgba(255, 255, 255, 0.7);
   position: relative;
   overflow: hidden;
 }
@@ -601,18 +601,19 @@
   width: 100%;
   height: 100%;
   border-radius: 6px;
-  border: 1.5px solid rgba(0, 0, 0, 0.14);
+  border: 1.5px solid color-mix(in srgb, var(--fruit-border, #78350f) 32%, transparent);
 }
 
 .bb-fruit-pip {
   position: absolute;
-  width: 34%;
-  height: 30%;
+  width: 44%;
+  height: 36%;
   transform: translate(-50%, -50%) scale(var(--pip-scale, 1));
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
+  filter: drop-shadow(0 1.5px 1.2px rgba(0, 0, 0, 0.2));
 }
 
 .bb-fruit-pip svg {
@@ -861,8 +862,8 @@
   }
   /* Keep discard fruit cards LARGE on phone so 1–5 fruits are effortless to count! */
   .bb-discard-slot {
-    width: 66px;
-    height: 90px;
+    width: 72px;
+    height: 98px;
   }
   .bb-face-card {
     border-width: 2.5px;
