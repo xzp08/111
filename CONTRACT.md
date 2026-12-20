@@ -39,8 +39,8 @@
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
-| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
+| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
+| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士和第六桶对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
 | 5 | `update_settings` | 按下表直接提交设置补丁 | `{ settings }` | 房主在等待室修改房间设置 |
@@ -62,6 +62,7 @@
 | `bomb_cat` | `turnTimeoutMs` 为 30000 或 60000，`nopeWindowMs` 为 3000 或 5000，`expansionEnabled` 和 `fastMode` 为布尔值 | 同左四个键 |
 | `avalon` | 界面列出 `pace` 的 `standard` 和 `fast`，当前模块未实现平台调用的 `updateSettings`，提交会收到失败 Ack | 状态含 `pace, proposeTimeoutMs, voteTimeoutMs, questTimeoutMs, assassinateTimeoutMs` |
 | `freak_games` | `abilitiesEnabled` 和 `fastAnim` 为布尔值，`promptTimeoutMs` 为 15000 或 30000，`animSpeed` 为 1 或 2 | 同左四个键，`animSpeed` 未列入选项表 |
+| `sixth_barrel` | `mode` 取 `single`（默认单局）或 `series`（66 分连赛），`botDifficulty` 取 `easy`、`normal`（默认）或 `hard` | `{ mode, botDifficulty }` |
 | `banquet_bell` | `botDifficulty` 为 `easy`、`normal`（默认）或 `hard`，仅房主在等待室可改 | `{ botDifficulty }` |
 
 ### 3.2 统一游戏动作路由（1 个）
@@ -72,7 +73,7 @@
 
 #### 游戏动作参数
 
-按游戏共有 23 个处理分支，含两个同名的 `debug_action`。其中 22 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
+按游戏共有 26 个处理分支，含两个同名的 `debug_action`。其中 25 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
 
 **A. 拆弹猫（`bomb_cat`，8 个）**
 - `play_cards`：`{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }`
@@ -116,6 +117,18 @@
 - `flipCard` 参数与第 3.4 节同名事件一致，直发和统一路由共用判定与锁。
 - `slapBell` 参数与第 3.4 节同名事件一致，同样共用判定与锁。
 - `end_game` 只经 `game_action` 发送 `{ action: "end_game" }`，仅本局房主可提前结算，成功返回 `{ ok: true }`。房主出局仍保留此权限。
+
+**E. 第六桶（`sixth_barrel`，3 个）**
+
+复用 `game_action`，无新增 Socket 事件。成功仅回 `{ ok: true }`。从最新状态取本轮 `turnId`，过期、越权、重复或超时请求均拒绝。
+
+| action | 额外字段 | 权限与效果 |
+| --- | --- | --- |
+| `submit_card` | `{ turnId: string, card: number }` | 仅在座玩家于 SELECT 提交自己的 1 张手牌，提交即锁定 |
+| `choose_row` | `{ turnId: string, rowIndex: number }` | 仅 CHOOSE_ROW 的 currentPlayerId 可选 0–3 整数 |
+| `debug_deal` | `{ hands: number[][], rows: number[][] }` | 仅服务端启用调试时的等待室房主。按座次每人指定 0–10 张牌，缺额随机补足。四排各 1–5 张严格升序，所有牌合法且不重复，剩余牌须够补足手牌 |
+
+调试仅限非生产进程显式设置 `SIXTH_BARREL_DEBUG=1`，或非生产测试服务器传 `sixthBarrelDebug: true`。配置只用在下一次开局的首副牌，座位或房主变化即作废。只公开是否配置，日志、目录、settings 和 Ack 均不含预设内容。
 
 ### 3.3 拆弹猫兼容直连别名（8 个）
 
@@ -242,7 +255,7 @@ type Seat = {
   alive: boolean, spectator: boolean, isBot: boolean, isHost: boolean
 }
 type RoomBase = {
-  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell',
+  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell' | 'sixth_barrel',
   gameName: string, gameIcon: string, themeClass: string,
   status: 'lobby' | 'playing' | 'finished', phase: string, roundNumber: number,
   hostId: string, winnerId: string | null,
@@ -337,3 +350,27 @@ type RoomBase = {
 - 拍对收取所有弃牌，洗匀后追加到赢家暗牌堆底，由赢家开始。拍错从拍铃者暗牌顶按座次向其余存活者各发一张至牌堆底，不够即止。暗牌为空但有弃牌仍可拍铃，弃牌保留到被收走。两堆都空才出局。
 - 所有人暗牌耗尽时，若本次仍可拍对则等拍铃。否则各自洗回自己的弃牌，从原轮序继续，防止无牌可翻。只有一人持牌或一人持有全部 56 张时立即结算。
 - 电脑每次轮到后 800–1500ms 均匀随机翻牌。每次翻牌后独立决定反应，凑五时尝试拍铃，未凑五时按难度误拍。简单 900–1400ms、8%，普通 600–900ms、4%，困难 350–600ms、1%。新翻牌和已受理的拍铃均使旧反应失效。
+
+### 5.6 第六桶（`gameType === "sixth_barrel"`）
+
+目录名「第六桶」，主题 `theme-sixth-barrel`，2–10 人，支持电脑。调试能力以目录及房间 `supportsDebug` 为准。复用平台座位、房主转移、表情、日志和结束弹窗。顶层 `currentPlayerId` 仅在等待选排时为该玩家 ID，其余为 null。`serverNow` 为服务器毫秒时间。顶层 `sixthBarrel` 对象如下。
+
+| 字段 | 类型和含义 |
+| --- | --- |
+| `debugReady` | boolean，是否有生效的下一局预设 |
+| `dealNumber`, `turn` | 连赛第几副牌和本副第几轮，均从 1 起，等待室为 0 |
+| `turnId` | string 或 null，平台局号、牌局、轮次组成的唯一标识，等待室为 null |
+| `deadlineAt` | number 或 null，当前阶段统一结束时间，等待室、终局为 null |
+| `rows`, `rowPoints` | number[][] 和 number[]，四排从左到右的牌号和每排总罚分，等待室为空数组 |
+| `myHand`, `myCard` | number[] 和 number 或 null，本人升序手牌、本人本轮已锁定的牌。观战或未入座为 [] 和 null。统一揭晓时才扣手牌、清空 myCard |
+| `submittedCount` | number，仅 SELECT 返回已交人数，其他阶段为 0。分母取非观战座位数 |
+| `revealed` | Array<{ playerId, card }>，统一揭晓后按牌号升序排列 |
+| `placements` | Array<{ playerId, card, rowIndex, kind, taken, points }>，本轮已处理前缀。kind 为 append、sixth、choice 或 timeout，taken 是被吃掉的旧牌号数组，points 是本次新增罚分。选排者当前的牌为 revealed[placements.length] |
+| `standings` | Array<{ playerId, name, rank, dealPoints, totalPoints }>，实时本副罚分与累计罚分（含本副），总罚分升序，同分同名次，座次仅用于稳定排序 |
+| `winnerIds` | string[]，终局最低分者全部 ID，其余阶段为空。独胜时顶层 winnerId 为其 ID，并列时为 null |
+
+- `LOBBY → SELECT → REVEAL → RESOLVE`。每副从 1–104 无放回洗牌，每人 10 张，桌面四张各开一排。SELECT 30 秒，超时或离线未交者取手中最小牌。公开进度只有人数，除本人选择外无逐座变化、点名日志、私牌、提交时序或提示音事件。观战和重连同样隔离。牌序和余牌永不发送。
+- 全员提交或超时同时揭晓，展示 900ms 后按升序逐张处理，间隔 550ms，每张都按最新排尾重新判断。严格小于出牌且最大的排尾接牌。成为第六张时吃掉原排，出牌作为新排首。比所有尾牌小时进入 `CHOOSE_ROW`，暂停后续处理，限时 15 秒，超时取罚分最少的排，同分取最小下标。新一轮清空 revealed 和 placements。
+- 罚分按优先级取第一项，55 为 7，11 的倍数为 5，10 的倍数为 3，5 的倍数为 2，其余为 1。第 10 轮处理完才结算。连赛无人累计达到 66 时进入 `DEAL_END`，3 秒后重新发牌，只清本副分。单局或连赛达线进入 `GAME_OVER`，复用 `game_over` 的 `winnerTeam: "champion"`，reason 为 single 或 series，全部赢家取终局状态。
+- 电脑只读自己的手牌与公开信息。简单随机，普通优先避免立即吃排，困难再依据已亮牌、可插入牌数与剩余空位估算风险。普通和困难主动选最低罚分排。
+- 前端用状态变化驱动现有 `PlatformSFX`。发牌用 deal，揭晓用 playCard，吃排用 drawCard，表情和终局由平台播放。重连直接渲染快照，不重放已完成动作。
