@@ -187,6 +187,11 @@ export class PlatformManager {
         throw new Error('该昵称已被电脑玩家占用，请换一个昵称');
       }
       const tokenMatches = Boolean(sessionToken && existing.token === sessionToken);
+      // An offline nickname alone must not grant another client's private ballot or role.
+      if (room.gameType === 'avalon' && room.status === 'playing' && !existing.spectator &&
+          existing.socketId !== socketId && !tokenMatches) {
+        throw new Error('请在原标签页恢复圆桌骑士座位，或换一个昵称观战');
+      }
       if (!existing.connected || tokenMatches || existing.socketId === socketId) {
         this.detachSocket(socketId);
         if (existing.socketId && existing.socketId !== socketId) {

@@ -25,14 +25,7 @@ async function startTestServer(opts = {}) {
   const srv = createGameServer(opts);
   await new Promise((resolve) => srv.httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = srv.httpServer.address();
-  return {
-    ...srv,
-    url: `http://127.0.0.1:${port}`,
-    close: () =>
-      new Promise((resolve) => {
-        srv.io.close(() => resolve());
-      })
-  };
+  return { ...srv, url: `http://127.0.0.1:${port}` };
 }
 
 async function connectClient(url) {
@@ -211,6 +204,7 @@ test('5-player Avalon enforces strict visibility, Good-only success, Assassinati
     await waitFor(() => clients.every((c) => c.state.status === 'finished'));
     assert.equal(clients[0].state.winnerTeam, 'evil');
     assert.equal(clients[0].state.avalon.assassinationResult.hitMerlin, true);
+    assertOneReveal(clients, 'avalon_assassinate_result', clients[0].state.avalon.assassinationResult);
     assert.ok(clients[0].state.avalon.revealedRoles, 'Roles revealed at GAME_OVER');
 
     // Rematch -> 3 Good Quests -> Assassin MISSES Merlin -> Good wins!
@@ -456,9 +450,193 @@ test('Platform exposes Avalon as live game, serves Avalon assets, and Avalon AI 
     }
     await waitFor(() => host.state.phase === 'TEAM_VOTE', 2000);
     // Bots automatically vote in TEAM_VOTE!
-    await waitFor(() => host.state.avalon.votedTeamPlayerIds.length >= 4, 2000);
+    await waitFor(() => host.state.avalon.selectedCount === 4, 2000);
+    assert.equal(host.state.avalon.hasSelected, false);
 
     host.socket.close();
+  } finally {
+    await srv.close();
+  }
+});
+
+// Compare the full Socket.IO payload, including players, logs and private views.
+// A vote may change only the count, this recipient's flag and the room clock.
+function assertProgress(state, baseline, count, mine) {
+  const { serverNow, ...view } = state;
+  const { serverNow: initialClock, ...initial } = baseline;
+  assert.equal(typeof serverNow, 'number');
+  assert.equal(typeof initialClock, 'number');
+  assert.equal(state.avalon.selectedCount, count);
+  assert.equal(state.avalon.hasSelected, mine);
+  assert.deepEqual(view, {
+    ...initial,
+    avalon: { ...initial.avalon, selectedCount: count, hasSelected: mine }
+  });
+  for (const field of ['votedTeamPlayerIds', 'votedQuestPlayerIds', 'teamVotes', 'questVotes',
+    'myTeamVote', 'myQuestVote', 'assassinHintId']) {
+    assert.ok(!(field in state.avalon), 'private field leaked: ' + field);
+  }
+}
+
+function assertOneReveal(receivers, event, expected) {
+  for (const client of receivers) {
+    const results = client.events.filter(e => e.ev === event);
+    assert.deepEqual(results.map(e => e.data), [expected]);
+  }
+}
+
+test('Avalon wire privacy: each voter, non-member, spectator and rejoin sees only count and own submission', async () => {
+  const srv = await startTestServer();
+  try {
+    const { clients, roomCode, creds } = await createAvalonRoom(srv.url, ['甲', '乙', '丙', '丁', '戊']);
+    assert.equal((await clients[0].emit('start_game')).ok, true);
+    await waitFor(() => clients.every(c => c.state.phase === 'TEAM_PROPOSE'));
+    const observer = await connectClient(srv.url);
+    assert.equal((await observer.emit('join_room', { roomCode, nickname: '旁观者' })).ok, true);
+    const all = [...clients, observer];
+    await waitFor(() => all.every(c => c.state?.players.length === 6));
+    assert.equal(observer.state.me.spectator, true);
+
+    const evil = findClientByRole(clients, 'morgana');
+    const good = findClientByRole(clients, 'merlin');
+    const captain = clients.find(c => c.state.me.id === c.state.avalon.captainId);
+    const teamIds = [evil.state.me.id, good.state.me.id];
+    assert.equal((await captain.action('propose_team', { teamIds })).ok, true);
+    await waitFor(() => all.every(c => c.state.phase === 'TEAM_VOTE'));
+    const packets = all.map(c => {
+      const inbox = [];
+      c.socket.onAny((event, data) => inbox.push({ event, data }));
+      return inbox;
+    });
+
+    async function partialVote(voter, action, choice, submitted) {
+      const before = all.map(c => c.state);
+      packets.forEach(inbox => { inbox.length = 0; });
+      assert.deepEqual(await voter.action(action, choice), { ok: true });
+      await waitFor(() => packets.every(inbox => inbox.length > 0));
+      packets.forEach((inbox, i) => {
+        assert.deepEqual(inbox.map(e => e.event), ['room_state']);
+        assertProgress(inbox[0].data, before[i], submitted.length, submitted.includes(all[i]));
+      });
+    }
+
+    for (const c of all) {
+      assertProgress(c.state, c.state, 0, false);
+      assert.equal(c.state.avalon.lastVoteResult, null);
+    }
+    const order = [clients[3], clients[1], clients[4], clients[0]];
+    for (const [i, voter] of order.entries()) {
+      await partialVote(voter, 'vote_team', { approve: i !== 0 }, order.slice(0, i + 1));
+    }
+    assert.equal((await order[0].action('vote_team', { approve: true })).ok, false);
+    assert.equal((await observer.action('vote_team', { approve: false })).ok, false);
+    assert.equal((await clients[2].action('vote_team', { approve: true })).ok, true);
+    await waitFor(() => all.every(c => c.state.phase === 'QUEST_VOTE'));
+    const result = observer.state.avalon.lastVoteResult;
+    assert.deepEqual(result.rejectIds, [order[0].state.me.id]);
+    assert.deepEqual(result.approveIds, clients.filter(c => c !== order[0]).map(c => c.state.me.id));
+    assertOneReveal(all, 'avalon_vote_result', result);
+    for (const c of all) {
+      assertProgress(c.state, c.state, 0, false);
+      assert.equal(c.state.avalon.lastQuestResult, null);
+    }
+    await partialVote(evil, 'vote_quest', { success: false }, [evil]);
+
+    const index = clients.indexOf(evil);
+    const beforeReconnect = evil.state;
+    evil.socket.close();
+    await waitFor(() => observer.state.players[index].connected === false);
+    const back = await connectClient(srv.url);
+    for (const token of [undefined, creds[(index + 1) % clients.length].token]) {
+      const denied = await back.emit('join_room', { roomCode, nickname: creds[index].nickname, token });
+      assert.equal(denied.ok, false);
+      assert.equal(denied.token, undefined);
+      assert.equal(back.state, null);
+    }
+    const joined = await back.emit('join_room', { roomCode, nickname: creds[index].nickname, token: creds[index].token });
+    assert.equal(joined.reconnected, true);
+    all[index] = back;
+    await waitFor(() => all.every(c => c.state?.players[index].connected));
+    // The disconnect and rejoin create public log lines, but no vote records.
+    assertProgress(back.state, { ...beforeReconnect, logs: observer.state.logs }, 1, true);
+    assert.deepEqual(back.state.logs.slice(0, beforeReconnect.logs.length), beforeReconnect.logs);
+    const name = `${beforeReconnect.me.avatar} ${beforeReconnect.me.nickname}`;
+    assert.deepEqual(back.state.logs.slice(beforeReconnect.logs.length).map(log => log.text),
+      [name + ' 断开了连接', name + ' 重连回到房间']);
+    assert.equal(back.events.length, 0);
+    assert.equal((await back.action('vote_quest', { success: true })).ok, false);
+    assert.equal((await good.action('vote_quest', { success: true })).ok, true);
+    await waitFor(() => all.every(c => c.state.phase === 'TEAM_PROPOSE'));
+    assertOneReveal(all, 'avalon_quest_result', {
+      questNumber: 1, result: 'fail', successCount: 1, failCount: 1,
+      teamNames: [evil.state.me.nickname, good.state.me.nickname],
+      failsRequired: 1, goodScore: 0, evilScore: 1
+    });
+    all.forEach(c => c.socket.close());
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Avalon reveals only once on deadline, including after an invalid assassination', async () => {
+  const srv = await startTestServer({ avalonVoteMs: 700, avalonQuestMs: 700 });
+  srv.manager.options.avalonAssassinateMs = 700;
+  try {
+    const { clients } = await createAvalonRoom(srv.url, ['骑士甲', '骑士乙', '骑士丙', '骑士丁', '骑士戊']);
+    assert.equal((await clients[0].emit('start_game')).ok, true);
+    await waitFor(() => clients.every(c => c.state.phase === 'TEAM_PROPOSE'));
+    const good = findClientsByCamp(clients, 'good');
+    const assassin = findClientByRole(clients, 'assassin');
+    for (const size of [2, 3]) {
+      await runQuestRound(clients, good.slice(0, size), new Map());
+      await waitFor(() => clients.every(c => c.state.phase === 'TEAM_PROPOSE'));
+    }
+    const captain = clients.find(c => c.state.me.id === c.state.avalon.captainId);
+    const teamIds = good.slice(0, 2).map(c => c.state.me.id);
+    clients.forEach(c => { c.events.length = 0; });
+    assert.equal((await captain.action('propose_team', { teamIds })).ok, true);
+    await waitFor(() => clients.every(c => c.state.phase === 'TEAM_VOTE'));
+    assert.equal((await assassin.action('vote_team', { approve: false })).ok, true);
+    await waitFor(() => clients.every(c => c.state.avalon.selectedCount === 1));
+    for (const c of clients) {
+      assert.equal(c.state.phase, 'TEAM_VOTE');
+      assert.ok(!c.events.some(e => e.ev === 'avalon_vote_result'));
+    }
+    await waitFor(() => clients.every(c => c.state.phase === 'QUEST_VOTE'));
+    const vote = assassin.state.avalon.lastVoteResult;
+    assertOneReveal(clients, 'avalon_vote_result', vote);
+    assert.deepEqual(vote.rejectIds, [assassin.state.me.id]);
+    for (const c of clients) {
+      for (const log of c.state.logs.filter(l => l.text.includes('超时'))) {
+        for (const player of c.state.players) assert.ok(!log.text.includes(player.nickname));
+      }
+    }
+    assert.equal((await good[0].action('vote_quest', { success: true })).ok, true);
+    await waitFor(() => clients.every(c => c.state.avalon.selectedCount === 1));
+    for (const c of clients) {
+      assert.equal(c.state.phase, 'QUEST_VOTE');
+      assert.ok(!c.events.some(e => e.ev === 'avalon_quest_result'));
+    }
+    await waitFor(() => clients.every(c => c.state.phase === 'ASSASSINATE'));
+    assertOneReveal(clients, 'avalon_quest_result', assassin.state.avalon.lastQuestResult);
+    for (const c of clients) {
+      assertProgress(c.state, c.state, 0, false);
+      assert.equal(c.state.avalon.assassinationResult, null);
+      assert.equal(c.state.avalon.isAssassin, c === assassin);
+      assert.equal(c.state.avalon.revealedRoles, null);
+      assert.deepEqual(c.events.at(-1), { ev: 'avalon_phase_change', data: { phase: 'ASSASSINATE' } });
+      assert.ok(!c.events.some(e => e.ev === 'avalon_assassinate_result'));
+    }
+    const invalid = await assassin.action('assassinate', { targetPlayerId: assassin.state.me.id });
+    assert.equal(invalid.ok, false);
+    await waitFor(() => clients.every(c => c.state.status === 'finished'));
+    const result = assassin.state.avalon.assassinationResult;
+    assert.equal(result.assassinId, assassin.state.me.id);
+    assert.notEqual(result.targetId, result.assassinId);
+    assertOneReveal(clients, 'avalon_assassinate_result', result);
+    assert.equal((await assassin.action('assassinate', { targetPlayerId: teamIds[0] })).ok, false);
+    assertOneReveal(clients, 'avalon_assassinate_result', result);
+    clients.forEach(c => c.socket.close());
   } finally {
     await srv.close();
   }

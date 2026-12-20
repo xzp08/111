@@ -271,15 +271,15 @@ export const avalonModule = {
       room.settings.voteTimeoutMs,
       () => {
         // Timeout: any unvoted seated player defaults to Approve (true)
-        const autoNames = [];
+        let autoCount = 0;
         for (const p of seated) {
           if (!av.teamVotes.has(p.id)) {
             av.teamVotes.set(p.id, true);
-            autoNames.push(p.nickname);
+            autoCount++;
           }
         }
-        if (autoNames.length > 0) {
-          ctx.addLog(`⏰ 公投超时，${autoNames.join('、')} 默认投【赞成】`, 'warn');
+        if (autoCount > 0) {
+          ctx.addLog(`⏰ 公投超时，${autoCount} 名未投票骑士默认投【赞成】`, 'warn');
         }
         this.resolveTeamVote(room, ctx);
       },
@@ -336,6 +336,7 @@ export const avalonModule = {
       rejectStreak: av.consecutiveRejects
     };
 
+    av.teamVotes.clear();
     ctx.emitRoom('avalon_vote_result', av.lastVoteResult);
 
     if (approved) {
@@ -512,10 +513,7 @@ export const avalonModule = {
       'highlight'
     );
 
-    ctx.emitRoom('avalon_phase_change', {
-      phase: 'ASSASSINATE',
-      assassinId: assassin?.id || null
-    });
+    ctx.emitRoom('avalon_phase_change', { phase: 'ASSASSINATE' });
 
     this.startPhaseTimer(
       room,
@@ -535,12 +533,6 @@ export const avalonModule = {
 
   resolveAssassination(room, assassin, targetPlayerId, ctx) {
     const av = room.avalon;
-    if (av.timers.phase) {
-      clearTimeout(av.timers.phase);
-      av.timers.phase = null;
-      av.phaseTimer = null;
-    }
-
     const seated = this.getSeatedPlayers(room);
     const target = seated.find((p) => p.id === targetPlayerId);
     if (!target) {
@@ -550,6 +542,7 @@ export const avalonModule = {
       throw new Error('不能刺杀自己');
     }
 
+    // Only a valid selection can end the phase. finishGame clears its timer.
     const targetRoleId = av.roles.get(target.id);
     const targetRole = AVALON_ROLES[targetRoleId];
     const hitMerlin = targetRoleId === 'merlin';
@@ -787,6 +780,11 @@ export const avalonModule = {
     const currentQuest = av.quests[av.questIndex] || null;
     const assassin = this.getAssassin(room);
 
+    // Never serialize voter IDs, ballot values or insertion order. A valid
+    // assassination resolves immediately, so it has no intermediate ballot.
+    const votes = room.phase === 'TEAM_VOTE' ? av.teamVotes
+      : room.phase === 'QUEST_VOTE' ? av.questVotes : null;
+
     // Build clockwise speaking order starting from Captain
     const speakingOrder = [];
     if (seated.length > 0 && room.status === 'playing') {
@@ -837,18 +835,13 @@ export const avalonModule = {
         captainName: captain?.nickname || '',
         consecutiveRejects: av.consecutiveRejects,
         proposedTeamIds: [...av.proposedTeamIds],
-        // During TEAM_VOTE: only expose WHO has voted (not their approve/reject value)
-        votedTeamPlayerIds: Array.from(av.teamVotes.keys()),
-        myTeamVote: me && av.teamVotes.has(me.id) ? av.teamVotes.get(me.id) : null,
+        selectedCount: votes?.size ?? 0,
+        hasSelected: Boolean(votes && me && !me.spectator && votes.has(me.id)),
         lastVoteResult: av.lastVoteResult ? { ...av.lastVoteResult } : null,
-        // During QUEST_VOTE: only expose WHO has voted (not success/fail)
-        votedQuestPlayerIds: Array.from(av.questVotes.keys()),
-        myQuestVote: me && av.questVotes.has(me.id) ? av.questVotes.get(me.id) : null,
         lastQuestResult: av.lastQuestResult ? { ...av.lastQuestResult } : null,
         // Assassination
         isAssassin: Boolean(me && assassin && me.id === assassin.id),
-        assassinHintId: isFinished || room.phase === 'ASSASSINATE' ? (me && assassin && me.id === assassin.id ? assassin.id : null) : null,
-        assassinationResult: av.assassinationResult ? { ...av.assassinationResult } : null,
+        assassinationResult: isFinished && av.assassinationResult ? { ...av.assassinationResult } : null,
         winReason: av.winReason || '',
         phaseTimer: av.phaseTimer ? { ...av.phaseTimer } : null,
         speakingOrder,

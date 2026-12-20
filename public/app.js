@@ -275,7 +275,7 @@
           <ul>
             <li><strong>阵营对抗（5–10 人）：</strong>玩家秘密分为<strong>正义蓝方</strong>（梅林、派西维尔、忠臣）与<strong>邪恶红方</strong>（莫甘娜、刺客、奥伯伦、爪牙、莫德雷德）。</li>
             <li><strong>视野秘密隔离：</strong>梅林能看到除莫德雷德外的所有坏人；派西维尔能看到梅林与莫甘娜但分不清真假；坏人互相可见（奥伯伦除外，彼此互不可见）；忠臣无视野。</li>
-            <li><strong>5 轮任务流程：</strong>每轮由队长按人数表挑选队员 → 全员公开投票赞成/反对（超过半数通过，连续 5 次被否决则坏人直接获胜）→ 出发队员私下投成功/失败（好人只能投成功）。</li>
+            <li><strong>5 轮任务流程：</strong>队长挑选队员 → 全员秘密投票，投齐或超时后统一亮盾（超过半数通过，连续 5 次被否决则坏人直接获胜）→ 出征队员私下投成功或失败，仅公布票数（好人只能投成功）。</li>
             <li><strong>任务判定：</strong>出现 1 张失败即任务失败；<strong>7 人及以上第 4 轮任务需 2 张失败才算失败</strong>。结算仅公布成功/失败票数，绝不公布个人投票。</li>
             <li><strong>胜负与刺杀：</strong>先累计 3 次任务失败则坏人立即获胜；先累计 3 次任务成功则进入<strong>刺杀阶段</strong>，刺客指认 1 人——指中梅林则坏人反败为胜，指错则好人获胜！</li>
             <li><strong>每阶段倒计时：</strong>组队 90 秒（超时随机组队）、公投 30 秒（超时默认赞成）、任务投票 30 秒（超时默认成功）。</li>
@@ -363,6 +363,12 @@
     UI.showToast(`房间 ${res.roomCode} 创建成功！`, 'success');
   }
 
+  // Explicitly leaving stops automatic reconnection. Keep the private seat
+  // credential in this tab for a later manual return to the same match.
+  function avalonSeatKey(code, nickname) {
+    return 'avalon_seat:' + code + ':' + nickname;
+  }
+
   async function handleJoinRoom(overrideCode, overrideNick, overrideToken) {
     const nickname = (overrideNick ?? els.inputNickname.value).trim();
     const roomCode = (overrideCode ?? els.inputRoomCode.value).trim().toUpperCase();
@@ -378,11 +384,10 @@
     }
     saveNickname(nickname);
     els.btnJoinRoom.disabled = true;
-    const res = await emitAsync('join_room', {
-      roomCode,
-      nickname,
-      token: overrideToken || undefined
-    });
+    const key = avalonSeatKey(roomCode, nickname);
+    let token = overrideToken;
+    try { token ||= sessionStorage.getItem(key) || undefined; } catch (_) {}
+    const res = await emitAsync('join_room', { roomCode, nickname, token });
     els.btnJoinRoom.disabled = false;
     if (!res.ok) {
       UI.showToast(res.error, 'danger');
@@ -394,6 +399,7 @@
       nickname: res.nickname,
       token: res.token
     });
+    try { sessionStorage.removeItem(key); } catch (_) {}
     prefetchLobbyQr(res.roomCode);
     UI.showToast(
       res.reconnected ? `欢迎回来！已恢复座位与对局状态` : `成功加入房间 ${res.roomCode}`,
@@ -402,6 +408,12 @@
   }
 
   async function handleLeaveRoom() {
+    if (roomState?.gameType === 'avalon' && roomState.status === 'playing' && !roomState.me?.spectator) {
+      const saved = loadSession();
+      if (saved?.token && saved.roomCode === roomState.code && saved.nickname === roomState.me?.nickname) {
+        try { sessionStorage.setItem(avalonSeatKey(saved.roomCode, saved.nickname), saved.token); } catch (_) {}
+      }
+    }
     await emitAsync('leave_room');
     returnHome();
   }

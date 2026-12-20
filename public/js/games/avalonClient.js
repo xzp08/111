@@ -374,7 +374,7 @@
         state.phase === 'TEAM_PROPOSE'
           ? '队长点击座位或下方骑士名牌挑选队员'
           : state.phase === 'TEAM_VOTE'
-            ? '全员公开表决是否赞成当前出征队伍'
+            ? '全员秘密投票，投齐或倒计时结束后一起亮盾'
             : state.phase === 'QUEST_VOTE'
               ? '出征队员正在秘密投出任务票'
               : state.phase === 'ASSASSINATE'
@@ -449,12 +449,12 @@
           ? `👑 轮到你担任队长！请挑选 ${quest?.requiredSize || 2} 名出征队员`
           : `👑 第 ${av.questNumber} 轮 · 等待队长 ${av.captainName} 挑选 ${quest?.requiredSize || 2} 名队员`;
       } else if (state.phase === 'TEAM_VOTE') {
-        bannerText = `🗳️ 全员公投（已投 ${av.votedTeamPlayerIds.length}/${
+        bannerText = `🗳️ 全员公投（已投 ${av.selectedCount}/${
           state.players.filter((p) => !p.spectator).length
         }）`;
       } else if (state.phase === 'QUEST_VOTE') {
         bannerClass += ' phase-quest';
-        bannerText = `⛵ 第 ${av.questNumber} 轮任务执行中（已投 ${av.votedQuestPlayerIds.length}/${av.proposedTeamIds.length}）`;
+        bannerText = `⛵ 第 ${av.questNumber} 轮任务执行中（已投 ${av.selectedCount}/${av.proposedTeamIds.length}）`;
       } else if (state.phase === 'ASSASSINATE') {
         bannerClass += ' phase-assassinate';
         bannerText = av.isAssassin
@@ -563,8 +563,6 @@
       const activeTeamSet = new Set(
         isCaptainProposing ? this.selectedTeamIds : av.proposedTeamIds || []
       );
-      const votedTeamSet = new Set(av.votedTeamPlayerIds || []);
-      const votedQuestSet = new Set(av.votedQuestPlayerIds || []);
       const lastApproveSet = new Set(av.lastVoteResult?.approveIds || []);
       const lastRejectSet = new Set(av.lastVoteResult?.rejectIds || []);
 
@@ -576,19 +574,7 @@
         if (activeTeamSet.has(p.id) && state.status === 'playing') {
           tags.push('<span class="avalon-seat-tag team">🛡️ 出征</span>');
         }
-        if (state.phase === 'TEAM_VOTE') {
-          if (votedTeamSet.has(p.id)) {
-            tags.push('<span class="avalon-seat-tag vote-ok">🗳️ 已投</span>');
-          } else {
-            tags.push('<span class="avalon-seat-tag vote-wait">⏳ 待投</span>');
-          }
-        } else if (state.phase === 'QUEST_VOTE' && activeTeamSet.has(p.id)) {
-          if (votedQuestSet.has(p.id)) {
-            tags.push('<span class="avalon-seat-tag vote-ok">✉️ 已交</span>');
-          } else {
-            tags.push('<span class="avalon-seat-tag vote-wait">⏳ 执行中</span>');
-          }
-        } else if (av.lastVoteResult && state.status === 'playing') {
+        if (av.lastVoteResult && state.status === 'playing') {
           const animCls = this.animateShieldReveal ? ' shield-reveal-anim' : '';
           if (lastApproveSet.has(p.id)) {
             tags.push(`<span class="avalon-seat-tag vote-shield-gold${animCls}">🛡️ 金盾赞成</span>`);
@@ -645,8 +631,8 @@
         const isLit =
           state.status === 'playing' &&
           ((state.phase === 'TEAM_PROPOSE' && isCap) ||
-            (state.phase === 'TEAM_VOTE' && !votedTeamSet.has(p.id)) ||
-            (state.phase === 'QUEST_VOTE' && activeTeamSet.has(p.id) && !votedQuestSet.has(p.id)));
+            state.phase === 'TEAM_VOTE' ||
+            (state.phase === 'QUEST_VOTE' && activeTeamSet.has(p.id)));
         const isDimmed = state.status === 'playing' && !isLit && state.phase !== 'ASSASSINATE';
 
         const seat = document.createElement('div');
@@ -846,7 +832,7 @@
                 <span class="avalon-panel-title">⏳ 等待队长 ${UI.escapeHtml(av.captainName)} 组队</span>
                 <span class="avalon-panel-sub">第 ${av.questNumber} 轮需选 ${quest?.requiredSize || 2} 人</span>
               </div>
-              <div class="avalon-panel-sub">请结合发言顺序讨论分析，队长提交队伍后将开启全员公开投票。</div>
+              <div class="avalon-panel-sub">请按发言顺序讨论，队长提交队伍后全员秘密投票，再一起亮盾。</div>
             </div>
           `;
         }
@@ -855,7 +841,6 @@
           .map((id) => seated.find((p) => p.id === id)?.nickname || '')
           .filter(Boolean)
           .join('、');
-        const alreadyVoted = av.myTeamVote !== null && av.myTeamVote !== undefined;
         actionHtml = `
           <div class="avalon-action-panel">
             <div class="avalon-panel-head">
@@ -865,10 +850,8 @@
             ${
               me?.spectator
                 ? '<div class="avalon-panel-sub">👀 观战中，等待在座骑士完成投票...</div>'
-                : alreadyVoted
-                  ? `<div class="avalon-panel-sub">✅ 你已投出 <strong>${
-                      av.myTeamVote ? '👍 赞成' : '👎 反对'
-                    }</strong>，等待其余骑士表决...</div>`
+                : av.hasSelected
+                  ? '<div class="avalon-panel-sub">✅ 你已投票，等待全员亮盾。</div>'
                   : `
                     <div class="avalon-action-row">
                       <button id="btn-avalon-approve" type="button" class="btn btn-avalon-approve">🛡️ 举起金盾 · 赞成</button>
@@ -880,7 +863,6 @@
         `;
       } else if (state.phase === 'QUEST_VOTE') {
         const onTeam = Boolean(me && av.proposedTeamIds.includes(me.id));
-        const alreadyVoted = av.myQuestVote !== null && av.myQuestVote !== undefined;
         actionHtml = `
           <div class="avalon-action-panel">
             <div class="avalon-panel-head">
@@ -888,13 +870,13 @@
               <span class="avalon-panel-sub">超时默认投【任务成功】</span>
             </div>
             ${
-              onTeam && !alreadyVoted
+              onTeam && !av.hasSelected
                 ? `
                   <div class="avalon-action-row">
                     <button id="btn-avalon-open-quest-modal" type="button" class="btn btn-avalon-gold">✉️ 打开任务投票卡</button>
                   </div>
                 `
-                : onTeam && alreadyVoted
+                : onTeam && av.hasSelected
                   ? '<div class="avalon-panel-sub">✅ 你已秘密提交任务票，等待其他出征队员...</div>'
                   : '<div class="avalon-panel-sub">⏳ 出征队员正在秘密执行任务，请等待结果公布...</div>'
             }
@@ -982,7 +964,7 @@
         me &&
         !me.spectator &&
         av.proposedTeamIds.includes(me.id) &&
-        av.myQuestVote === null &&
+        !av.hasSelected &&
         this.questModalDismissedKey !== key;
 
       if (shouldShowQuest) {
