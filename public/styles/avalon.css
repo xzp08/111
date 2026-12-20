@@ -849,6 +849,12 @@
   outline: 3px solid var(--castle-ink);
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72);
   position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: min(90dvh, 90vh);
+}
+
+.avalon-modal-box.sealed-letter-modal {
   overflow: hidden;
 }
 
@@ -1225,7 +1231,9 @@
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 0.56s cubic-bezier(0.22, 0.85, 0.3, 1.08);
+  -webkit-transform-style: preserve-3d;
+  transition: transform 0.52s cubic-bezier(0.22, 0.85, 0.3, 1.08);
+  will-change: transform;
 }
 
 .avalon-id-flip-scene.is-flipped .avalon-id-flipper {
@@ -1238,10 +1246,9 @@
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   border-radius: 14px;
-  overflow: hidden;
 }
 
-/* Covered Front Face (Candle Wax Seal) */
+/* Covered Back Face (Candle Wax Seal) — strictly visible at rest (0deg) */
 .avalon-id-face-back {
   background-color: #1c2635;
   background-image: var(--tex-stone-slab);
@@ -1257,6 +1264,13 @@
   gap: 12px;
   padding: 16px;
   text-align: center;
+  overflow: hidden;
+  transform: rotateY(0deg) translateZ(1px);
+  z-index: 2;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0s linear 0.22s, visibility 0s linear 0.22s;
 }
 
 .avalon-id-face-back::before {
@@ -1279,9 +1293,28 @@
   letter-spacing: 1px;
 }
 
-/* Revealed Back Face (Vertical Portrait Card) */
+/* Revealed Front Face (Vertical Portrait Card) — strictly hidden when covered so zero mirrored bleed can ever occur */
 .avalon-id-face-front {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(1px);
+  z-index: 1;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0s linear 0.22s, visibility 0s linear 0.22s;
+}
+
+.avalon-id-flip-scene.is-flipped .avalon-id-face-back {
+  z-index: 1;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.avalon-id-flip-scene.is-flipped .avalon-id-face-front {
+  z-index: 2;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 /* Unified Vertical Portrait Card */
@@ -1485,17 +1518,40 @@
 .avalon-preview-stage .pc-role-desc { font-size: 13px; line-height: 1.45; margin-top: 4px; }
 .avalon-preview-stage .pc-info-stage { padding: 10px 12px; gap: 6px; }
 
-/* Full 8-Card Gallery Modal */
+/* Full 8-Card Gallery Modal (Pinned Header/Footer + Smooth Internal Scroll) */
 .avalon-gallery-modal-box {
   width: min(1240px, 96vw) !important;
   max-width: 96vw !important;
+  max-height: min(88dvh, 88vh) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 16px 16px 14px !important;
+}
+
+.avalon-gallery-modal-box .modal-title,
+.avalon-gallery-modal-box .modal-subtitle,
+.avalon-gallery-modal-box .modal-actions {
+  flex-shrink: 0;
+}
+
+.avalon-gallery-modal-box .modal-subtitle {
+  margin-bottom: 8px;
 }
 
 .avalon-gallery-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
-  margin: 12px 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 4px 0 12px;
+  padding: 4px 6px 8px 2px;
+  align-content: start;
 }
 
 .avalon-portrait-card.size-gallery {
@@ -1633,6 +1689,11 @@
 
   .avalon-gallery-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .avalon-portrait-card.size-gallery {
+    height: 224px;
   }
 
   .seat-role-mini-card {

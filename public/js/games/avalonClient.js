@@ -308,6 +308,7 @@
         el.addEventListener('click', () => this.openRolePreview(el.dataset.roleCard));
       });
       this.els.modalRoleGallery.classList.remove('hidden');
+      this.els.galleryGrid.scrollTop = 0;
     },
 
     stopAssassinSweep() {

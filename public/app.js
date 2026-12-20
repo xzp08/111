@@ -21,6 +21,10 @@
   let qrFallbackTimer = null;
   const qrDataUriCache = new Map();
   const qrFetchInFlight = new Map();
+  let isStartingGame = false;
+  let startGameSafetyTimer = null;
+  let lastLobbySettingsSig = '';
+  let lastLobbyPlayersSig = '';
 
   const $ = (id) => document.getElementById(id);
 
@@ -136,12 +140,30 @@
     } catch (_) {}
   }
 
-  function emitAsync(event, payload = {}) {
+  function emitAsync(event, payload = {}, timeoutMs = 8000) {
     return new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        resolve({ ok: false, error: '连接超时，请重试' });
+      }, timeoutMs);
       socket.emit(event, payload, (res) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         resolve(res || { ok: false, error: '连接超时，请重试' });
       });
     });
+  }
+
+  function clearStartGamePending() {
+    isStartingGame = false;
+    if (startGameSafetyTimer) {
+      clearTimeout(startGameSafetyTimer);
+      startGameSafetyTimer = null;
+    }
+    els.btnStartGame.classList.remove('is-loading');
   }
 
   function emitGameAction(action, payload = {}) {
@@ -397,6 +419,9 @@
 
   function returnHome() {
     clearSession();
+    clearStartGamePending();
+    lastLobbySettingsSig = '';
+    lastLobbyPlayersSig = '';
     roomState = null;
     clearGamePresentation();
     Object.values(window.GameClients || {}).forEach((c) => c.resetRoomTracking?.());
@@ -425,8 +450,32 @@
   }
 
   async function handleStartGame() {
-    const res = await emitAsync('start_game');
-    if (!res.ok) UI.showToast(res.error, 'danger');
+    if (isStartingGame || !roomState || roomState.status !== 'lobby') return;
+    if (!socket.connected) {
+      UI.showToast('网络连接恢复中，请稍候再点', 'warn');
+      return;
+    }
+    isStartingGame = true;
+    els.btnStartGame.disabled = true;
+    els.btnStartGame.classList.add('is-loading');
+    els.btnStartGame.textContent = '⏳ 正在发牌开局...';
+
+    const res = await emitAsync('start_game', {}, 8000);
+    if (!res.ok) {
+      clearStartGamePending();
+      UI.showToast(res.error || '无法开始游戏，请重试', 'danger');
+      if (roomState?.status === 'lobby') renderLobby(roomState);
+      return;
+    }
+
+    // Safety reset if room_state somehow missed transition out of lobby
+    if (startGameSafetyTimer) clearTimeout(startGameSafetyTimer);
+    startGameSafetyTimer = setTimeout(() => {
+      if (isStartingGame && roomState?.status === 'lobby') {
+        clearStartGamePending();
+        renderLobby(roomState);
+      }
+    }, 4000);
   }
 
   async function handleRematch() {
@@ -597,87 +646,109 @@
     els.btnAddBot.classList.toggle('hidden', !isHost || !supportsBots);
     els.btnAddBot.disabled = state.players.length >= maxP;
 
-    // Render dynamic game-specific settings bar
+    // Render dynamic game-specific settings bar (only rebuild when changed to avoid click-dropping layout shifts)
     const schema = state.settingsSchema || [];
     const curSettings = state.settings || {};
-    els.lobbySettingsBar.innerHTML = '';
-    els.lobbySettingsBar.classList.toggle('hidden', schema.length === 0);
-    schema.forEach((group) => {
-      const wrap = document.createElement('div');
-      wrap.className = 'setting-group';
-      const label = document.createElement('span');
-      label.className = 'setting-label';
-      label.textContent = group.label;
-      wrap.appendChild(label);
+    const settingsSig = JSON.stringify([isHost, schema, curSettings]);
+    if (settingsSig !== lastLobbySettingsSig) {
+      lastLobbySettingsSig = settingsSig;
+      els.lobbySettingsBar.innerHTML = '';
+      els.lobbySettingsBar.classList.toggle('hidden', schema.length === 0);
+      schema.forEach((group) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'setting-group';
+        const label = document.createElement('span');
+        label.className = 'setting-label';
+        label.textContent = group.label;
+        wrap.appendChild(label);
 
-      const seg = document.createElement('div');
-      seg.className = 'setting-seg';
-      (group.options || []).forEach((opt) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `seg-btn${curSettings[group.key] === opt.value ? ' active' : ''}`;
-        btn.textContent = opt.label;
-        btn.disabled = !isHost;
-        btn.addEventListener('click', () => {
-          if (!isHost) return;
-          handleUpdateSettings({ [group.key]: opt.value });
+        const seg = document.createElement('div');
+        seg.className = 'setting-seg';
+        (group.options || []).forEach((opt) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `seg-btn${curSettings[group.key] === opt.value ? ' active' : ''}`;
+          btn.textContent = opt.label;
+          btn.disabled = !isHost;
+          btn.addEventListener('click', () => {
+            if (!isHost) return;
+            handleUpdateSettings({ [group.key]: opt.value });
+          });
+          seg.appendChild(btn);
         });
-        seg.appendChild(btn);
+        wrap.appendChild(seg);
+        els.lobbySettingsBar.appendChild(wrap);
       });
-      wrap.appendChild(seg);
-      els.lobbySettingsBar.appendChild(wrap);
-    });
-
-    // Seats grid (5 columns for 9–10 maxPlayers, 4 columns for <= 8)
-    els.lobbyPlayersGrid.classList.toggle('grid-10p', maxP > 8);
-    els.lobbyPlayersGrid.innerHTML = '';
-    for (let i = 0; i < maxP; i++) {
-      const p = state.players[i];
-      const div = document.createElement('div');
-      if (p) {
-        div.className = `lobby-seat${p.isHost ? ' is-host' : ''}${p.isBot ? ' is-bot' : ''}${
-          !p.connected ? ' is-offline' : ''
-        }`;
-        const canKickOffline = isHost && !p.connected && !p.isBot && p.id !== state.me.id;
-        const canRemoveBot = isHost && p.isBot;
-        div.innerHTML = `
-          <div class="seat-avatar avatar-bg-${i % 8}">${p.avatar}</div>
-          <div class="seat-name">${UI.escapeHtml(p.nickname)}</div>
-          <div class="seat-badges">
-            ${p.isHost ? '<span class="mini-tag host">房主</span>' : ''}
-            ${p.isBot ? '<span class="mini-tag bot">🤖 AI</span>' : ''}
-            ${p.id === state.me?.id ? '<span class="mini-tag me">我</span>' : ''}
-            ${!p.connected ? '<span class="mini-tag offline">离线</span>' : ''}
-          </div>
-          ${canRemoveBot ? `<button class="seat-kick-btn" data-remove-bot="${p.id}">移除电脑</button>` : ''}
-          ${canKickOffline ? `<button class="seat-kick-btn" data-kick="${p.id}">踢出</button>` : ''}
-        `;
-      } else {
-        div.className = 'lobby-seat empty';
-        div.innerHTML = `
-          <div class="seat-avatar" style="opacity:0.45">➕</div>
-          <div class="seat-name" style="color:#8f7e6b">空座位 #${i + 1}</div>
-        `;
-      }
-      els.lobbyPlayersGrid.appendChild(div);
     }
 
-    els.lobbyPlayersGrid.querySelectorAll('[data-kick]').forEach((btn) => {
-      btn.addEventListener('click', () => kickOfflinePlayer(btn.dataset.kick));
-    });
-    els.lobbyPlayersGrid.querySelectorAll('[data-remove-bot]').forEach((btn) => {
-      btn.addEventListener('click', () => handleRemoveBot(btn.dataset.removeBot));
-    });
+    // Seats grid (5 columns for 9–10 maxPlayers, 4 columns for <= 8; rebuild only when players change)
+    els.lobbyPlayersGrid.classList.toggle('grid-10p', maxP > 8);
+    const playersSig = JSON.stringify([
+      isHost,
+      maxP,
+      state.me?.id || '',
+      (state.players || []).map((p) => [p.id, p.nickname, p.avatar, p.isHost, p.isBot, p.connected])
+    ]);
+    if (playersSig !== lastLobbyPlayersSig) {
+      lastLobbyPlayersSig = playersSig;
+      els.lobbyPlayersGrid.innerHTML = '';
+      for (let i = 0; i < maxP; i++) {
+        const p = state.players[i];
+        const div = document.createElement('div');
+        if (p) {
+          div.className = `lobby-seat${p.isHost ? ' is-host' : ''}${p.isBot ? ' is-bot' : ''}${
+            !p.connected ? ' is-offline' : ''
+          }`;
+          const canKickOffline = isHost && !p.connected && !p.isBot && p.id !== state.me.id;
+          const canRemoveBot = isHost && p.isBot;
+          div.innerHTML = `
+            <div class="seat-avatar avatar-bg-${i % 8}">${p.avatar}</div>
+            <div class="seat-name">${UI.escapeHtml(p.nickname)}</div>
+            <div class="seat-badges">
+              ${p.isHost ? '<span class="mini-tag host">房主</span>' : ''}
+              ${p.isBot ? '<span class="mini-tag bot">🤖 AI</span>' : ''}
+              ${p.id === state.me?.id ? '<span class="mini-tag me">我</span>' : ''}
+              ${!p.connected ? '<span class="mini-tag offline">离线</span>' : ''}
+            </div>
+            ${canRemoveBot ? `<button type="button" class="seat-kick-btn" data-remove-bot="${p.id}">移除电脑</button>` : ''}
+            ${canKickOffline ? `<button type="button" class="seat-kick-btn" data-kick="${p.id}">踢出</button>` : ''}
+          `;
+        } else {
+          div.className = 'lobby-seat empty';
+          div.innerHTML = `
+            <div class="seat-avatar" style="opacity:0.45">➕</div>
+            <div class="seat-name" style="color:#8f7e6b">空座位 #${i + 1}</div>
+          `;
+        }
+        els.lobbyPlayersGrid.appendChild(div);
+      }
+
+      els.lobbyPlayersGrid.querySelectorAll('[data-kick]').forEach((btn) => {
+        btn.addEventListener('click', () => kickOfflinePlayer(btn.dataset.kick));
+      });
+      els.lobbyPlayersGrid.querySelectorAll('[data-remove-bot]').forEach((btn) => {
+        btn.addEventListener('click', () => handleRemoveBot(btn.dataset.removeBot));
+      });
+    }
 
     if (isHost) {
       els.btnStartGame.classList.remove('hidden');
       els.lobbyWaitTip.classList.add('hidden');
       const canStart = state.players.length >= minP;
-      els.btnStartGame.disabled = !canStart;
-      els.btnStartGame.textContent = canStart
-        ? `🚀 开始「${gameName}」（${state.players.length} 人）`
-        : `🚀 至少需要 ${minP} 人才能开始（还差 ${minP - state.players.length} 人）`;
+      if (isStartingGame && canStart) {
+        els.btnStartGame.disabled = true;
+        els.btnStartGame.classList.add('is-loading');
+        els.btnStartGame.textContent = '⏳ 正在发牌开局...';
+      } else {
+        if (!canStart && isStartingGame) clearStartGamePending();
+        els.btnStartGame.disabled = !canStart;
+        els.btnStartGame.classList.remove('is-loading');
+        els.btnStartGame.textContent = canStart
+          ? `🚀 开始「${gameName}」（${state.players.length} 人）`
+          : `🚀 至少需要 ${minP} 人才能开始（还差 ${minP - state.players.length} 人）`;
+      }
     } else {
+      clearStartGamePending();
       els.btnStartGame.classList.add('hidden');
       els.lobbyWaitTip.classList.remove('hidden');
       els.lobbyWaitTip.textContent =
@@ -778,6 +849,9 @@
       showScreen('lobby');
       renderLobby(roomState);
     } else {
+      clearStartGamePending();
+      lastLobbySettingsSig = '';
+      lastLobbyPlayersSig = '';
       showScreen('game');
       renderGameFrame(roomState);
     }
