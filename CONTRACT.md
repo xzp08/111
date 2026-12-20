@@ -40,7 +40,7 @@
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
 | 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
-| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或凭房间码和昵称（可带 token） 断线重连 |
+| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
 | 5 | `update_settings` | 按下表直接提交设置补丁 | `{ settings }` | 房主在等待室修改房间设置 |
