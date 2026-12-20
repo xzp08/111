@@ -190,6 +190,9 @@
 
   function getSeatAnchorElement(playerId) {
     if (!roomState || !playerId) return null;
+    if (roomState.gameType === 'sixth_barrel') {
+      return document.querySelector(`#barrel-game-root [data-player-id="${playerId}"]`);
+    }
     if (roomState.me && roomState.me.id === playerId) return els.selfSeatBadge;
     return els.opponentsLayer.querySelector(`[data-player-id="${playerId}"]`);
   }
@@ -238,6 +241,21 @@
 
   // ==================== RULES CONTENT PER GAME ====================
   function getRulesContent(gameId) {
+    if (gameId === 'sixth_barrel') {
+      return {
+        title: '🛢️ 第六桶 · 玩法说明',
+        html: `
+          <ul>
+            <li><strong>2–10 人酒窖排桶：</strong>1–104 号橡木桶牌，每人发 10 张，酒窖四排木架各先放 1 张作为起始排尾。</li>
+            <li><strong>秘密出牌（30 秒）：</strong>每轮所有人暗中选 1 张牌提交，提交期间只显示已提交总人数，不暴露谁已出牌。全员提交后同时亮牌！</li>
+            <li><strong>从小到大入排：</strong>亮出的牌按数字从小到大依次放进「排尾小于该牌且差值最小」的那一排。</li>
+            <li><strong>第六桶吃排 & 小牌自选排：</strong>若成为某排的<strong>第 6 张</strong>，必须吃下该排前 5 张计罚分，你的牌成为新排头；若你的牌比四排尾牌都小，则进入 15 秒自选排阶段，任选一排吃下！</li>
+            <li><strong>罚分与胜负：</strong>55 号 = 7 分，11 的倍数 = 5 分，整十 = 3 分，尾数 5 = 2 分，其余 = 1 分。10 轮后<strong>累计罚分最低者夺冠</strong>；连赛模式下当有人累计满 <strong>66 分</strong>时在该副牌结束时结算（允许并列夺冠）。</li>
+          </ul>
+        `
+      };
+    }
+
     if (gameId === 'banquet_bell') {
       return {
         title: '🔔 宴会抢铃 · 玩法说明',
@@ -408,7 +426,11 @@
   }
 
   async function handleLeaveRoom() {
-    if (roomState?.gameType === 'avalon' && roomState.status === 'playing' && !roomState.me?.spectator) {
+    if (
+      (roomState?.gameType === 'avalon' || roomState?.gameType === 'sixth_barrel') &&
+      roomState.status === 'playing' &&
+      !roomState.me?.spectator
+    ) {
       const saved = loadSession();
       if (saved?.token && saved.roomCode === roomState.code && saved.nickname === roomState.me?.nickname) {
         try { sessionStorage.setItem(avalonSeatKey(saved.roomCode, saved.nickname), saved.token); } catch (_) {}
@@ -661,11 +683,21 @@
     // Render dynamic game-specific settings bar (only rebuild when changed to avoid click-dropping layout shifts)
     const schema = state.settingsSchema || [];
     const curSettings = state.settings || {};
-    const settingsSig = JSON.stringify([isHost, schema, curSettings]);
+    const showBarrelDebug =
+      IS_DEBUG_QUERY && state.supportsDebug && state.gameType === 'sixth_barrel' && isHost;
+    const barrelDebugReady = Boolean(state.sixthBarrel?.debugReady);
+    const settingsSig = JSON.stringify([
+      isHost,
+      schema,
+      curSettings,
+      showBarrelDebug,
+      barrelDebugReady,
+      state.players.length
+    ]);
     if (settingsSig !== lastLobbySettingsSig) {
       lastLobbySettingsSig = settingsSig;
       els.lobbySettingsBar.innerHTML = '';
-      els.lobbySettingsBar.classList.toggle('hidden', schema.length === 0);
+      els.lobbySettingsBar.classList.toggle('hidden', schema.length === 0 && !showBarrelDebug);
       schema.forEach((group) => {
         const wrap = document.createElement('div');
         wrap.className = 'setting-group';
@@ -691,6 +723,33 @@
         wrap.appendChild(seg);
         els.lobbySettingsBar.appendChild(wrap);
       });
+
+      if (showBarrelDebug) {
+        const dbg = document.createElement('div');
+        dbg.className = 'sb-lobby-debug-bar';
+        dbg.innerHTML = `
+          <span>🧪 调试发牌预设${barrelDebugReady ? '（✅ 已就绪）' : ''}：</span>
+          <button type="button" class="btn btn-amber btn-xs" id="btn-sb-debug-preset">预设 5 桶吃排 + 小牌自选排</button>
+        `;
+        els.lobbySettingsBar.appendChild(dbg);
+        dbg.querySelector('#btn-sb-debug-preset')?.addEventListener('click', async () => {
+          const count = Math.max(2, state.players.length);
+          const hands = Array.from({ length: count }, (_, idx) => {
+            if (idx === 0) return [1, 34, 55, 62, 73, 81, 88, 92, 97, 102];
+            if (idx === 1) return [36, 46, 57, 64, 74, 82, 89, 93, 98, 103];
+            return [];
+          });
+          const rows = [
+            [10, 11, 15, 22, 33],
+            [40, 44, 50, 52],
+            [65, 68],
+            [77]
+          ];
+          const res = await emitGameAction('debug_deal', { hands, rows });
+          if (!res.ok) UI.showToast(res.error || '预设失败', 'danger');
+          else UI.showToast('🧪 已预设牌局：第1排满5桶（尾33），手牌含 1（必触发自选排）与 34（第6桶吃排）', 'success', 3500);
+        });
+      }
     }
 
     // Seats grid (5 columns for 9–10 maxPlayers, 4 columns for <= 8; rebuild only when players change)

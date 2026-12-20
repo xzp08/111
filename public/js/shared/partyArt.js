@@ -230,6 +230,56 @@
     ].join('');
   }
 
+  function barrel(paint) {
+    const gold = paint('gold');
+    const steel = paint('steel');
+    return [
+      // Little wooden boots & legs
+      stroke('M108 228L96 266M192 228L204 266', 16),
+      path('#78350f', 'M72 260Q94 252 114 266Q114 282 78 282Q62 280 72 260Z', 5.5),
+      path('#78350f', 'M228 260Q206 252 186 266Q186 282 222 282Q238 280 228 260Z', 5.5),
+      // Cheerful waving arms & cream gloves
+      stroke('M72 162Q40 168 32 132', 13),
+      stroke('M228 162Q260 168 268 132', 13),
+      ellipse(32, 126, 20, 19, cream, 5),
+      ellipse(268, 126, 20, 19, cream, 5),
+      // Tilted jaunty oak barrel torso
+      at(150, 154, 1, -5, [
+        // Cork beret / stopper cap on top
+        path('#d97706', 'M-30-98H30L24-72H-24Z', 5.5),
+        path('#fde68a', 'M-22-94H8L5-76H-18Z'),
+        // Oak cask body
+        path('#9a4e24', 'M-74-74Q0-90 74-74Q104 0 74 74Q0 92-74 74Q-104 0-74-74Z', 6),
+        path('#c47439', 'M-58-68Q-20-78 16-74Q4 0 12 76Q-32 78-58 68Q-82 0-58-68Z'),
+        // Wooden stave lines
+        stroke('M-40-78Q-58 0-40 78M40-78Q58 0 40 78', 4, '#5a2810'),
+        // Top & bottom iron hoops with brass glint
+        path(steel, 'M-82-40Q0-26 82-40L86-22Q0-8-86-22Z', 5),
+        path(steel, 'M-86 24Q0 38 86 24L82 42Q0 56-82 42Z', 5),
+        ellipse(-54, -30, 5, 5, gold, 2.5),
+        ellipse(0, -24, 5, 5, gold, 2.5),
+        ellipse(54, -30, 5, 5, gold, 2.5),
+        ellipse(-54, 34, 5, 5, gold, 2.5),
+        ellipse(0, 40, 5, 5, gold, 2.5),
+        ellipse(54, 34, 5, 5, gold, 2.5),
+        // Expressive face right in center oak band
+        eye(-28, -2, 1.02, '#9a3412'),
+        eye(28, -2, 1.02, '#9a3412'),
+        cheek(-48, 13),
+        cheek(48, 13),
+        smile(0, 12, 1.15),
+        // Little crimson wine drop charm hanging on brim
+        path('#e11d48', 'M68-54C78-40 78-28 68-24C58-28 58-40 68-54Z', 3.5),
+        ellipse(65, -36, 3, 4.5, '#fecdd3'),
+        // Gold "6" badge on lower hoop
+        ellipse(0, 62, 24, 24, gold, 5),
+        path(ink, 'M8 50Q-8 48-10 62Q-11 74 1 74Q12 74 11 64Q10 56 0 57Q-5 57-7 61', 4.5),
+        star(-74, -56, 10),
+        star(82, 54, 9)
+      ].join(''))
+    ].join('');
+  }
+
   function mystery(paint) {
     return [
       path('#251d45','M44 215Q8 167 44 122L37 57L96 76Q161 28 206 81L264 62L253 129Q275 186 237 222Q214 262 136 246Q77 269 44 215Z',5,'#aa9eda'),
@@ -249,6 +299,7 @@
       avalon: ['#161650','#4739a1','#74d6ff'],
       freak_games: ['#118edd','#66f7ef','#e5ff9e'],
       banquet_bell: ['#672246','#c93b52','#ffb442'],
+      sixth_barrel: ['#311514','#7d331d','#e8a349'],
       locked: ['#2b205b','#594ca3','#9580cd']
     };
     const sky = gradient('sky', palettes[id], 'y');
@@ -331,6 +382,32 @@
           ellipse(0,5,27,26,c,3)+path('#6fc44c','M3-22Q3-42 25-37Q23-21 3-22Z',3)+stroke('M1-19L-5-34',4)+
           (i===0?path('#ffee75','M-11 10Q-12 3 0-11Q14 4 10 12Q-1 22-11 10'):star(0,5,14,'white',i*33)))),
         repeat(25,i=>sparkle(i)));
+    } else if (id==='sixth_barrel') {
+      pile.push(
+        rays('#f7c36a', .14, 16),
+        // Vaulted cellar stone arches
+        ...[95, 300, 505].map(x => at(x, 120, 1, 0,
+          path('#4a221c', 'M-92 220V-15Q-86-82 0-92Q86-82 92-15V220Z', 6, '#28110e') +
+          path('#24100d', 'M-72 220V-5Q-66-62 0-72Q66-62 72-5V220Z')
+        )),
+        // Wooden cellar barrel racks along both sides
+        ...[76, 524].map(x => at(x, 225, 1, 0,
+          path('#7a411e', 'M-64-56H64V-40H-64ZM-64 16H64V32H-64Z', 4, '#2d140a') +
+          ellipse(-28, -72, 26, 20, '#9c5628', 4) +
+          ellipse(28, -72, 26, 20, '#b86832', 4) +
+          ellipse(-28, 0, 26, 20, '#85431c', 4) +
+          ellipse(28, 0, 26, 20, '#9c2626', 4)
+        )),
+        // Stone cellar floor
+        path('#361b17', 'M0 286Q300 264 600 286V390H0Z', 4, '#1e0d0a'),
+        // Floating numbered wooden barrel cards
+        ...[[96, 152, -14, '55', '#991b1b'], [504, 148, 15, '66', '#b45309'], [124, 302, 12, '11', '#7c2d12'], [484, 304, -12, '30', '#92400e']].map(([x, y, a, txt, c]) => at(x, y, 1, a,
+          path(c, 'M-34-48Q0-54 34-48Q44 0 34 48Q0 54-34 48Q-44 0-34-48Z', 4.5) +
+          path('#475569', 'M-36-24H36V-15H-36ZM-36 16H36V25H-36Z', 2.5) +
+          `<text x="0" y="10" text-anchor="middle" font-family="Georgia,serif" font-weight="900" font-size="30" fill="#fef3c7" stroke="#28110e" stroke-width="3.5" paint-order="stroke">${txt}</text>`
+        )),
+        repeat(22, i => sparkle(i, '#ffe599'))
+      );
     } else {
       pile.push(rays('#ebceff',.15,14),cloud(74,374,1.65,'#4a357a'),cloud(522,380,1.8,'#4a357a'),
         repeat(39,i=>sparkle(i,'#c4dbff')));
@@ -340,7 +417,7 @@
     return pile.join('');
   }
 
-  const figures = { bomb_cat: kitten, avalon: knight, freak_games: rabbit, banquet_bell: bell, locked: mystery };
+  const figures = { bomb_cat: kitten, avalon: knight, freak_games: rabbit, banquet_bell: bell, sixth_barrel: barrel, locked: mystery };
   function art(id, prefix, full) {
     if (!Object.hasOwn(figures, id)) id = 'locked';
     const key = 'party_' + String(prefix).replace(/[^\w-]/g, '_') + '_';

@@ -243,6 +243,26 @@
     penaltyFly() {
       playNoiseBurst(0.06, 0.08, 0, 1500);
       playTone(360, 0.09, 'sine', 0.09, 0, 220);
+    },
+    barrelThud() {
+      // Heavy hollow oak barrel thud landing onto wooden rack
+      playNoiseBurst(0.11, 0.19, 0, 420);
+      playTone(138, 0.16, 'triangle', 0.2, 0, 68);
+      playTone(235, 0.08, 'sine', 0.09, 0.02, 160);
+    },
+    barrelTumble() {
+      // Cascading row of wooden barrels rolling/tumbling off the rack
+      playNoiseBurst(0.18, 0.22, 0, 480);
+      playTone(160, 0.14, 'triangle', 0.18, 0, 82);
+      playNoiseBurst(0.16, 0.2, 0.11, 560);
+      playTone(132, 0.16, 'sawtooth', 0.12, 0.11, 64);
+      playNoiseBurst(0.2, 0.18, 0.23, 390);
+      playTone(104, 0.22, 'triangle', 0.16, 0.23, 52);
+    },
+    barrelCreak() {
+      // Subtle wooden rack strain warning
+      playTone(210, 0.14, 'sawtooth', 0.055, 0, 178);
+      playTone(186, 0.12, 'triangle', 0.05, 0.09, 224);
     }
   };
 })();

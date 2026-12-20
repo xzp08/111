@@ -5,7 +5,8 @@
     bomb_cat: ['拆弹猫', '欢乐', 10, '把爆炸猫留给下一位倒霉蛋！', '橘子'],
     avalon: ['圆桌骑士', '烧脑', 30, '最会说服你的人，也许是刺客。', '小骑士'],
     freak_games: ['怪咖运动会', '欢乐', 20, '选好怪咖小队，跑出离谱冠军！', '飞毛腿'],
-    banquet_bell: ['宴会抢铃', '反应', 10, '同种果实正好五个，快抢铃！', '金铃']
+    banquet_bell: ['宴会抢铃', '反应', 10, '同种果实正好五个，快抢铃！', '金铃'],
+    sixth_barrel: ['第六桶', '烧脑', 15, '按大小排队，别让第六桶落到自己手里！', '橡木桶']
   };
   const ids = Object.keys(games);
   const $ = id => document.getElementById(id);
@@ -219,7 +220,8 @@
       const won = id === 'avalon'
         ? !!state.winnerTeam && state.avalon?.myRole?.camp === state.winnerTeam
         : state.winnerId === me.id ||
-          (id === 'banquet_bell' && state.banquetBell?.result?.rankings.some(r => r.playerId === me.id && r.rank === 1));
+          (id === 'banquet_bell' && state.banquetBell?.result?.rankings.some(r => r.playerId === me.id && r.rank === 1)) ||
+          (id === 'sixth_barrel' && state.sixthBarrel?.winnerIds?.includes(me.id));
       records[key] = { id, won: !!won };
       write('records', records);
     }

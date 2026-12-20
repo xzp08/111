@@ -86,7 +86,7 @@
 #screen-home:not([data-view=home]) #pm-scene {filter:blur(4px)}
 #screen-home:not([data-view=home]) #pm-details span {animation:none}
 #screen-home:not([data-view=home]) #pm-crew {display:none}
-.pm-pal {flex:none;position:relative;width:min(28%,29vh);aspect-ratio:1;margin:0 -1.3%}
+.pm-pal {flex:none;position:relative;width:min(22.5%,25vh);aspect-ratio:1;margin:0 -1.4%}
 .pm-pal:before {content:'';position:absolute;inset:83% 12% 2%;border-radius:50%;background:#261b5080;filter:blur(3px);animation:pm-shadow 3.6s infinite;animation-delay:calc(var(--i) * -.9s)}
 .pm-pal svg {position:relative;animation:pm-jump 3.6s ease-in-out infinite;animation-delay:calc(var(--i) * -.9s);transform-origin:50% 94%}
 #pm-crew::after {
@@ -106,7 +106,8 @@
 }
 .pm-pal:nth-child(2) {margin-bottom:2.3%}
 .pm-pal:nth-child(3) {margin-bottom:-1.5%}
-.pm-pal:nth-child(4) {width:min(23%,24vh);margin-bottom:2%}
+.pm-pal:nth-child(4) {width:min(21%,22vh);margin-bottom:2%}
+.pm-pal:nth-child(5) {width:min(21.5%,23vh);margin-bottom:.6%}
 @keyframes pm-jump {
   0%,52%,100% {transform:translateY(0) rotate(-2deg)}
   22%,75% {transform:rotate(3deg)}
@@ -184,6 +185,7 @@
 .pm-card[data-game-id=avalon] {--color:#345db0!important}
 .pm-card[data-game-id=freak_games] {--color:#187560!important}
 .pm-card[data-game-id=banquet_bell] {--color:#8d3661!important}
+.pm-card[data-game-id=sixth_barrel] {--color:#9a441f!important}
 .pm-card[data-game-id=locked] {--color:#6b627c!important}
 #screen-home .pm-card[data-offset="0"] {z-index:3}
 #screen-home .pm-card[data-offset="1"],#screen-home .pm-card[data-offset="-1"] {transform:translateX(calc(96% * var(--sign))) scale(.8) rotate(calc(6deg * var(--sign)));opacity:.82;z-index:2;cursor:pointer;pointer-events:auto}
@@ -316,8 +318,9 @@
   #screen-home #btn-back-hall,#screen-home #pm-share {font-size:14px;padding:8px 13px;border-radius:13px}
   #screen-home #btn-back-hall {left:4%}
   #pm-crew {left:2%;width:96%;bottom:9%}
-  .pm-pal {width:min(28%,15vh)}
-  .pm-pal:nth-child(4) {width:min(23%,13vh)}
+  .pm-pal {width:min(22%,13vh)}
+  .pm-pal:nth-child(4) {width:min(20%,12vh)}
+  .pm-pal:nth-child(5) {width:min(20.5%,12.5vh)}
   #pm-main {width:100%;left:0;top:max(69px,8.7dvh);height:65%;justify-content:flex-start;padding:0;gap:1vh}
   #pm-logo {width:min(92%,46dvh)}
   #pm-list {width:min(60%,33dvh);gap:1.62dvh}
