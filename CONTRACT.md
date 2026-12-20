@@ -182,7 +182,7 @@
 
 | # | 事件名 | 投递范围 | Payload 数据结构 |
 | :-: | :--- | :--- | :--- |
-| 20 | `avalon_phase_change` | 房间广播 | `{ phase: "TEAM_PROPOSE" \| "TEAM_VOTE" \| "QUEST_VOTE" \| "ASSASSINATE", questNumber?, captainId?, captainName?, teamNames?: string[], teamIds?: string[], assassinId? }` |
+| 20 | `avalon_phase_change` | 房间广播 | `{ phase: "TEAM_PROPOSE" \| "TEAM_VOTE" \| "QUEST_VOTE" \| "ASSASSINATE", questNumber?, captainId?, captainName?, teamNames?: string[], teamIds?: string[] }` |
 | 21 | `avalon_vote_result` | 房间广播 | `{ questNumber: number, approved: boolean, approveIds: string[], rejectIds: string[], approveNames: string[], rejectNames: string[], teamNames: string[], rejectStreak: number }` |
 | 22 | `avalon_quest_result` | 房间广播 | `{ questNumber: number, result: "success" \| "fail", successCount: number, failCount: number, teamNames: string[], failsRequired: number, goodScore: number, evilScore: number }` |
 | 23 | `avalon_assassinate_result` | 房间广播 | `{ assassinId, assassinName, targetId, targetName, targetRoleId, targetRoleName, hitMerlin: boolean }` |
@@ -275,20 +275,28 @@ type RoomBase = {
 | `lastPlayedFunctional` | `{ actionType, name, needsTarget, requireCards }` |
 
 ### 5.3 圆桌骑士附加字段（`gameType === "avalon"`）
-- 顶层含 `serverNow` 与 `avalon` 对象：`questIndex`, `questNumber`, `quests`, `currentQuest`, `goodScore`, `evilScore`, `captainId`, `captainName`, `consecutiveRejects`, `proposedTeamIds`, `votedTeamPlayerIds`, `myTeamVote`, `lastVoteResult`, `votedQuestPlayerIds`, `myQuestVote`, `lastQuestResult`, `isAssassin`, `assassinHintId`, `assassinationResult`, `winReason`, `phaseTimer`, `speakingOrder`, `roleDistributionSummary`, `myRole`（仅本人）, `knownPlayers`（仅本人按视野规则隔离）, `revealedRoles`（终局前恒为 `null`）。
+- 顶层含 `serverNow` 与 `avalon` 对象：`questIndex`, `questNumber`, `quests`, `currentQuest`, `goodScore`, `evilScore`, `captainId`, `captainName`, `consecutiveRejects`, `proposedTeamIds`, `selectedCount`, `hasSelected`, `lastVoteResult`, `lastQuestResult`, `isAssassin`, `assassinationResult`, `winReason`, `phaseTimer`, `speakingOrder`, `roleDistributionSummary`, `myRole`（仅本人）, `knownPlayers`（仅本人按视野规则隔离）, `revealedRoles`（终局前恒为 `null`）。
 - 阶段值：`LOBBY`, `TEAM_PROPOSE`, `TEAM_VOTE`, `QUEST_VOTE`, `ASSASSINATE`, `GAME_OVER`。
 
 | avalon 内的字段 | 数据结构 |
 | --- | --- |
 | `quests[]`、`currentQuest` | `{ questNumber, requiredSize, failsRequired, status, teamIds, teamNames, successCount, failCount }`，未结算时两项票数为 `null`，当前任务可为空 |
-| `proposedTeamIds, votedTeamPlayerIds, votedQuestPlayerIds` | 玩家 ID 数组 |
-| `myTeamVote, myQuestVote` | 布尔值，未投时为 `null` |
+| `proposedTeamIds` | 队长已经公开提名的出征名单，与投票进度无关 |
+| `selectedCount` | 非负整数。组队公投统计已投的在座玩家数，任务投票统计已提交的出征队员数。刺杀仅刺客一人选择，提交前为 0，提交后直接揭晓。其他阶段为 0 |
+| `hasSelected` | 布尔值。仅表示当前接收者本人是否已提交本阶段的有效选择。未提交、观战、无资格或已离开该阶段均为 `false` |
+| `isAssassin` | 布尔值，仅表示接收者本人是否为刺客 |
 | `lastVoteResult, lastQuestResult, assassinationResult` | 分别同 `avalon_vote_result, avalon_quest_result, avalon_assassinate_result`，无结果时为 `null` |
 | `phaseTimer` | `{ phase, durationMs, expiresAt }` 或 `null` |
 | `speakingOrder` | `{ id, nickname, avatar, order }[]` |
 | `roleDistributionSummary` | `{ id, name, camp, icon }[]` |
 | `myRole, revealedRoles` | 角色为 `{ id, name, camp, icon, shortDesc }`。前者为单个角色或 `null`，后者为玩家 ID 到角色的映射或 `null` |
 | `knownPlayers` | `{ playerId, nickname, avatar, tag, tone }[]` |
+
+**秘密选择与揭晓（2026-12-20）**
+
+- `TEAM_VOTE`、`QUEST_VOTE`、`ASSASSINATE` 的本阶段选择进度只下发 `selectedCount` 和 `hasSelected`。玩家、观战者和重连者遵循同一规则。房间状态、实时事件、日志和回执不附带逐人提交标记、选择内容、顺序或时间，阶段统一截止时间和通用服务器时钟照常发送。客户端不再根据座位显示他人已投或待投。
+- 组队和任务分别等全体在座玩家和全体出征成员提交，刺杀等唯一刺客提交。未齐时等倒计时结束，沿用默认赞成、任务成功和随机刺杀的超时规则。阶段开始不广播刺客身份，超时不点名。无效选择不结束计时。
+- 满足结算条件后，每阶段向全房一次性广播第 4.3 节对应的结果事件。组队结果按座位归组公布赞成和反对者，任务结果始终匿名，只公开汇总，刺杀在终局公开刺客与目标。后续状态保留已揭晓的历史结果供重连恢复，不重复触发揭晓事件。
 
 ### 5.4 怪咖运动会附加字段（`gameType === "freak_games"`）
 - 顶层含 `serverNow` 与 `freakGames` 对象：`raceIndex`, `raceNumber`, `totalRaces`, `track`（`{ type, name, length, stars, trips, arrows }`）, `medals`, `allMedalPoints`, `allTrackTypes`, `picksPerRace`, `lastGoldRacerName`, `draft`, `myRoster`（仅本人）, `rosterCounts`, `submittedPlayerIds`, `myLineup`（仅本人）, `runners`（含 `id, laneIndex, ownerSeatIndex, ownerId, ownerName, ownerAvatar, racerId, name, category, rarity, color, desc, effectiveAbility, effectiveName, effectiveDesc, copiedFromName, pos, tripped, jinxed, rerollUsed, satOutLastRace, finished, finishRank, isCurrent, liveRank`）, `currentRunnerId`, `finishOrder`, `myOraclePredictions`（仅本人，结算前保密）, `activePrompt`（非本人时 `options` 为空数组）, `phaseTimer`, `lastDice`, `lastRaceSummary`, `raceHistory`, `standings`, `forcedRollsCount`, `racersCatalog`。
