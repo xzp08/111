@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { io } from 'socket.io-client';
 import { createGameServer } from '../server/index.js';
+import { botBid } from '../server/games/freakGames/auction.js';
 import { GameManager } from '../server/gameEngine.js';
 import {
   RACE_MEDAL_POINTS,
@@ -27,6 +28,7 @@ function makeManager(opts = {}) {
     rng: opts.rng ?? createSeededRng(101),
     fgPromptTimeoutMs: opts.promptTimeoutMs ?? 5000,
     botDelayMs: 5,
+    fgAuctionRevealMs: 0,
     onRoomEvent: (_room, name, payload) => events.push({ name, payload }),
     onPrivateEvent: (playerId, name, payload) => privateEvents.push({ playerId, name, payload }),
     ...opts
@@ -49,16 +51,16 @@ function setupRoom(mgr, count = 4, settings = {}) {
   return { room: host.room, code, players };
 }
 
-function finishDraftWithFirstPick(mgr, room, players) {
-  const byId = Object.fromEntries(players.map((p) => [p.id, p]));
-  let guard = 0;
-  while (room.phase === 'DRAFT' && guard < 100) {
-    guard++;
-    const curId = room.fg.draft.pickOrder[room.fg.draft.pickCursor];
-    const pick = room.fg.draft.revealed[0];
-    mgr.dispatchGameAction(byId[curId].socketId, 'draft_pick', { racerId: pick });
+function finishAuction(mgr, room, players) {
+  for (let round = 1; round <= 4; round++) {
+    const { auctionId, revealed } = room.fg.auction;
+    assert.equal(room.fg.auction.round, round);
+    assert.equal(revealed.length, players.length + 2);
+    players.forEach((p, i) => mgr.dispatchGameAction(p.socketId, 'submit_bid', {
+      auctionId, racerId: revealed[i], amount: 10
+    }));
   }
-  assert.equal(room.phase, 'LINEUP', 'Draft should finish into LINEUP');
+  assert.equal(room.phase, 'LINEUP');
 }
 
 function forceLineupAndReveal(mgr, room, players, lineupByIndex) {
@@ -78,47 +80,25 @@ function forceLineupAndReveal(mgr, room, players, lineupByIndex) {
   }
 }
 
-test('Stage 1: 36 original racers pool, unique IDs, and 2p vs 4p snake draft order', () => {
+test('Four rounds yield exactly four distinct racers per seat for every table size', () => {
   assert.equal(RACERS.length, 36);
-  assert.equal(new Set(RACERS.map((r) => r.id)).size, 36);
-  assert.equal(new Set(RACERS.map((r) => r.name)).size, 36);
-
-  // 2-player draft: 4 batches x 4 racers = 8 per player
-  const { mgr: mgr2 } = makeManager();
-  const { room: r2, players: p2 } = setupRoom(mgr2, 2);
-  mgr2.startGame(p2[0].socketId);
-  assert.equal(r2.phase, 'DRAFT');
-  assert.equal(r2.fg.draft.totalBatches, 4);
-  assert.equal(r2.fg.draft.revealed.length, 4);
-  assert.deepEqual(
-    r2.fg.draft.pickOrder,
-    [p2[0].id, p2[1].id, p2[1].id, p2[0].id],
-    '2p snake order should be P0 -> P1 -> P1 -> P0'
-  );
-  finishDraftWithFirstPick(mgr2, r2, p2);
-  assert.equal(r2.fg.rosters.get(p2[0].id).length, 8);
-  assert.equal(r2.fg.rosters.get(p2[1].id).length, 8);
-  mgr2.clearAllTimers(r2);
-
-  // 4-player draft: 2 batches x 8 racers = 4 per player
-  const { mgr: mgr4 } = makeManager();
-  const { room: r4, players: p4 } = setupRoom(mgr4, 4);
-  mgr4.startGame(p4[0].socketId);
-  assert.equal(r4.fg.draft.totalBatches, 2);
-  assert.equal(r4.fg.draft.revealed.length, 8);
-  assert.deepEqual(
-    r4.fg.draft.pickOrder,
-    [p4[0].id, p4[1].id, p4[2].id, p4[3].id, p4[3].id, p4[2].id, p4[1].id, p4[0].id],
-    '4p snake order should be forward then reverse'
-  );
-  finishDraftWithFirstPick(mgr4, r4, p4);
-  for (const p of p4) {
-    assert.equal(r4.fg.rosters.get(p.id).length, 4);
+  assert.equal(new Set(RACERS.map(r => r.id)).size, 36);
+  for (let n = 2; n <= 6; n++) {
+    const { mgr, events } = makeManager();
+    const { room, players } = setupRoom(mgr, n);
+    mgr.startGame(players[0].socketId);
+    finishAuction(mgr, room, players);
+    const rosters = [...room.fg.rosters.values()];
+    for (const roster of rosters) assert.deepEqual(roster.map(e => e.pickedBatch), [1, 2, 3, 4]);
+    assert.equal(new Set(rosters.flat().map(r => r.racerId)).size, n * 4);
+    assert.equal(events.filter(e => e.payload.kind === 'auction_reveal').length, 4);
+    assert.equal(room.fg.auction, null);
+    assert.ok([...room.fg.scores.values()].every(x => x === 0));
+    mgr.clearAllTimers(room);
   }
-  mgr4.clearAllTimers(r4);
 });
 
-test('Secret lineup over Socket.IO: only count and own picks change until the shared reveal', async () => {
+test('Socket.IO: sealed bids, rebids and secret lineup expose only counts and own choices', async () => {
   const server = createGameServer();
   const clients = [];
   try {
@@ -132,7 +112,7 @@ test('Secret lineup over Socket.IO: only count and own picks change until the sh
         send: (event, payload = {}) => socket.timeout(3000).emitWithAck(event, payload)
       };
       clients.push(client);
-      socket.onAny((event, data) => client.packets.push({ event, data }));
+      socket.onAny((event, data, ...extra) => client.packets.push({ event, data, extra }));
       socket.on('room_state', state => { client.state = state; });
       await once(socket, 'connect');
       return client;
@@ -145,23 +125,15 @@ test('Secret lineup over Socket.IO: only count and own picks change until the sh
     }
     assert.ok((await host.send('update_settings', { abilitiesEnabled: false })).ok);
     assert.ok((await host.send('start_game')).ok);
-    let current = host.state;
-    while (current.phase === 'DRAFT') {
-      const { currentPickerId, revealed } = current.freakGames.draft;
-      const picker = clients.find(c => c.state.me.id === currentPickerId);
-      assert.ok((await picker.send('game_action', { action: 'draft_pick', racerId: revealed[0].id })).ok);
-      current = picker.state;
-    }
-    assert.equal(current.phase, 'LINEUP');
-
     const spectator = await connect();
-    // Wait for the same broadcast on every connection, independently of the sender's ack.
+    // Await delivery on every connection independently of sender acknowledgement.
     async function broadcast(action, ready) {
       const received = clients.map(c => new Promise((resolve, reject) => {
+        if (!action && ready(c.state)) return resolve();
         const timeout = setTimeout(() => {
           c.socket.off('room_state', check);
-          reject(new Error('Missing lineup broadcast'));
-        }, 3000);
+          reject(new Error('Missing auction or lineup broadcast'));
+        }, 3500);
         function check(state) {
           if (!ready(state)) return;
           clearTimeout(timeout);
@@ -170,6 +142,7 @@ test('Secret lineup over Socket.IO: only count and own picks change until the sh
         }
         c.socket.on('room_state', check);
       }));
+      if (!action) return Promise.all(received);
       const [result] = await Promise.all([action(), ...received]);
       assert.ok(result.ok, result.error);
       return result;
@@ -177,6 +150,50 @@ test('Secret lineup over Socket.IO: only count and own picks change until the sh
     await broadcast(() => spectator.send('join_room', { roomCode, nickname: '观众' }),
       state => state.players.length === 4);
     assert.equal(spectator.state.me.spectator, true);
+    server.manager.options.fgAuctionRevealMs = 80;
+    for (let step = 1; step <= 5; step++) {
+      const { auctionId, revealed, attempt } = host.state.freakGames.auction;
+      const before = clients.map(c => c.state);
+      assert.equal(attempt, step === 2 ? 2 : 1);
+      const locked = new Map();
+      const order = step === 2 ? [2, 1] : [2, 0, 1];
+      const input = i => ({
+        action: 'submit_bid', auctionId, racerId: revealed[step === 1 ? 0 : i].id, amount: 20 - i
+      });
+      assert.equal((await spectator.send('game_action', input(1))).ok, false);
+      for (const index of order) {
+        const bid = input(index);
+        locked.set(index, { racerId: bid.racerId, amount: bid.amount });
+        clients.forEach(c => { c.packets.length = 0; });
+        const last = locked.size === order.length;
+        const ack = await broadcast(() => clients[index].send('game_action', bid), state =>
+          last ? state.phase === 'AUCTION_REVEAL' : state.freakGames.auction.submittedCount === locked.size);
+        assert.deepEqual(ack, { ok: true });
+        clients.forEach((client, i) => {
+          if (!last) {
+            const expected = structuredClone(before[i]);
+            expected.serverNow = client.state.serverNow;
+            const auction = expected.freakGames.auction;
+            auction.submittedCount = locked.size;
+            auction.myBid = locked.get(i) ?? null;
+            if (locked.has(i)) auction.canBid = false;
+            assert.deepEqual(client.packets, [{ event: 'room_state', data: expected, extra: [] }]);
+          } else {
+            const [event, snapshot] = client.packets;
+            assert.equal(event.data.kind, 'auction_reveal');
+            const result = snapshot.data.freakGames.auction.result;
+            assert.deepEqual(event.data.result, result);
+            assert.equal(result.auctionId, auctionId);
+            assert.deepEqual(result.bids.map(b => b.amount), step === 2 ? [19, 18] : [20, 19, 18]);
+            assert.deepEqual(result, clients[0].packets[0].data.result);
+          }
+        });
+      }
+      await broadcast(null, state =>
+        step === 5 ? state.phase === 'LINEUP' : state.phase === 'AUCTION' &&
+          state.freakGames.auction.auctionId !== auctionId);
+    }
+    assert.equal(host.state.phase, 'LINEUP');
     const initial = clients.map(c => c.state);
     for (const { freakGames: fg } of initial) {
       assert.ok(!('submittedPlayerIds' in fg));
@@ -199,6 +216,7 @@ test('Secret lineup over Socket.IO: only count and own picks change until the sh
       await submit(clients[index], pick);
       clients.forEach((client, i) => {
         assert.deepEqual(client.packets.map(p => p.event), ['room_state']);
+        assert.deepEqual(client.packets[0].extra, []);
         const { serverNow, ...actual } = client.packets[0].data;
         const { serverNow: initialClock, ...baseline } = initial[i];
         // Compare every field, including logs, timestamps, seat and roster metadata.
@@ -234,13 +252,13 @@ test('Secret lineup over Socket.IO: only count and own picks change until the sh
   }
 });
 
-test('Two-racer picks count as one submission and timeout still reveals both teams', async () => {
+test('Two-seat lineup needs one racer each and timeout still reveals both teams', async () => {
   const { mgr, events } = makeManager({ promptTimeoutMs: 50 });
   const { room, players } = setupRoom(mgr, 2, { abilitiesEnabled: false });
   try {
     mgr.startGame(players[0].socketId);
-    finishDraftWithFirstPick(mgr, room, players);
-    const racerIds = room.fg.rosters.get(players[0].id).slice(-2).map(r => r.racerId);
+    finishAuction(mgr, room, players);
+    const racerIds = room.fg.rosters.get(players[0].id).slice(-1).map(r => r.racerId);
     const logCount = room.logs.length;
     mgr.dispatchGameAction(players[0].socketId, 'submit_lineup', { racerIds });
     const view = mgr.getViewForPlayer(room, players[1].id).freakGames;
@@ -250,7 +268,7 @@ test('Two-racer picks count as one submission and timeout still reveals both tea
     assert.equal(room.logs.length, logCount);
     await new Promise(resolve => setTimeout(resolve, 90));
     assert.equal(room.phase, 'RACE_TURN');
-    assert.equal(room.fg.runners.length, 4);
+    assert.equal(room.fg.runners.length, 2);
     assert.equal(events.filter(e => e.payload.kind === 'race_start').length, 1);
     assert.equal(room.logs.filter(l => l.text.includes('阵容揭晓')).length, 1);
   } finally {
@@ -262,7 +280,7 @@ test('Stage 1: Secret lineup privacy & calm race without abilities (Gold 3 / Sil
   const { mgr } = makeManager();
   const { room, players } = setupRoom(mgr, 4, { abilitiesEnabled: false });
   mgr.startGame(players[0].socketId);
-  finishDraftWithFirstPick(mgr, room, players);
+  finishAuction(mgr, room, players);
 
   // P0 submits secretly; P1 must NOT see P0's chosen racer
   const p0Pick = room.fg.rosters.get(players[0].id)[0].racerId;
@@ -313,7 +331,7 @@ test('Stage 2 (Key Complex Cases): 香蕉皮绊倒, 交换生换位, 双胞胎�
     const { mgr } = makeManager();
     const { room, players } = setupRoom(mgr, 3, { abilitiesEnabled: true });
     mgr.startGame(players[0].socketId);
-    finishDraftWithFirstPick(mgr, room, players);
+    finishAuction(mgr, room, players);
     forceLineupAndReveal(mgr, room, players, [['swift_rabbit'], ['banana_peel'], ['pogo_frog']]);
     assert.equal(room.phase, 'RACE_TURN');
 
@@ -344,7 +362,7 @@ test('Stage 2 (Key Complex Cases): 香蕉皮绊倒, 交换生换位, 双胞胎�
     const { mgr } = makeManager({ rng: () => 0.0 }); // always picks first other runner
     const { room, players } = setupRoom(mgr, 3, { abilitiesEnabled: true });
     mgr.startGame(players[0].socketId);
-    finishDraftWithFirstPick(mgr, room, players);
+    finishAuction(mgr, room, players);
     forceLineupAndReveal(mgr, room, players, [['exchange_student'], ['pogo_frog'], ['bubble_crab']]);
 
     room.fg.runners[0].pos = 2;
@@ -367,7 +385,7 @@ test('Stage 2 (Key Complex Cases): 香蕉皮绊倒, 交换生换位, 双胞胎�
     const { mgr } = makeManager();
     const { room, players } = setupRoom(mgr, 3, { abilitiesEnabled: true });
     mgr.startGame(players[0].socketId);
-    finishDraftWithFirstPick(mgr, room, players);
+    finishAuction(mgr, room, players);
     forceLineupAndReveal(mgr, room, players, [['swift_rabbit'], ['pogo_frog'], ['bubble_crab']]);
 
     // Make swift_rabbit win Gold in Race 1
@@ -402,7 +420,7 @@ test('Stage 2 (Key Complex Cases): 香蕉皮绊倒, 交换生换位, 双胞胎�
     const { mgr } = makeManager();
     const { room, players } = setupRoom(mgr, 3, { abilitiesEnabled: true });
     mgr.startGame(players[0].socketId);
-    finishDraftWithFirstPick(mgr, room, players);
+    finishAuction(mgr, room, players);
     forceLineupAndReveal(mgr, room, players, [['oracle'], ['pogo_frog'], ['bubble_crab']]);
 
     assert.equal(room.phase, 'ABILITY_PROMPT');
@@ -437,7 +455,7 @@ test('Stage 2 (Core Abilities Sweep): turtle, spring, unlucky, sisyphus, gambler
     const { mgr } = makeManager();
     const { room, players } = setupRoom(mgr, 6, { abilitiesEnabled: true });
     mgr.startGame(players[0].socketId);
-    finishDraftWithFirstPick(mgr, room, players);
+    finishAuction(mgr, room, players);
     forceLineupAndReveal(mgr, room, players, [
       ['grandpa_turtle'],
       ['spring_shoes'],
@@ -494,7 +512,7 @@ test('Stage 2 (Core Abilities Sweep): turtle, spring, unlucky, sisyphus, gambler
     const { mgr } = makeManager();
     const { room, players } = setupRoom(mgr, 6, { abilitiesEnabled: true });
     mgr.startGame(players[0].socketId);
-    finishDraftWithFirstPick(mgr, room, players);
+    finishAuction(mgr, room, players);
     forceLineupAndReveal(mgr, room, players, [
       ['bulldozer'],
       ['roadblock'],
@@ -547,7 +565,7 @@ test('Stage 2 (Core Abilities Sweep): turtle, spring, unlucky, sisyphus, gambler
     const { mgr } = makeManager();
     const { room, players } = setupRoom(mgr, 4, { abilitiesEnabled: true });
     mgr.startGame(players[0].socketId);
-    finishDraftWithFirstPick(mgr, room, players);
+    finishAuction(mgr, room, players);
     forceLineupAndReveal(mgr, room, players, [
       ['jinx_crow'],
       ['mystery_egg'],
@@ -621,7 +639,7 @@ test('Stage 2: Prompt timeout defaults safely without stalling', async () => {
   const { mgr } = makeManager({ promptTimeoutMs: 40 });
   const { room, players } = setupRoom(mgr, 3, { abilitiesEnabled: true });
   mgr.startGame(players[0].socketId);
-  finishDraftWithFirstPick(mgr, room, players);
+  finishAuction(mgr, room, players);
   forceLineupAndReveal(mgr, room, players, [['jinx_crow'], ['pogo_frog'], ['bubble_crab']]);
   assert.equal(room.phase, 'ABILITY_PROMPT');
 
@@ -638,12 +656,12 @@ test('Stage 3: Full 4-race championship (calm/wild/calm/wild) for 2p and 6p + re
     const { room, code, players } = setupRoom(mgr, playerCount, { abilitiesEnabled: true });
     const byId = Object.fromEntries(players.map((p) => [p.id, p]));
     mgr.startGame(players[0].socketId);
-    finishDraftWithFirstPick(mgr, room, players);
+    finishAuction(mgr, room, players);
 
     for (let raceIdx = 0; raceIdx < 4; raceIdx++) {
       assert.equal(room.phase, 'LINEUP');
       assert.equal(room.fg.track.type, RACE_TRACK_TYPES[raceIdx]);
-      const picksPerRace = playerCount === 2 ? 2 : 1;
+      const picksPerRace = 1;
 
       for (const p of players) {
         const unused = room.fg.rosters.get(p.id).filter((e) => !e.used).slice(0, picksPerRace);
@@ -658,12 +676,12 @@ test('Stage 3: Full 4-race championship (calm/wild/calm/wild) for 2p and 6p + re
         const target = players[1];
         mgr.handleDisconnect(target.socketId);
         const newSock = `sock_reconn_${playerCount}`;
-        const reconn = mgr.joinRoom(newSock, code, target.nickname);
+        const reconn = mgr.joinRoom(newSock, code, target.nickname, target.token);
         assert.equal(reconn.reconnected, true);
         byId[target.id].socketId = newSock;
         const view = mgr.getViewForPlayer(room, target.id);
         assert.equal(view.freakGames.raceIndex, 1);
-        assert.equal(view.freakGames.myRoster.length, playerCount === 2 ? 8 : 4);
+        assert.equal(view.freakGames.myRoster.length, 4);
       }
 
       // Step through race deterministically
@@ -700,9 +718,200 @@ test('Stage 3: Full 4-race championship (calm/wild/calm/wild) for 2p and 6p + re
     // Rematch starts cleanly
     mgr.startGame(byId[players[0].id].socketId, { isRematch: true });
     assert.equal(room.status, 'playing');
-    assert.equal(room.phase, 'DRAFT');
+    assert.equal(room.phase, 'AUCTION');
     assert.equal(room.fg.scores.get(players[0].id), 0);
 
     mgr.clearAllTimers(room);
   }
 });
+
+test('Tied highs draw by seat, only winners pay, repeated rebids keep the reserve and unsold pool', t => {
+  const { mgr, events } = makeManager();
+  const { room, players } = setupRoom(mgr, 4);
+  t.after(() => mgr.clearAllTimers(room));
+  mgr.startGame('sock_0');
+  const a = room.fg.auction;
+  const view = i => mgr.getViewForPlayer(room, players[i].id).freakGames.auction;
+  const bid = (i, racerId, amount, auctionId = a.auctionId) =>
+    mgr.dispatchGameAction(players[i].socketId, 'submit_bid', { auctionId, racerId, amount });
+  const initial = view(0);
+  assert.equal(initial.myBudget, 100);
+  assert.equal(initial.maxBid, 97);
+  assert.equal(initial.reserve, 3);
+  const [racer, second, third, fourth, unsold] = a.revealed;
+  const log = room.logs.length;
+  for (const bad of [0, -1, 2.5, '2', 98, 100, null]) assert.throws(() => bid(1, racer, bad), /97/);
+  assert.throws(() => bid(1, 'bogus', 1));
+  assert.throws(() => mgr.dispatchGameAction('sock_0', 'debug_action', { cmd: 'auto_finish_draft' }));
+  assert.throws(() => mgr.dispatchGameAction('sock_0', 'draft_pick', { racerId: racer }));
+  bid(3, racer, 97);
+  assert.throws(() => bid(3, second, 20));
+  bid(1, racer, 2);
+  bid(2, racer, 1);
+  assert.equal(room.logs.length, log);
+  assert.equal(view(3).myBudget, 100);
+  assert.equal(view(0).submittedCount, 3);
+  assert.equal(view(0).myBid, null);
+  mgr.rng = () => 0.9;
+  bid(0, racer, 97);
+  const result = events.at(-1).payload.result;
+  assert.deepEqual(result.bids.map(b => b.playerId), players.map(p => p.id));
+  assert.deepEqual(result.bids.map(b => b.tied), [true, false, false, true]);
+  assert.deepEqual(result.bids.map(b => b.won), [false, false, false, true]);
+  assert.equal(result.remainingCount, 3);
+  assert.equal(view(3).myBudget, 3);
+  assert.equal(view(0).myBudget, 100);
+  assert.equal(view(0).attempt, 2);
+  assert.equal(view(0).maxBid, 97);
+  assert.equal(view(3).canBid, false);
+  assert.equal(view(0).revealed.length, 5);
+  assert.throws(() => bid(0, second, 98));
+  assert.throws(() => bid(3, second, 1));
+  assert.throws(() => bid(1, racer, 1));
+  assert.throws(() => bid(0, second, 1, initial.auctionId));
+  bid(0, second, 97);
+  bid(1, second, 96);
+  bid(2, third, 25);
+  assert.equal(view(1).attempt, 3);
+  assert.equal(view(1).myBudget, 100);
+  assert.equal(view(1).eligibleCount, 1);
+  bid(1, fourth, 1);
+  assert.equal(view(0).round, 2);
+  assert.equal(view(0).maxBid, 1);
+  assert.equal(view(3).maxBid, 1);
+  assert.throws(() => bid(0, a.revealed[0], 2));
+  assert.equal(a.pool.length, 32);
+  assert.ok(a.pool.includes(unsold));
+  for (const id of [racer, second, third, fourth]) assert.ok(!a.pool.includes(id));
+  for (let round = 2; round <= 4; round++) {
+    const offered = [...a.revealed];
+    players.forEach((_, i) => bid(i, offered[i], 1));
+  }
+  assert.equal(room.phase, 'LINEUP');
+  assert.equal(a.budgets.get(players[0].id), 0);
+  assert.ok([...room.fg.rosters.values()].every(roster => roster.length === 4));
+  assert.ok([...room.fg.scores.values()].every(score => score === 0));
+});
+
+test('30s expiry assigns random targets for 1, preserves locked bids and exposes one reveal snapshot', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { mgr, events } = makeManager({ fgAuctionRevealMs: 2200, fgPromptTimeoutMs: 30000, rng: () => 0.99 });
+  const { room, players } = setupRoom(mgr, 3);
+  mgr.startGame('sock_0');
+  const view = () => mgr.getViewForPlayer(room, room.hostId).freakGames.auction;
+  const { auctionId, revealed } = view();
+  mgr.dispatchGameAction('sock_0', 'submit_bid', { auctionId, racerId: revealed[0].id, amount: 50 });
+  mgr.handleDisconnect('sock_1');
+  assert.throws(() => mgr.kickPlayer('sock_0', players[1].id));
+  t.mock.timers.tick(29999);
+  assert.equal(view().submittedCount, 1);
+  assert.equal(events.length, 0);
+  t.mock.timers.tick(1);
+  assert.equal(room.phase, 'AUCTION_REVEAL');
+  assert.deepEqual(view().result, events[0].payload.result);
+  assert.deepEqual(view().result.bids.map(b => b.amount), [50, 1, 1]);
+  assert.equal(view().result.bids[1].racerId, revealed.at(-1).id);
+  assert.equal(view().myBudget, 50);
+  t.mock.timers.tick(2200);
+  assert.equal(events.length, 1);
+  assert.equal(view().attempt, 2);
+  assert.equal(view().submittedCount, 0);
+  assert.equal(view().result, null);
+  t.mock.timers.tick(30000);
+  assert.equal(events.at(-1).payload.result.bids[0].amount, 1);
+  assert.equal(events.at(-1).payload.result.remainingCount, 0);
+  mgr.clearAllTimers(room);
+});
+
+test('Reconnect requires a token and restores the same private bid, deadline, budget and purchased racer', t => {
+  const { mgr } = makeManager();
+  const { room, code, players } = setupRoom(mgr, 2);
+  t.after(() => mgr.clearAllTimers(room));
+  mgr.startGame('sock_0');
+  const view = () => mgr.getViewForPlayer(room, players[1].id).freakGames;
+  const first = view().auction;
+  players.forEach((p, i) => mgr.dispatchGameAction(p.socketId, 'submit_bid', {
+    auctionId: first.auctionId, racerId: first.revealed[i].id, amount: 39
+  }));
+  const { auctionId, revealed } = view().auction;
+  mgr.dispatchGameAction('sock_1', 'submit_bid', { auctionId, racerId: revealed[0].id, amount: 17 });
+  const before = structuredClone(view());
+  mgr.handleDisconnect('sock_1');
+  const { nickname, token } = players[1];
+  for (const bad of [null, 'bad']) assert.throws(() => mgr.joinRoom('fake', code, nickname, bad));
+  assert.ok(mgr.joinRoom('new', code, nickname, token).reconnected);
+  assert.deepEqual(view(), before);
+  assert.equal(view().auction.myBudget, 61);
+  assert.equal(view().myRoster[0].id, first.revealed[1].id);
+  assert.equal(view().auction.myBid.amount, 17);
+  assert.equal(mgr.getViewForPlayer(room, room.hostId).freakGames.auction.myBid, null);
+  assert.throws(() => mgr.dispatchGameAction('new', 'submit_bid', { auctionId, racerId: revealed[1].id, amount: 9 }));
+});
+
+test('Bot valuations favor strength, lower the target on rebid, spend earlier and respect reserves', () => {
+  const sample = { auctionId: 'example', round: 1, attempt: 1, myBudget: 100, maxBid: 97,
+    revealed: [RACER_MAP.grandpa_turtle, RACER_MAP.swift_rabbit, RACER_MAP.gambler] };
+  const pick = (changes, rng = () => 0.5, level = 'normal') => botBid({ ...sample, ...changes }, level, rng);
+  assert.equal(pick({}).racerId, 'swift_rabbit');
+  assert.equal(pick({ attempt: 2 }).racerId, 'gambler');
+  assert.deepEqual([100, 66, 38, 16].map((myBudget, i) =>
+    pick({ round: i + 1, myBudget, maxBid: myBudget - (3 - i) }).amount), [34, 28, 22, 16]);
+  const errors = ['easy', 'normal', 'hard'].map(level => {
+    const rng = createSeededRng(400);
+    let error = 0;
+    for (let i = 0; i < 200; i++) {
+      const b = pick({}, rng, level);
+      error += Math.abs(b.amount - 34) + (b.racerId === 'swift_rabbit' ? 0 : 10);
+      assert.equal(pick({ maxBid: 1, myBudget: 4 }, rng, level).amount, 1);
+    }
+    return error;
+  });
+  assert.ok(errors[0] > errors[1] && errors[1] > errors[2]);
+});
+
+for (const count of [2, 6]) {
+  test(count + ' seats: host plus bots complete sealed auction and all four races with abilities', t => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const { mgr, events } = makeManager({
+      rng: createSeededRng(123 + count), fgAuctionRevealMs: 20, botDelayMs: 5
+    });
+    const { room } = mgr.createRoom('host', '主持人', 'freak_games');
+    for (let i = 1; i < count; i++) mgr.addBot('host');
+    mgr.updateSettings('host', { botDifficulty: count === 6 ? 'hard' : 'easy' });
+    mgr.startGame('host');
+    const act = (name, payload) => mgr.dispatchGameAction('host', name, payload);
+    for (let steps = 0; room.status === 'playing' && steps < 1500; steps++) {
+      const fg = room.fg;
+      if (room.phase === 'AUCTION') {
+        const auction = mgr.getViewForPlayer(room, room.hostId).freakGames.auction;
+        if (auction.canBid) act('submit_bid', {
+          auctionId: auction.auctionId, racerId: auction.revealed[0].id, amount: Math.min(22, auction.maxBid)
+        });
+      } else if (room.phase === 'LINEUP' && !fg.lineupSubmissions.has(room.hostId)) {
+        const pick = fg.rosters.get(room.hostId).find(r => !r.used);
+        act('submit_lineup', { racerIds: [pick.racerId] });
+      } else if (room.phase === 'RACE_TURN' && fg.runners[fg.currentRunnerIdx].ownerId === room.hostId) {
+        act('roll_dice');
+      } else if (room.phase === 'ABILITY_PROMPT' && fg.activePrompt.playerId === room.hostId) {
+        act('respond_prompt', { choice: fg.activePrompt.defaultChoice });
+      } else if (room.phase === 'RACE_RESULT') {
+        act('next_race');
+      }
+      t.mock.timers.tick(5);
+    }
+    assert.equal(room.status, 'finished');
+    assert.equal(room.fg.raceHistory.length, 4);
+    const results = events.filter(e => e.payload.kind === 'auction_reveal').map(e => e.payload.result);
+    assert.deepEqual([...new Set(results.map(r => r.round))], [1, 2, 3, 4]);
+    for (const p of room.players) {
+      const roster = room.fg.rosters.get(p.id);
+      assert.equal(roster.length, 4);
+      assert.ok(roster.every(r => r.used));
+      const wins = results.flatMap(r => r.bids).filter(b => b.won && b.playerId === p.id);
+      assert.equal(wins.length, 4);
+      assert.ok(wins.reduce((sum, b) => sum + b.amount, 0) <= 100);
+    }
+    t.diagnostic(JSON.stringify({ seats: count, auctions: results.length, races: room.fg.raceHistory.length,
+      scores: [...room.fg.scores.values()] }));
+  });
+}

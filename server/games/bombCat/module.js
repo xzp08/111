@@ -136,17 +136,40 @@ function clearTimers(room) {
   clearBotTimer(room);
 }
 
+function cardEffect(ctx, effect, stage, playerId, details) {
+  ctx.emitRoom('card_effect', { effect, stage, playerId, ts: Date.now(), ...details });
+}
+
+function resolveCloverEffect(ctx, playerId, outcome, keptCount = 0, returnedCount = 0, position = null) {
+  cardEffect(ctx, 'clover', 'resolved', playerId, { outcome, keptCount, returnedCount, position });
+}
+
+// Expose only the active step's deadline. Neither the safe cards nor the
+// remaining bomb queue belongs to the shared seat display.
+function cloverStatus(room, playerId, serverNow) {
+  const pc = room.pendingClover;
+  if (!pc || pc.playerId !== playerId || room.status !== 'playing') return null;
+  const defusing = room.phase === 'DEFUSE_PENDING' && room.pendingDefuse?.afterDefuse === 'clover';
+  if (!defusing && room.phase !== 'CLOVER_PENDING') return null;
+  const { durationMs, expiresAt } = defusing ? room.pendingDefuse : pc;
+  return { id: pc.id, stage: defusing ? 'defuse' : 'choose', durationMs, expiresAt, serverNow };
+}
+
+function clearSeal(player, ctx) {
+  if (!player?.sealed) return;
+  player.sealed = false;
+  cardEffect(ctx, 'seal', 'resolved', player.id, { turns: 0 });
+}
+
 function advanceTurn(room, nextTurns, ctx) {
-  const prevPlayer = getCurrentPlayer(room);
-  if (prevPlayer && prevPlayer.sealed) {
-    prevPlayer.sealed = false;
-  }
+  clearSeal(getCurrentPlayer(room), ctx);
   const nextIdx = getNextAlivePlayerIndex(room, room.currentPlayerIndex);
   room.currentPlayerIndex = nextIdx;
   const nextPlayer = room.players[nextIdx];
   const bonus = nextPlayer?.extraPendingTurns || 0;
   if (nextPlayer && bonus > 0) {
     nextPlayer.extraPendingTurns = 0;
+    cardEffect(ctx, 'pass_bomb', 'resolved', nextPlayer.id, { turns: bonus });
   }
   room.turnsRemaining = nextTurns + bonus;
   room.botActionsThisTurn = 0;
@@ -163,7 +186,7 @@ function advanceTurn(room, nextTurns, ctx) {
 function consumeTurnOrAdvance(room, ctx) {
   const cur = getCurrentPlayer(room);
   if (cur && cur.sealed) {
-    cur.sealed = false;
+    clearSeal(cur, ctx);
     ctx.addLog(`🔓 ${cur.avatar} ${cur.nickname} 的【封印】已自动解除`, 'info');
   }
   room.turnsRemaining -= 1;
@@ -555,7 +578,7 @@ function startCloverTimer(room, ctx) {
       return;
     }
     const first = room.pendingClover.safeCards[0];
-    completeClover(room, player, first ? first.id : null, 'top', ctx);
+    completeClover(room, player, first ? first.id : null, 'top', ctx, 'timeout');
   }, durationMs);
 }
 
@@ -578,6 +601,7 @@ function continueCloverFlow(room, player, ctx) {
   }
 
   if (pc.safeCards.length === 0) {
+    resolveCloverEffect(ctx, player.id, 'no_safe');
     room.pendingClover = null;
     room.phase = 'PLAYER_TURN';
     startTurnTimer(room, ctx);
@@ -590,12 +614,10 @@ function continueCloverFlow(room, player, ctx) {
   ctx.broadcast();
 }
 
-function completeClover(room, player, keepCardId, putBackPosition, ctx) {
+function completeClover(room, player, keepCardId, putBackPosition, ctx, outcome = 'chosen') {
   const pc = room.pendingClover;
   if (!pc || pc.playerId !== player.id) throw new Error('当前没有待处理的幸运草');
   const pos = putBackPosition === 'bottom' ? 'bottom' : 'top';
-  clearCloverTimer(room);
-
   const safe = [...pc.safeCards];
   let kept = null;
   let returned = [];
@@ -613,6 +635,7 @@ function completeClover(room, player, keepCardId, putBackPosition, ctx) {
     }
   }
 
+  clearCloverTimer(room);
   if (kept) player.hand.push(kept);
   for (const rCard of returned) {
     if (pos === 'top') room.deck.unshift(rCard);
@@ -621,6 +644,7 @@ function completeClover(room, player, keepCardId, putBackPosition, ctx) {
 
   room.pendingClover = null;
   room.phase = 'PLAYER_TURN';
+  resolveCloverEffect(ctx, player.id, outcome, kept ? 1 : 0, returned.length, returned.length ? pos : null);
   ctx.addLog(
     `🍀 ${player.avatar} ${player.nickname} 完成了【幸运草】抉择${
       returned.length > 0 ? `（将 1 张牌放回牌堆${pos === 'top' ? '顶部' : '底部'}）` : ''
@@ -952,7 +976,9 @@ function executeResolvedEffect(room, pending, ctx) {
 
     case 'clover': {
       const count = Math.min(2, room.deck.length);
+      cardEffect(ctx, 'clover', 'applied', actor.id, { actorId: actor.id, drawnCount: count });
       if (count === 0) {
+        resolveCloverEffect(ctx, actor.id, 'empty');
         ctx.addLog(`🍀 牌堆为空，幸运草落空`, 'info');
         room.phase = 'PLAYER_TURN';
         startTurnTimer(room, ctx);
@@ -984,6 +1010,7 @@ function executeResolvedEffect(room, pending, ctx) {
       }
       room.turnsRemaining -= 1;
       target.extraPendingTurns = (target.extraPendingTurns || 0) + 1;
+      cardEffect(ctx, 'pass_bomb', 'applied', target.id, { actorId: actor.id, turns: target.extraPendingTurns });
       ctx.addLog(
         `↪️ ${actor.avatar} ${actor.nickname} 甩锅成功！将 1 次待行动转移给 ${target.avatar} ${target.nickname}（${target.nickname} 下次行动将额外 +${target.extraPendingTurns} 回合）`,
         'warn'
@@ -1007,6 +1034,7 @@ function executeResolvedEffect(room, pending, ctx) {
         break;
       }
       target.sealed = true;
+      cardEffect(ctx, 'seal', 'applied', target.id, { actorId: actor.id, turns: 1 });
       ctx.addLog(
         `🔒 ${actor.avatar} ${actor.nickname} 封印了 ${target.avatar} ${target.nickname}！其下回合不能出功能牌`,
         'warn'
@@ -1135,9 +1163,10 @@ function handleDrawnBomb(room, player, drawn, ctx, { afterDefuse = 'normal', rem
   }
 
   // No defuse -> player explodes!
+  if (afterDefuse === 'clover') resolveCloverEffect(ctx, player.id, 'exploded');
   room.pendingClover = null;
   player.alive = false;
-  player.sealed = false;
+  clearSeal(player, ctx);
   player.extraPendingTurns = 0;
   room.discardPile.push(...player.hand, drawn);
   player.hand = [];
@@ -2065,6 +2094,8 @@ export const bombCatModule = {
           p.id,
           {
             sealed: Boolean(p.sealed),
+            sealTurns: p.sealed ? 1 : 0,
+            clover: cloverStatus(room, p.id, serverNow),
             extraPendingTurns: p.extraPendingTurns || 0
           }
         ])

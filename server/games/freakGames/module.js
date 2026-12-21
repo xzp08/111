@@ -1,3 +1,4 @@
+import { auctionView, botBid, newAuction, openBidding, recordBid, settleBids } from './auction.js';
 import { generateId } from '../../platform/constants.js';
 import {
   EGG_ABILITY_POOL,
@@ -22,7 +23,7 @@ function createInitialState() {
     goldCounts: new Map(), // playerId -> number
     silverCounts: new Map(), // playerId -> number
     rosters: new Map(), // playerId -> [{ racerId, used, satOutLastRace, pickedBatch }]
-    draft: null, // { pool, batchIndex, totalBatches, batchSize, revealed, pickOrder, pickCursor }
+    auction: null,
     raceIndex: 0, // 0..3
     track: getTrackDefinition(RACE_TRACK_TYPES[0]),
     picksPerRace: 1,
@@ -187,99 +188,51 @@ function setPhaseTimer(room, ctx, durationMs, onExpire) {
   }, durationMs);
 }
 
-// ==================== PHASE 1: SNAKE DRAFT ====================
+// ==================== PHASE 1: SEALED AUCTION ====================
 
-function buildSnakeOrder(players) {
-  const forward = players.map((p) => p.id);
-  const backward = [...forward].reverse();
-  return [...forward, ...backward];
+function startBidding(room, ctx) {
+  const a = room.fg.auction;
+  openBidding(a, ctx.rng);
+  room.phase = 'AUCTION';
+  const title = a.attempt === 1 ? '密封竞拍' : `第 ${a.attempt - 1} 次补选`;
+  ctx.addLog(`🔨 第 ${a.round}/${TOTAL_RACES} 轮${title}，${a.eligible.length} 人出价。`, 'system');
+  setPhaseTimer(room, ctx, getPromptTimeout(room, ctx), () => revealBids(room, ctx));
 }
 
-function startDraftBatch(room, ctx, batchIndex) {
+function revealBids(room, ctx) {
   const fg = room.fg;
-  const seated = getSeatedPlayers(room);
-  const batchSize = seated.length * 2;
-  const revealed = fg.draft.pool.splice(0, batchSize);
-  fg.draft.batchIndex = batchIndex;
-  fg.draft.batchSize = batchSize;
-  fg.draft.revealed = revealed;
-  fg.draft.pickOrder = buildSnakeOrder(seated);
-  fg.draft.pickCursor = 0;
-
-  room.phase = 'DRAFT';
-  const curId = fg.draft.pickOrder[0];
-  const curPlayer = seated.find((p) => p.id === curId);
-  ctx.addLog(
-    `📋 选秀第 ${batchIndex + 1}/${fg.draft.totalBatches} 批公开 ${batchSize} 名选手，请 ${curPlayer?.nickname || ''} 率先挑选！`,
-    'system'
-  );
-  scheduleDraftTimer(room, ctx);
-}
-
-function scheduleDraftTimer(room, ctx) {
-  const fg = room.fg;
-  if (room.phase !== 'DRAFT' || !fg.draft) return;
-  const curPlayerId = fg.draft.pickOrder[fg.draft.pickCursor];
-  if (!curPlayerId) return;
-  const timeout = getPromptTimeout(room, ctx);
-  setPhaseTimer(room, ctx, timeout, () => {
-    if (room.phase !== 'DRAFT' || !fg.draft) return;
-    const activeId = fg.draft.pickOrder[fg.draft.pickCursor];
-    if (activeId !== curPlayerId) return;
-    const autoRacer = fg.draft.revealed[0];
-    if (autoRacer) {
-      performDraftPick(room, activeId, autoRacer, ctx, true);
-    }
-  });
-}
-
-function performDraftPick(room, playerId, racerId, ctx, isAuto = false) {
-  const fg = room.fg;
-  if (room.phase !== 'DRAFT' || !fg.draft) {
-    throw new Error('当前不是选秀阶段');
-  }
-  const expectedId = fg.draft.pickOrder[fg.draft.pickCursor];
-  if (playerId !== expectedId) {
-    throw new Error('还没轮到你选秀');
-  }
-  const idx = fg.draft.revealed.indexOf(racerId);
-  if (idx === -1) {
-    throw new Error('该选手不在当前可选池中');
-  }
-
-  fg.draft.revealed.splice(idx, 1);
-  const roster = fg.rosters.get(playerId) || [];
-  roster.push({
-    racerId,
-    used: false,
-    satOutLastRace: false,
-    pickedBatch: fg.draft.batchIndex + 1
-  });
-  fg.rosters.set(playerId, roster);
-
-  const player = room.players.find((p) => p.id === playerId);
-  const def = RACER_MAP[racerId];
-  ctx.addLog(
-    `🏅 ${player?.avatar || ''} ${player?.nickname || ''} ${isAuto ? '（超时自动）' : ''}选中了【${def?.name || racerId}】`,
-    'info'
-  );
-
-  fg.draft.pickCursor += 1;
+  const a = fg.auction;
+  clearTimer(fg.timers, 'bot');
   clearPhaseAndPromptTimers(room);
+  room.phase = 'AUCTION_REVEAL';
+  const result = settleBids(a, fg.rosters, ctx.rng);
+  ctx.addLog(`🔨 揭晓！${result.bids.length - result.remainingCount} 名选手成交，${result.remainingCount} 人需补选。`, 'highlight');
+  emitEvent(room, ctx, { kind: 'auction_reveal', result });
 
-  if (fg.draft.pickCursor >= fg.draft.pickOrder.length) {
-    if (fg.draft.batchIndex + 1 < fg.draft.totalBatches) {
-      startDraftBatch(room, ctx, fg.draft.batchIndex + 1);
+  function advance() {
+    if (a.eligible.length || a.round < TOTAL_RACES) {
+      startBidding(room, ctx);
     } else {
-      fg.draft = null;
-      ctx.addLog('✅ 全员选秀完成！准备进入第 1 场秘密派人。', 'highlight');
+      fg.auction = null;
+      ctx.addLog('✅ 竞拍完成，每人获得 4 名选手。剩余金币作废。', 'highlight');
       beginLineupPhase(room, ctx);
     }
-  } else {
-    scheduleDraftTimer(room, ctx);
+    ctx.broadcast();
   }
+  const duration = ctx.options.fgAuctionRevealMs ?? 2200;
+  if (duration === 0) return advance();
+  setPhaseTimer(room, ctx, duration, advance);
+  ctx.broadcastOnly();
+}
 
-  ctx.broadcast();
+function submitBid(room, ctx, playerId, payload) {
+  const fg = room.fg;
+  if (room.phase !== 'AUCTION' || !fg.phaseTimer || Date.now() >= fg.phaseTimer.expiresAt) {
+    throw new Error('当前竞拍已截止');
+  }
+  recordBid(fg.auction, playerId, payload);
+  if (fg.auction.bids.size === fg.auction.eligible.length) revealBids(room, ctx);
+  else ctx.broadcastOnly();
 }
 
 // ==================== PHASE 2: SECRET LINEUP ====================
@@ -288,7 +241,7 @@ function beginLineupPhase(room, ctx) {
   const fg = room.fg;
   clearPhaseAndPromptTimers(room);
   const seated = getSeatedPlayers(room);
-  fg.picksPerRace = seated.length === 2 ? 2 : 1;
+  fg.picksPerRace = 1;
   fg.track = getTrackDefinition(RACE_TRACK_TYPES[fg.raceIndex] || 'calm');
   fg.lineupSubmissions = new Map();
   fg.runners = [];
@@ -362,7 +315,7 @@ function revealLineupAndStartPreRace(room, ctx) {
   const seated = getSeatedPlayers(room);
   const runners = [];
 
-  // Interleave rounds for 2p so turns alternate P1_a, P2_a, P1_b, P2_b
+  // Reveal in seat order regardless of submission order.
   for (let slot = 0; slot < fg.picksPerRace; slot++) {
     for (const p of seated) {
       const picks = fg.lineupSubmissions.get(p.id) || [];
@@ -1724,8 +1677,8 @@ function advanceAfterRaceResult(room, ctx) {
 export const freakGamesModule = {
   id: 'freak_games',
   name: '怪咖运动会',
-  subtitle: '2–6 人蛇形选秀欢乐竞速',
-  description: '36 名原创怪咖选手、蛇形选秀、秘密派人与四场平稳/狂野赛道大乱斗，累计总分夺冠！',
+  subtitle: '2–6 人密封竞拍欢乐竞速',
+  description: '36 名原创怪咖选手、密封竞拍、秘密派人与四场平稳/狂野赛道大乱斗，累计总分夺冠！',
   icon: '🏆🏃',
   badge: '2–6 人 · 欢乐竞速',
   minPlayers: 2,
@@ -1734,7 +1687,18 @@ export const freakGamesModule = {
   comingSoon: false,
   supportsBots: true,
   supportsDebug: true,
+  requiresSeatToken: true,
+  onPlayerKickedMidGame() {
+    throw new Error('运动会保留离线座位，超时由服务端代选');
+  },
   settingsSchema: [
+    {
+      key: 'botDifficulty', label: '竞拍电脑难度',
+      options: [
+        { value: 'easy', label: '简单' }, { value: 'normal', label: '普通' },
+        { value: 'hard', label: '困难' }
+      ]
+    },
     {
       key: 'abilitiesEnabled',
       label: '✨ 选手能力',
@@ -1763,6 +1727,7 @@ export const freakGamesModule = {
 
   getDefaultSettings(options = {}) {
     return {
+      botDifficulty: 'normal',
       abilitiesEnabled: options.fgAbilitiesEnabled ?? true,
       promptTimeoutMs: options.fgPromptTimeoutMs ?? DEFAULT_PROMPT_TIMEOUT_MS,
       fastAnim: false,
@@ -1771,6 +1736,10 @@ export const freakGamesModule = {
   },
 
   updateSettings(room, patch = {}) {
+    if (patch.botDifficulty !== undefined) {
+      if (!['easy', 'normal', 'hard'].includes(patch.botDifficulty)) throw new Error('无效的竞拍难度');
+      room.settings.botDifficulty = patch.botDifficulty;
+    }
     if (patch.abilitiesEnabled !== undefined) {
       room.settings.abilitiesEnabled = Boolean(patch.abilitiesEnabled);
     }
@@ -1821,26 +1790,9 @@ export const freakGamesModule = {
       fg.rosters.set(p.id, []);
     }
 
-    const pool = shuffleArray(
-      RACERS.map((r) => r.id),
-      ctx.rng
-    );
-    const totalBatches = seated.length === 2 ? 4 : 2;
-    fg.draft = {
-      pool,
-      batchIndex: 0,
-      totalBatches,
-      batchSize: seated.length * 2,
-      revealed: [],
-      pickOrder: [],
-      pickCursor: 0
-    };
-
-    ctx.addLog(
-      `🏟️ 《怪咖运动会》第 ${room.roundNumber} 届开幕！${seated.length} 名选手进入蛇形选秀（共 ${totalBatches} 批，每人 ${totalBatches * 2} 名选手）`,
-      'highlight'
-    );
-    startDraftBatch(room, ctx, 0);
+    fg.auction = newAuction(seated);
+    ctx.addLog('🏟️ 怪咖运动会开幕！每人 100 金币，4 轮竞拍，每轮竞得 1 名选手。', 'highlight');
+    startBidding(room, ctx);
   },
 
   handleAction(room, player, actionName, payload = {}, ctx) {
@@ -1854,8 +1806,8 @@ export const freakGamesModule = {
     room.lastActivityAt = Date.now();
 
     switch (actionName) {
-      case 'draft_pick':
-        performDraftPick(room, player.id, payload.racerId, ctx, false);
+      case 'submit_bid':
+        submitBid(room, ctx, player.id, payload);
         return { ok: true };
 
       case 'submit_lineup':
@@ -1912,6 +1864,7 @@ export const freakGamesModule = {
       }
 
       case 'debug_action': {
+        if (fg.auction) throw new Error('竞拍期间不可调试');
         if (room.hostId !== player.id) {
           throw new Error('只有房主可以使用调试指令');
         }
@@ -1979,15 +1932,6 @@ export const freakGamesModule = {
         ctx.broadcastOnly();
         return { ok: true };
       }
-      case 'auto_finish_draft': {
-        while (room.phase === 'DRAFT' && fg.draft) {
-          const curId = fg.draft.pickOrder[fg.draft.pickCursor];
-          const pick = fg.draft.revealed[0];
-          if (!curId || !pick) break;
-          performDraftPick(room, curId, pick, ctx, true);
-        }
-        return { ok: true };
-      }
       case 'spread_demo': {
         if (fg.runners.length >= 2) {
           fg.track = getTrackDefinition('wild');
@@ -2036,15 +1980,17 @@ export const freakGamesModule = {
       }, delay);
     };
 
-    if (room.phase === 'DRAFT' && fg.draft) {
-      const curId = fg.draft.pickOrder[fg.draft.pickCursor];
-      const cur = room.players.find((p) => p.id === curId);
-      if (cur && cur.isBot && fg.draft.revealed.length > 0) {
-        schedule(() => {
-          const pick = fg.draft.revealed[Math.floor(ctx.rng() * fg.draft.revealed.length)];
-          if (pick) performDraftPick(room, cur.id, pick, ctx, false);
-        });
-      }
+    if (room.phase === 'AUCTION') {
+      const a = fg.auction;
+      const bots = getSeatedPlayers(room).filter(p => p.isBot && a.eligible.includes(p.id));
+      const id = a.auctionId;
+      if (bots.length) schedule(() => {
+        for (const bot of bots) {
+          if (room.phase !== 'AUCTION' || a.auctionId !== id || Date.now() >= fg.phaseTimer.expiresAt) return;
+          const bid = botBid(auctionView(a, bot.id), room.settings.botDifficulty, ctx.rng);
+          submitBid(room, ctx, bot.id, bid);
+        }
+      });
       return;
     }
 
@@ -2091,23 +2037,6 @@ export const freakGamesModule = {
     const fg = room.fg || createInitialState();
     const seated = getSeatedPlayers(room);
     const standings = getStandings(room);
-
-    const draftView =
-      room.phase === 'DRAFT' && fg.draft
-        ? {
-            batchIndex: fg.draft.batchIndex,
-            totalBatches: fg.draft.totalBatches,
-            batchSize: fg.draft.batchSize,
-            revealed: fg.draft.revealed.map((id) => RACER_MAP[id]).filter(Boolean),
-            pickOrder: fg.draft.pickOrder.map((pid) => {
-              const p = seated.find((x) => x.id === pid);
-              return { id: pid, nickname: p?.nickname || '', avatar: p?.avatar || '🤖' };
-            }),
-            pickCursor: fg.draft.pickCursor,
-            currentPickerId: fg.draft.pickOrder[fg.draft.pickCursor] || null,
-            direction: fg.draft.pickCursor < seated.length ? 'forward' : 'reverse'
-          }
-        : null;
 
     const myRoster = (fg.rosters.get(playerId) || []).map((e) => ({
       ...e,
@@ -2201,7 +2130,7 @@ export const freakGamesModule = {
         allTrackTypes: RACE_TRACK_TYPES,
         picksPerRace: fg.picksPerRace,
         lastGoldRacerName: fg.lastGoldRacerName,
-        draft: draftView,
+        auction: auctionView(fg.auction, playerId),
         myRoster,
         rosterCounts,
         submittedCount: fg.lineupSubmissions.size,
