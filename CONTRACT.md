@@ -26,7 +26,7 @@
 - **C2S 回调（Ack）统一格式**：
   - 成功：`{ ok: true, ...result }`
   - 失败：`{ ok: false, error: string }`
-- **53 个业务事件**，其中客户端 → 服务端 22 个，服务端 → 客户端 31 个。以服务端实际注册和发出的自定义事件为准。内置 `disconnect` 与仅前端预留的 `kicked` 单列。Ack、子动作和生命周期回调均不重复计数。
+- **54 个业务事件**，其中客户端 → 服务端 22 个，服务端 → 客户端 32 个。以服务端实际注册和发出的自定义事件为准。内置 `disconnect` 与仅前端预留的 `kicked` 单列。Ack、子动作和生命周期回调均不重复计数。
 - `io.on('connection', socket)` 是服务端建连回调，客户端 `connect` 无参数。断开时两端本地触发 `disconnect(reason, details?)`，项目忽略参数，服务端标记离线。三者均由 Socket.IO 管理，无业务 Ack。
 - 客户端在 `public/app.js` 监听 `kicked`，预期 `{ message?: string }`，当前无服务端发送点。`game_over` 有服务端广播，当前前端未直接监听，终局状态也在 `room_state` 中。
 - `?` 表示字段可省略，`null` 表示显式空值。ID、昵称、房间码、会话 token 均为字符串。时间戳和时长均为毫秒。无参数请求传 `{}`，Ack 额外字段为空时成功只返回 `{ ok: true }`。
@@ -39,8 +39,8 @@
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
-| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会和第六桶对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
+| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" \| "castle_trap" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
+| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会、第六桶和城堡陷阱赛对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
 | 5 | `update_settings` | 按下表直接提交设置补丁 | `{ settings }` | 房主在等待室修改房间设置 |
@@ -62,6 +62,7 @@
 | `bomb_cat` | `turnTimeoutMs` 为 30000 或 60000，`nopeWindowMs` 为 3000 或 5000，`expansionEnabled` 和 `fastMode` 为布尔值 | 同左四个键 |
 | `avalon` | 界面列出 `pace` 的 `standard` 和 `fast`，当前模块未实现平台调用的 `updateSettings`，提交会收到失败 Ack | 状态含 `pace, proposeTimeoutMs, voteTimeoutMs, questTimeoutMs, assassinateTimeoutMs` |
 | `freak_games` | `abilitiesEnabled` 和 `fastAnim` 为布尔值，`promptTimeoutMs` 为 15000 或 30000，`animSpeed` 为 1 或 2，`botDifficulty` 为 `easy`、`normal`（默认）或 `hard` | 同左五个键，`animSpeed` 未列入选项表 |
+| `castle_trap` | `botDifficulty` 可选 easy、normal（默认）、hard | `{ botDifficulty }` |
 | `sixth_barrel` | `mode` 取 `single`（默认单局）或 `series`（66 分连赛），`botDifficulty` 取 `easy`、`normal`（默认）或 `hard` | `{ mode, botDifficulty }` |
 | `banquet_bell` | `botDifficulty` 为 `easy`、`normal`（默认）或 `hard`，仅房主在等待室可改 | `{ botDifficulty }` |
 
@@ -73,7 +74,7 @@
 
 #### 游戏动作参数
 
-按游戏共有 26 个处理分支，含两个同名的 `debug_action`。其中 25 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
+按游戏共有 28 个处理分支，含两个同名的 `debug_action`。其中 27 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
 
 **A. 拆弹猫（`bomb_cat`，8 个）**
 - `play_cards`：`{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }`
@@ -130,6 +131,11 @@
 
 调试仅限非生产进程显式设置 `SIXTH_BARREL_DEBUG=1`，或非生产测试服务器传 `sixthBarrelDebug: true`。配置只用在下一次开局的首副牌，座位或房主变化即作废。只公开是否配置，日志、目录、settings 和 Ack 均不含预设内容。
 
+**F. 城堡陷阱赛（castle_trap，2 个）**
+
+- trap_place { round, attempt, kind, x, y }。轮次从 1 开始，首选 attempt=0，补选为 1。只能提交本人卡组三选一，整数格，不能重叠已有机关或进入保护区。按服务端接收顺序裁决，冲突者仅可补选一次，超时随机合法放置，无空位跳过。
+- trap_input { round, seq, dir, jump }。seq 为本轮递增正整数，dir 为 -1、0、1，jump 为布尔按下沿。仅竞速中有效，按键变化即时发送，持续输入定期续传，350ms 无输入停走。位置、死亡、完赛和得分均由服务端计算。
+
 ### 3.3 拆弹猫兼容直连别名（8 个）
 
 这 8 个事件按当前房间游戏分派，直接提交下表对象。成功 Ack 仅含 `ok: true`，包括直发的 `draw_card`。拆弹猫客户端目前使用这些直连事件。
@@ -160,7 +166,7 @@
 
 ---
 
-## 4. Server → Client（S2C）事件清单（共 31 个）
+## 4. Server → Client（S2C）事件清单（共 32 个）
 
 ### 4.1 平台共享事件（3 个）
 
@@ -245,6 +251,12 @@
 
 ---
 
+### 4.6 城堡陷阱赛（1 个）
+
+| 序号 | 事件 | 范围 | 字段 |
+|---|---|---|---|
+| 54 | trap_frame | 竞速房间约 20 Hz | 与 5.7 的 frame 相同，客户端按轮次和 tick 丢弃旧帧 |
+
 ## 5. `room_state` 权威视角数据结构
 
 ### 5.1 平台基础字段（所有游戏共有）
@@ -257,7 +269,7 @@ type Seat = {
   alive: boolean, spectator: boolean, isBot: boolean, isHost: boolean
 }
 type RoomBase = {
-  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell' | 'sixth_barrel',
+  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell' | 'sixth_barrel' | 'castle_trap',
   gameName: string, gameIcon: string, themeClass: string,
   status: 'lobby' | 'playing' | 'finished', phase: string, roundNumber: number,
   hostId: string, winnerId: string | null,
@@ -397,3 +409,13 @@ type RoomBase = {
 - 罚分按优先级取第一项，55 为 7，11 的倍数为 5，10 的倍数为 3，5 的倍数为 2，其余为 1。第 10 轮处理完才结算。连赛无人累计达到 66 时进入 `DEAL_END`，3 秒后重新发牌，只清本副分。单局或连赛达线进入 `GAME_OVER`，复用 `game_over` 的 `winnerTeam: "champion"`，reason 为 single 或 series，全部赢家取终局状态。
 - 电脑只读自己的手牌与公开信息。简单随机出牌，普通优先不吃排并避开接近满排的区间，困难按未见牌的插牌概率选择期望罚分最低的牌。三档自选排都取最低罚分。
 - 前端用状态变化驱动现有 `PlatformSFX`。发牌用 deal，揭晓用 playCard，吃排用 drawCard，表情和终局由平台播放。重连直接渲染快照，不重放已完成动作。
+
+### 5.7 城堡陷阱赛（castle_trap）
+
+2–4 人，城堡屋顶。顶层 serverNow 为服务端毫秒时间。phase 依次为 BUILD（30 秒）、可选 RETRY（8 秒）、REVEAL（2 秒）、RACE（最多 60 秒，首达后最多再跑 10 秒）、SCORE（4 秒）或 GAME_OVER。castleTrap 在大厅为 null，对局、重连和终局字段如下。
+
+- round 当前轮次，deadlineAt 阶段截止时间戳（终局为 null），target 目标 10 分。
+- cards 本人可选种类数组，kind 为 platform、spring、spikes、pendulum、ice、vanish。myPick 为本人 {kind,x,y} 或 null。submittedCount / requiredCount 为本阶段提交总数 / 应交总数。揭晓前不含他人选择、状态、时间或点名日志。补选只公开首批成功落地的机关。
+- tiles 跨轮保留的 {id,owner,kind,x,y,round} 数组，owner 是座位玩家 ID。坐标单位为格，左上原点，向右向下为正。屋顶地形和保护区由 trapPhysics.js 统一定义。
+- scores 按座位排序，每项 {id,total,finish,bonus,traps,kills}，依次为玩家 ID、累计分、本轮完赛分、首达分、有效陷阱分、击杀次数。每轮结算完赛 +3、首达 +1，每坑死对手一次 +1，全部或无人完赛时陷阱分归零。累计达到目标且独占第一时 game_over 的 winnerTeam 为 champion，winnerId 指向冠军，否则继续。
+- frame 为 {round,tick,deadlineAt,runners,broken}。tick 是本轮 60 Hz 物理帧，broken 为消失砖 ID 到消失帧的映射，180 帧后恢复。runners 每项 {id,x,y,vx,vy,ground,wall,grace,buffer,seq,deaths,rank}，坐标为脚底中心，速度为格/秒，ground 为落地布尔值，wall 为贴墙方向，grace 和 buffer 为离地宽限及跳跃缓存帧数，seq 为已处理输入序号，rank 为到达名次（未到为 0）。断线不清空席位，恢复时从当前快照接续。
