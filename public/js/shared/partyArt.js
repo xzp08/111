@@ -419,6 +419,7 @@
 
   const figures = { bomb_cat: kitten, avalon: knight, freak_games: rabbit, banquet_bell: bell, sixth_barrel: barrel, locked: mystery };
   function art(id, prefix, full) {
+    if (id === 'castle_trap') return window.TrapArt.cover(full);
     if (!Object.hasOwn(figures, id)) id = 'locked';
     const key = 'party_' + String(prefix).replace(/[^\w-]/g, '_') + '_';
     const defs = [];

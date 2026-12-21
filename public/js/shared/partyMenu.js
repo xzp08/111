@@ -6,6 +6,7 @@
     avalon: ['圆桌骑士', '烧脑', 30, '最会说服你的人，也许是刺客。', '小骑士'],
     freak_games: ['怪咖运动会', '欢乐', 20, '选好怪咖小队，跑出离谱冠军！', '飞毛腿'],
     banquet_bell: ['宴会抢铃', '反应', 10, '同种果实正好五个，快抢铃！', '金铃'],
+    castle_trap: ['城堡陷阱赛', '动作', 5, '一起造机关，谁能先夺旗？', '工匠狸'],
     sixth_barrel: ['第六桶', '烧脑', 15, '按大小排队，别让第六桶落到自己手里！', '橡木桶']
   };
   const ids = Object.keys(games);
@@ -125,9 +126,9 @@
       crew.style.transform = 'translate3d('+x+'px,'+y+'px,0)';
       frame = done ? 0 : requestAnimationFrame(pan);
     }
-    crew.innerHTML = ids.map((id,i) =>
+    crew.innerHTML = ids.filter(id => id !== 'castle_trap').map((id,i) =>
       `<div class="pm-pal" style="--i:${i}">${mascot(id, 'pal'+i)}</div>`).join('');
-    $('pm-avatars').innerHTML = ids.map((id,i) =>
+    $('pm-avatars').innerHTML = ids.filter(id => id !== 'castle_trap').map((id,i) =>
       `<button data-avatar="${id}" aria-label="${games[id][4]}" title="${games[id][4]}">${mascot(id,'avatar'+i)}</button>`).join('');
     function profile() {
       const name = nick.value.trim() || initialName;
@@ -214,6 +215,7 @@
         try { sessionStorage.setItem('party_active_round', key); } catch {}
         write('recent', id);
       }
+      if (id === 'castle_trap') return;
       if (status !== 'finished' || playedRound !== key) return;
       const records = read('records', {});
       if (records[key]) return;
@@ -227,7 +229,7 @@
     }
     function showRecords() {
       const results = Object.values(read('records', {}));
-      $('pm-wall').innerHTML = ids.map((id, i) => {
+      $('pm-wall').innerHTML = ids.filter(id => id !== 'castle_trap').map((id, i) => {
         const played = results.filter(r => r.id === id);
         const wins = played.filter(r => r.won).length;
         const rate = played.length ? Math.round(wins*100/played.length)+'%' : '—';

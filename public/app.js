@@ -190,6 +190,7 @@
 
   function getSeatAnchorElement(playerId) {
     if (!roomState || !playerId) return null;
+    if (roomState.gameType === 'castle_trap') return document.querySelector(`#trap-root [data-player-id="${playerId}"]`);
     if (roomState.gameType === 'sixth_barrel') {
       return document.querySelector(`#barrel-game-root [data-player-id="${playerId}"]`);
     }
@@ -207,6 +208,7 @@
     getState: () => roomState,
     emitAsync,
     emitGameAction,
+    sendTrapInput: data => { if (socket.connected) socket.emit('game_action', { action: 'trap_input', ...data }); },
     getClockOffset: () => serverClockOffsetMs,
     isDebugQuery: () => IS_DEBUG_QUERY,
     getSeatAnchorElement,
@@ -241,6 +243,10 @@
 
   // ==================== RULES CONTENT PER GAME ====================
   function getRulesContent(gameId) {
+    if (gameId === 'castle_trap') return {
+      title: '城堡陷阱赛 · 屋顶工匠大赛',
+      html: gameCatalog.find(g => g.id === gameId)?.rulesHtml || '布置机关，跳过屋顶，抢先夺旗！'
+    };
     if (gameId === 'sixth_barrel') {
       return {
         title: '🛢️ 第六桶 · 玩法说明',
@@ -427,7 +433,7 @@
 
   async function handleLeaveRoom() {
     if (
-      (roomState?.gameType === 'avalon' || roomState?.gameType === 'sixth_barrel') &&
+      (['avalon', 'sixth_barrel', 'castle_trap'].includes(roomState?.gameType)) &&
       roomState.status === 'playing' &&
       !roomState.me?.spectator
     ) {
@@ -951,6 +957,7 @@
 
   // Forward game-specific real-time FX/private socket events to active client
   const GAME_SOCKET_EVENTS = [
+    'trap_frame',
     // Bomb Cat events
     'future_peek',
     'card_played',
