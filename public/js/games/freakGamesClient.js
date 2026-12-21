@@ -100,6 +100,19 @@
       this.clockInterval = null;
       this.lastTickSec = null;
 
+      // Sealed Auction UI State (Presentation-only; server is authoritative)
+      this.auctionRefs = null;
+      this.auctionFxTimers = UI.createEffectTimers();
+      this.activeAuctionId = null;
+      this.selectedAuctionRacerId = null;
+      this.auctionBidAmount = 10;
+      this.isSubmittingBid = false;
+      this.lastRevealedAuctionId = null;
+      this.hasSeenAuctionState = false;
+      this.lastAuctionCardsSig = '';
+      this.lastAuctionRevealSig = '';
+      this.lastAuctionBudget = null;
+
       // Presentation preferences
       this.lowPower = loadBoolPref(LOW_POWER_KEY, false);
       this.localSpeed = loadSpeedPref(); // 1 or 2
@@ -191,6 +204,8 @@
         this.stageOverlay.replaceChildren();
       }
       this.stageRefs?.centerDiceWrap?.classList.add('hidden');
+      this.auctionFxTimers?.clear();
+      this.auctionRefs?.fxLayer?.replaceChildren();
       this.stopClock();
       this.stopCameraLoop();
       this.detachViewportListeners();
@@ -216,6 +231,16 @@
       this.lastLineupRaceKey = '';
       this.mountedMode = null;
       this.mountedRaceKey = '';
+      this.auctionRefs = null;
+      this.activeAuctionId = null;
+      this.selectedAuctionRacerId = null;
+      this.auctionBidAmount = 10;
+      this.isSubmittingBid = false;
+      this.lastRevealedAuctionId = null;
+      this.hasSeenAuctionState = false;
+      this.lastAuctionCardsSig = '';
+      this.lastAuctionRevealSig = '';
+      this.lastAuctionBudget = null;
       this.visualPos.clear();
       this.runnerEls.clear();
       this.minimapDotEls.clear();
@@ -295,6 +320,12 @@
         inlineTimer.classList.toggle('is-urgent', sec <= 10);
       }
 
+      const auctionTimer = this.auctionRefs?.timerPill;
+      if (auctionTimer) {
+        auctionTimer.textContent = `⏱️ ${sec}s`;
+        auctionTimer.classList.toggle('is-urgent', sec <= 10);
+      }
+
       const promptTimer = document.getElementById('fg-prompt-timer');
       if (promptTimer && fg.activePrompt) {
         promptTimer.textContent = `⏱️ ${sec}s`;
@@ -304,7 +335,7 @@
       if (sec <= 10 && sec > 0 && sec !== this.lastTickSec) {
         this.lastTickSec = sec;
         const isMyTurn =
-          (state.phase === 'DRAFT' && fg.draft?.currentPickerId === state.me?.id) ||
+          (state.phase === 'AUCTION' && Boolean(fg.auction?.canBid)) ||
           (state.phase === 'LINEUP' && !fg.myLineup) ||
           (state.phase === 'RACE_TURN' && fg.runners.some((r) => r.isCurrent && r.ownerId === state.me?.id)) ||
           (state.phase === 'ABILITY_PROMPT' && fg.activePrompt?.isMine);
@@ -327,6 +358,10 @@
 
     onSocketEvent(eventName, payload) {
       if (eventName === 'fg_event' && payload) {
+        if (payload.kind === 'auction_reveal' && payload.result) {
+          this.triggerAuctionRevealFxIfNeeded(payload.result, this.host?.getState?.());
+          return;
+        }
         this.animQueue.push(payload);
         if (this.animQueue.length > 24) {
           // Keep newest events & snap older visual positions cleanly
@@ -1338,7 +1373,11 @@
       const scheduleHtml = (fg.allMedalPoints || [])
         .map((m, idx) => {
           const tType = fg.allTrackTypes[idx];
-          const isCur = idx === fg.raceIndex && state.status === 'playing' && state.phase !== 'DRAFT';
+          const isCur =
+            idx === fg.raceIndex &&
+            state.status === 'playing' &&
+            state.phase !== 'AUCTION' &&
+            state.phase !== 'AUCTION_REVEAL';
           const isDone = idx < fg.raceHistory.length;
           return `
             <div class="fg-race-pill${isCur ? ' is-active' : ''}${isDone ? ' is-done' : ''}">
@@ -1378,7 +1417,6 @@
             .map((n) => `<button type="button" class="btn btn-debug btn-xs" data-fg-debug-roll="${n}">骰=${n}</button>`)
             .join('')}
           ${fg.forcedRollsCount > 0 ? `<span style="color:#fde047;">队列:${fg.forcedRollsCount}</span>` : ''}
-          ${state.phase === 'DRAFT' ? `<button type="button" class="btn btn-debug btn-xs" data-fg-debug-cmd="auto_finish_draft">⏭️ 自动选秀</button>` : ''}
           ${inRace ? `<button type="button" class="btn btn-debug btn-xs" data-fg-debug-track="${isWild ? 'calm' : 'wild'}">${isWild ? '🌿 切平稳' : '🔥 切狂野'}</button>` : ''}
           ${inRace ? `<button type="button" class="btn btn-debug btn-xs" data-fg-debug-cmd="spread_demo">📏 拉开差距</button>` : ''}
           ${inRace ? `<button type="button" class="btn btn-debug btn-xs" data-fg-debug-cmd="finish_demo">🏁 近终点</button>` : ''}
@@ -1396,7 +1434,12 @@
       this.root.classList.toggle('fg-low-power', this.lowPower);
 
       if (this.gameAliveBadge) {
-        this.gameAliveBadge.textContent = `第 ${fg.raceNumber}/${fg.totalRaces} 场 · ${fg.track?.name || ''}`;
+        if ((state.phase === 'AUCTION' || state.phase === 'AUCTION_REVEAL') && fg.auction) {
+          const a = fg.auction;
+          this.gameAliveBadge.textContent = `🔨 密封竞拍 · 第 ${a.round}/${a.totalRounds} 轮${a.attempt > 1 ? ` · 补选 #${a.attempt - 1}` : ''}`;
+        } else {
+          this.gameAliveBadge.textContent = `第 ${fg.raceNumber}/${fg.totalRaces} 场 · ${fg.track?.name || ''}`;
+        }
       }
 
       if (fg.racersCatalog) {
@@ -1409,6 +1452,9 @@
         this.selectedLineupIds = [];
       }
 
+      const isAuctionPhase =
+        (state.phase === 'AUCTION' || state.phase === 'AUCTION_REVEAL') && Boolean(fg.auction);
+
       const isRaceScene =
         (state.phase === 'PRE_RACE' ||
           state.phase === 'RACE_TURN' ||
@@ -1418,7 +1464,16 @@
         Array.isArray(fg.runners) &&
         fg.runners.length > 0;
 
-      if (isRaceScene) {
+      if (isAuctionPhase) {
+        this.stopCameraLoop();
+        this.detachViewportListeners();
+        this.exitSceneFullscreen(false);
+        this.mountedRaceKey = '';
+        this.stageRefs = null;
+        this.renderPersistentAuctionScene(state, fg, meId);
+      } else if (isRaceScene) {
+        this.auctionRefs = null;
+        this.auctionFxTimers?.clear();
         this.renderPersistentRaceScene(state, fg, meId, isHost, showDebug);
       } else {
         this.stopCameraLoop();
@@ -1427,13 +1482,12 @@
         this.mountedMode = 'other';
         this.mountedRaceKey = '';
         this.stageRefs = null;
+        this.auctionRefs = null;
+        this.auctionFxTimers?.clear();
 
         const hudHtml = `<div class="fg-hud-bar">${this.buildHudHtml(state, fg, meId)}</div>`;
         const debugHtml = showDebug ? this.renderDebugBarHtml(state, fg) : '';
-        const mainHtml =
-          state.phase === 'DRAFT'
-            ? this.renderDraftHtml(state, fg, meId)
-            : this.renderLineupHtml(state, fg, meId);
+        const mainHtml = this.renderLineupHtml(state, fg, meId);
 
         this.root.innerHTML = `${hudHtml}${debugHtml}${mainHtml}`;
         this.bindNonRaceEvents(state, fg);
@@ -2052,55 +2106,594 @@
       }
     },
 
-    // ==================== DRAFT & LINEUP RENDERERS (PRESERVED) ====================
+    // ==================== SEALED RACER AUCTION (PERSISTENT SHELL) ====================
 
-    renderDraftHtml(state, fg, meId) {
-      const d = fg.draft;
-      if (!d) return '';
-      const isMyPick = d.currentPickerId === meId;
-      const curPicker = d.pickOrder[d.pickCursor];
-      const dirLabel = d.direction === 'forward' ? '正序 →' : '← 逆序';
+    renderPersistentAuctionScene(state, fg, meId) {
+      const a = fg.auction;
+      if (!a) return;
 
-      const snakeHtml = d.pickOrder
-        .map((node, i) => {
-          const cls = i < d.pickCursor ? ' is-done' : i === d.pickCursor ? ' is-current' : '';
-          return `<span class="fg-snake-node${cls}">${node.avatar} ${UI.escapeHtml(node.nickname)}</span>`;
-        })
-        .join('<span style="opacity:0.45;">›</span>');
+      // Reconnect guard: if initial snapshot is already AUCTION_REVEAL, suppress replay FX
+      if (!this.hasSeenAuctionState) {
+        this.hasSeenAuctionState = true;
+        this.lastAuctionBudget = typeof a.myBudget === 'number' ? a.myBudget : null;
+        if (state.phase === 'AUCTION_REVEAL' && a.result?.auctionId) {
+          this.lastRevealedAuctionId = a.result.auctionId;
+        }
+      }
 
-      const cardsHtml = d.revealed
-        .map((r) => P.renderRacerCardHtml(r, { disabled: !isMyPick, showInspect: true }))
-        .join('');
+      // Reset per-attempt local target & clamp bid amount when a new auctionId opens
+      if (this.activeAuctionId !== a.auctionId) {
+        this.activeAuctionId = a.auctionId;
+        this.isSubmittingBid = false;
+        this.lastAuctionCardsSig = '';
+        this.lastAuctionRevealSig = '';
+        if (a.myBid) {
+          this.selectedAuctionRacerId = a.myBid.racerId;
+          this.auctionBidAmount = a.myBid.amount;
+        } else {
+          if (!a.revealed.some((r) => r.id === this.selectedAuctionRacerId)) {
+            this.selectedAuctionRacerId = a.revealed[0]?.id || null;
+          }
+          const defaultAmt = Math.min(a.maxBid || 1, Math.max(1, Math.round((a.myBudget || 10) / Math.max(1, a.totalRounds - a.round + 1))));
+          this.auctionBidAmount = Math.max(1, Math.min(a.maxBid || 1, defaultAmt));
+        }
+      } else if (a.canBid && a.maxBid > 0) {
+        this.auctionBidAmount = Math.max(1, Math.min(a.maxBid, this.auctionBidAmount));
+        if (this.selectedAuctionRacerId && !a.revealed.some((r) => r.id === this.selectedAuctionRacerId)) {
+          this.selectedAuctionRacerId = a.revealed[0]?.id || null;
+        }
+      }
 
-      const myRosterHtml = (fg.myRoster || [])
-        .map(
-          (r) => `
-          <div class="fg-roster-mini-chip" data-inspect-racer="${r.racerId}" style="cursor:pointer;">
-            ${P.getPortraitSvg(r.racerId)}
-            <span>${UI.escapeHtml(r.name)}</span>
-          </div>
-        `
-        )
-        .join('');
+      if (this.mountedMode !== 'auction' || !this.auctionRefs) {
+        this.mountedMode = 'auction';
+        this.mountAuctionDom();
+      }
 
-      return `
-        <div class="fg-phase-banner">
-          <div>
-            <div class="fg-phase-title">📋 蛇形选秀 · 第 ${d.batchIndex + 1}/${d.totalBatches} 批（${dirLabel}）</div>
-            <div class="fg-phase-sub">
-              ${isMyPick ? '👉 轮到你了！点击下方任意一名选手加入你的阵容' : `⏳ 等待 ${UI.escapeHtml(curPicker?.nickname || '')} 挑选选手...`}
+      this.updateAuctionDom(state, fg, meId);
+
+      // Budget floating delta popup when myBudget drops after winning a bid
+      if (typeof a.myBudget === 'number' && typeof this.lastAuctionBudget === 'number' && a.myBudget !== this.lastAuctionBudget) {
+        const delta = a.myBudget - this.lastAuctionBudget;
+        this.spawnAuctionCoinFloat(this.auctionRefs?.budgetAnchor, delta);
+      }
+      if (typeof a.myBudget === 'number') {
+        this.lastAuctionBudget = a.myBudget;
+      }
+
+      if (state.phase === 'AUCTION_REVEAL' && a.result) {
+        this.triggerAuctionRevealFxIfNeeded(a.result, state);
+      }
+    },
+
+    mountAuctionDom() {
+      this.root.innerHTML = `
+        <div class="fg-auction-shell">
+          <header class="fg-auction-topbar">
+            <div class="fg-auction-budget-group">
+              <div id="fg-budget-anchor" class="fg-budget-pill">
+                <span class="fg-bp-icon">💰</span>
+                <span class="fg-bp-label">预算</span>
+                <strong id="fg-auc-budget" class="fg-bp-val">100</strong>
+                <span id="fg-auc-reserve" class="fg-bp-sub">保底留3</span>
+              </div>
+              <div id="fg-auc-round-pill" class="fg-round-pill">第 1/4 轮 · 剩 3 轮</div>
+              <span id="fg-auc-attempt-chip" class="fg-attempt-chip">🔨 首拍</span>
             </div>
+            <div class="fg-auction-top-right">
+              <span id="fg-auc-progress" class="fg-progress-pill">🔒 已出价 0/0 人</span>
+              <span id="fg-auc-timer" class="fg-timer-pill">⏱️ 30s</span>
+            </div>
+          </header>
+
+          <div class="fg-auction-roster-bar">
+            <span id="fg-auc-roster-label" class="fg-roster-bar-lbl">🎒 已竞得 (0/4)</span>
+            <div id="fg-auc-roster-list" class="fg-roster-mini-list"></div>
           </div>
-          <span id="fg-inline-timer" class="fg-timer-pill">⏱️ 30s</span>
-        </div>
-        <div class="fg-snake-strip">${snakeHtml}</div>
-        <div class="fg-cards-grid">${cardsHtml}</div>
-        <div class="fg-roster-tray">
-          <div class="fg-tray-title">🎒 我已选中的阵容（${fg.myRoster.length} / ${d.totalBatches * 2}）</div>
-          <div class="fg-roster-mini-list">${myRosterHtml || '<span style="opacity:0.65;font-size:12px;">尚未挑选选手</span>'}</div>
+
+          <section id="fg-auc-seats" class="fg-auction-seats" aria-label="竞拍座位"></section>
+
+          <div id="fg-auc-stage" class="fg-auction-stage">
+            <div id="fg-auc-notice" class="fg-auction-notice"></div>
+            <div id="fg-auc-cards" class="fg-auction-cards-wrap"></div>
+            <div id="fg-auc-reveal" class="fg-reveal-board hidden"></div>
+          </div>
+
+          <section id="fg-auc-dock" class="fg-auction-bid-dock" aria-label="出价控制台">
+            <div class="fg-bid-dock-head">
+              <span id="fg-bid-target-lbl" class="fg-bid-target-lbl">🎯 请先点选上方选手</span>
+              <div class="fg-bid-amount-readout">
+                <span>出价</span>
+                <strong id="fg-bid-amount-num">10</strong>
+                <span>金币</span>
+              </div>
+            </div>
+            <div class="fg-bid-controls-row">
+              <input id="fg-bid-slider" class="fg-bid-slider" type="range" min="1" max="97" value="10" />
+              <div id="fg-bid-presets" class="fg-bid-presets">
+                <button type="button" class="fg-preset-btn" data-bid-preset="1">1</button>
+                <button type="button" class="fg-preset-btn" data-bid-preset="5">5</button>
+                <button type="button" class="fg-preset-btn" data-bid-preset="10">10</button>
+                <button type="button" class="fg-preset-btn" data-bid-preset="20">20</button>
+                <button type="button" class="fg-preset-btn is-allin" data-bid-preset="max">全下</button>
+              </div>
+            </div>
+            <button id="fg-btn-submit-bid" type="button" class="fg-btn-submit-bid">🔨 确认密封出价</button>
+            <div id="fg-bid-locked-msg" class="fg-bid-locked-msg hidden"></div>
+          </section>
+
+          <div id="fg-auc-fx-layer" class="fg-auction-fx-layer" aria-hidden="true"></div>
         </div>
       `;
+
+      const q = (sel) => this.root.querySelector(sel);
+      this.auctionRefs = {
+        shell: q('.fg-auction-shell'),
+        budgetAnchor: q('#fg-budget-anchor'),
+        budgetVal: q('#fg-auc-budget'),
+        reserveSub: q('#fg-auc-reserve'),
+        roundPill: q('#fg-auc-round-pill'),
+        attemptChip: q('#fg-auc-attempt-chip'),
+        progressPill: q('#fg-auc-progress'),
+        timerPill: q('#fg-auc-timer'),
+        rosterLabel: q('#fg-auc-roster-label'),
+        rosterList: q('#fg-auc-roster-list'),
+        seats: q('#fg-auc-seats'),
+        stage: q('#fg-auc-stage'),
+        notice: q('#fg-auc-notice'),
+        cardsWrap: q('#fg-auc-cards'),
+        revealBoard: q('#fg-auc-reveal'),
+        dock: q('#fg-auc-dock'),
+        targetLbl: q('#fg-bid-target-lbl'),
+        amountNum: q('#fg-bid-amount-num'),
+        slider: q('#fg-bid-slider'),
+        presets: q('#fg-bid-presets'),
+        btnSubmit: q('#fg-btn-submit-bid'),
+        lockedMsg: q('#fg-bid-locked-msg'),
+        fxLayer: q('#fg-auc-fx-layer')
+      };
+
+      // Delegated racer card select & inspect inside cardsWrap
+      this.auctionRefs.cardsWrap.addEventListener('click', (e) => {
+        const inspectBtn = e.target.closest('[data-inspect-racer]');
+        if (inspectBtn) {
+          e.stopPropagation();
+          const st = this.host?.getState?.();
+          const found = (st?.freakGames?.racersCatalog || []).find((x) => x.id === inspectBtn.dataset.inspectRacer);
+          if (found) this.openInspectModal(found);
+          return;
+        }
+        const card = e.target.closest('.fg-racer-card[data-racer-id]');
+        if (!card) return;
+        const st = this.host?.getState?.();
+        const a = st?.freakGames?.auction;
+        if (!a || st.phase !== 'AUCTION' || !a.canBid) return;
+        this.selectedAuctionRacerId = card.dataset.racerId;
+        SFX.voteCast?.();
+        this.syncAuctionSelectionVisuals(a);
+        this.updateAuctionBidDock(st, a);
+      });
+
+      // Delegated inspect inside roster bar & reveal board
+      this.auctionRefs.rosterList.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-inspect-racer]');
+        if (!chip) return;
+        const st = this.host?.getState?.();
+        const found = (st?.freakGames?.racersCatalog || []).find((x) => x.id === chip.dataset.inspectRacer);
+        if (found) this.openInspectModal(found);
+      });
+
+      // Slider input (no full re-render!)
+      this.auctionRefs.slider.addEventListener('input', () => {
+        const st = this.host?.getState?.();
+        const a = st?.freakGames?.auction;
+        if (!a || !a.canBid) return;
+        this.auctionBidAmount = Math.max(1, Math.min(a.maxBid, Number(this.auctionRefs.slider.value) || 1));
+        this.updateAuctionBidDock(st, a);
+      });
+
+      // Quick amount presets: 1 / 5 / 10 / 20 / 全下(maxBid)
+      this.auctionRefs.presets.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-bid-preset]');
+        if (!btn || btn.disabled) return;
+        const st = this.host?.getState?.();
+        const a = st?.freakGames?.auction;
+        if (!a || !a.canBid || a.maxBid < 1) return;
+        const raw = btn.dataset.bidPreset;
+        this.auctionBidAmount = raw === 'max' ? a.maxBid : Math.min(a.maxBid, Number(raw) || 1);
+        SFX.cardFlipCrisp?.();
+        this.updateAuctionBidDock(st, a);
+      });
+
+      // Confirm sealed bid
+      this.auctionRefs.btnSubmit.addEventListener('click', () => {
+        this.submitAuctionBid();
+      });
     },
+
+    async submitAuctionBid() {
+      const st = this.host?.getState?.();
+      const a = st?.freakGames?.auction;
+      if (!a || st.phase !== 'AUCTION' || !a.canBid || this.isSubmittingBid) return;
+      if (!this.selectedAuctionRacerId) {
+        UI.showToast('请先点选一位竞拍目标选手', 'warn', 2000);
+        return;
+      }
+      const amount = Math.max(1, Math.min(a.maxBid, Math.round(Number(this.auctionBidAmount) || 1)));
+      this.isSubmittingBid = true;
+      this.updateAuctionBidDock(st, a);
+      const res = await this.host.emitGameAction('submit_bid', {
+        auctionId: a.auctionId,
+        racerId: this.selectedAuctionRacerId,
+        amount
+      });
+      this.isSubmittingBid = false;
+      if (!res.ok) {
+        UI.showToast(res.error || '出价失败', 'danger', 2600);
+        const latest = this.host?.getState?.();
+        if (latest?.freakGames?.auction) this.updateAuctionBidDock(latest, latest.freakGames.auction);
+      } else {
+        SFX.bidLock?.();
+      }
+    },
+
+    syncAuctionSelectionVisuals(a) {
+      if (!this.auctionRefs?.cardsWrap) return;
+      const pickedId = a.myBid ? a.myBid.racerId : this.selectedAuctionRacerId;
+      this.auctionRefs.cardsWrap.querySelectorAll('.fg-racer-card[data-racer-id]').forEach((card) => {
+        const rid = card.dataset.racerId;
+        const isSel = rid === pickedId && (a.canBid || Boolean(a.myBid));
+        card.classList.toggle('is-selected', isSel);
+        card.classList.toggle('is-bid-locked', Boolean(a.myBid && rid === a.myBid.racerId));
+        let badge = card.querySelector('.fg-bid-card-badge');
+        if (a.myBid && rid === a.myBid.racerId) {
+          if (!badge) {
+            badge = document.createElement('div');
+            badge.className = 'fg-bid-card-badge is-locked';
+            card.appendChild(badge);
+          }
+          badge.className = 'fg-bid-card-badge is-locked';
+          badge.textContent = `🔒 已出 ${a.myBid.amount} 金币`;
+        } else if (isSel) {
+          if (!badge) {
+            badge = document.createElement('div');
+            badge.className = 'fg-bid-card-badge';
+            card.appendChild(badge);
+          }
+          badge.className = 'fg-bid-card-badge';
+          badge.textContent = '🎯 竞拍目标';
+        } else if (badge) {
+          badge.remove();
+        }
+      });
+    },
+
+    updateAuctionBidDock(state, a) {
+      const refs = this.auctionRefs;
+      if (!refs) return;
+      const isAuction = state.phase === 'AUCTION';
+      const isReveal = state.phase === 'AUCTION_REVEAL';
+      const controlsRow = refs.dock.querySelector('.fg-bid-controls-row');
+      const headRow = refs.dock.querySelector('.fg-bid-dock-head');
+
+      if (isAuction && a.canBid && a.maxBid >= 1) {
+        headRow.classList.remove('hidden');
+        controlsRow.classList.remove('hidden');
+        refs.btnSubmit.classList.remove('hidden');
+        refs.lockedMsg.classList.add('hidden');
+
+        const targetRacer = (a.revealed || []).find((r) => r.id === this.selectedAuctionRacerId);
+        refs.targetLbl.innerHTML = targetRacer
+          ? `🎯 已选目标：<strong>${UI.escapeHtml(targetRacer.name)}</strong>（上限 ${a.maxBid} 金币）`
+          : '👆 请先点选上方一名候选选手';
+        refs.amountNum.textContent = String(this.auctionBidAmount);
+
+        refs.slider.min = '1';
+        refs.slider.max = String(a.maxBid);
+        refs.slider.value = String(this.auctionBidAmount);
+        refs.slider.disabled = this.isSubmittingBid;
+
+        refs.presets.querySelectorAll('[data-bid-preset]').forEach((btn) => {
+          const raw = btn.dataset.bidPreset;
+          if (raw === 'max') {
+            btn.textContent = `全下(${a.maxBid})`;
+            btn.disabled = this.isSubmittingBid || a.maxBid < 1;
+            btn.classList.toggle('is-active', this.auctionBidAmount === a.maxBid);
+          } else {
+            const v = Number(raw);
+            btn.disabled = this.isSubmittingBid || v > a.maxBid;
+            btn.classList.toggle('is-active', this.auctionBidAmount === v);
+          }
+        });
+
+        refs.btnSubmit.disabled = !targetRacer || this.isSubmittingBid;
+        refs.btnSubmit.textContent = this.isSubmittingBid
+          ? '⏳ 提交出价中…'
+          : targetRacer
+            ? `🔨 确认出价：${targetRacer.name} · ${this.auctionBidAmount} 金币`
+            : '👆 请先点选选手';
+      } else {
+        headRow.classList.add('hidden');
+        controlsRow.classList.add('hidden');
+        refs.btnSubmit.classList.add('hidden');
+        refs.lockedMsg.classList.remove('hidden');
+
+        if (isReveal && a.result) {
+          const myRes = a.result.bids.find((b) => b.playerId === state.me?.id);
+          if (myRes?.won) {
+            const wonRacer = (state.freakGames?.racersCatalog || []).find((r) => r.id === myRes.racerId);
+            refs.lockedMsg.className = 'fg-bid-locked-msg is-won';
+            refs.lockedMsg.textContent = `🏆 竞拍成功！你以 ${myRes.amount} 金币将【${wonRacer?.name || '选手'}】收入阵容！`;
+          } else if (myRes) {
+            refs.lockedMsg.className = 'fg-bid-locked-msg is-lost';
+            refs.lockedMsg.textContent = `🔄 本次出价 ${myRes.amount} 金币落选（金币未扣），即将进入补选！`;
+          } else {
+            refs.lockedMsg.className = 'fg-bid-locked-msg';
+            refs.lockedMsg.textContent = a.result.remainingCount > 0
+              ? `🔨 揭晓完成 · 尚有 ${a.result.remainingCount} 名玩家即将进入补选…`
+              : '🔨 本轮全员竞得 · 即将进入下一阶段…';
+          }
+        } else if (a.myBid) {
+          const targetRacer = (a.revealed || []).find((r) => r.id === a.myBid.racerId);
+          refs.lockedMsg.className = 'fg-bid-locked-msg is-submitted';
+          refs.lockedMsg.textContent = `✅ 已密封出价：${targetRacer?.name || '选手'} · ${a.myBid.amount} 金币 · 等待其余玩家（已出价 ${a.submittedCount}/${a.eligibleCount} 人）`;
+        } else if (state.me?.spectator) {
+          refs.lockedMsg.className = 'fg-bid-locked-msg';
+          refs.lockedMsg.textContent = `👀 观战中 · 当前竞拍进度：已出价 ${a.submittedCount}/${a.eligibleCount} 人`;
+        } else {
+          refs.lockedMsg.className = 'fg-bid-locked-msg is-won';
+          refs.lockedMsg.textContent = `✅ 本轮你已成功竞得选手，正在等待落选玩家补选（已出价 ${a.submittedCount}/${a.eligibleCount} 人）`;
+        }
+      }
+    },
+
+    updateAuctionDom(state, fg, meId) {
+      const refs = this.auctionRefs;
+      const a = fg.auction;
+      if (!refs || !a) return;
+
+      const remainRounds = Math.max(0, a.totalRounds - a.round);
+      const isRebid = a.attempt > 1;
+      const isReveal = state.phase === 'AUCTION_REVEAL' && Boolean(a.result);
+
+      // 1. Sticky Top Budget, Rounds & Progress HUD
+      refs.budgetVal.textContent = a.myBudget === null ? '观战' : `${a.myBudget}`;
+      refs.reserveSub.textContent =
+        a.myBudget === null
+          ? ''
+          : remainRounds > 0
+            ? `留${a.reserve}保底 · 上限${a.canBid ? a.maxBid : 0}`
+            : `终轮可全下`;
+      refs.roundPill.textContent = `第 ${a.round}/${a.totalRounds} 轮 · 剩 ${remainRounds} 轮`;
+      refs.attemptChip.textContent = isReveal
+        ? '🔨 揭晓中'
+        : isRebid
+          ? `🔄 补选 #${a.attempt - 1}`
+          : '🔨 首拍';
+      refs.attemptChip.className = `fg-attempt-chip${isRebid ? ' is-rebid' : ''}${isReveal ? ' is-reveal' : ''}`;
+      refs.progressPill.textContent = isReveal
+        ? `📣 全员亮价 (${a.result.bids.length} 人)`
+        : `🔒 已出价 ${a.submittedCount}/${a.eligibleCount} 人`;
+
+      // 2. Permanent My Roster Bar
+      const myRoster = fg.myRoster || [];
+      refs.rosterLabel.textContent = `🎒 已竞得 (${myRoster.length}/${a.totalRounds})`;
+      refs.rosterList.innerHTML = myRoster.length
+        ? myRoster
+            .map(
+              (r) => `
+            <button type="button" class="fg-roster-mini-chip" data-inspect-racer="${r.racerId}" title="第 ${r.pickedBatch || '?'} 轮竞得 · 点击查看">
+              ${P.getPortraitSvg(r.racerId)}
+              <span>${UI.escapeHtml(r.name)}</span>
+              <em class="fg-roster-round-tag">R${r.pickedBatch || ''}</em>
+            </button>
+          `
+            )
+            .join('')
+        : '<span class="fg-roster-empty">尚未竞得选手 · 每人 100 金币竞拍 4 名选手</span>';
+
+      // 3. Uniform Player Seats Strip (STRICTLY IDENTICAL during AUCTION — zero per-seat bid markers!)
+      const seated = (state.players || []).filter((p) => !p.spectator);
+      const rosterCounts = fg.rosterCounts || {};
+      const revealBidsById = isReveal
+        ? new Map((a.result.bids || []).map((b) => [b.playerId, b]))
+        : null;
+
+      refs.seats.innerHTML = seated
+        .map((p) => {
+          const count = rosterCounts[p.id]?.total ?? 0;
+          const isMe = p.id === meId;
+          const revBid = revealBidsById?.get(p.id);
+          // During AUCTION: ZERO class differences between submitted and unsubmitted players!
+          const seatCls = [
+            'fg-auc-seat',
+            isReveal && revBid?.won ? 'is-reveal-winner' : '',
+            isReveal && revBid && !revBid.won ? 'is-reveal-loser' : ''
+          ]
+            .filter(Boolean)
+            .join(' ');
+          return `
+            <div class="${seatCls}" data-fg-auction-seat="${p.id}">
+              <span class="fg-auc-seat-av">${p.avatar}</span>
+              <div class="fg-auc-seat-meta">
+                <div class="fg-auc-seat-name">${UI.escapeHtml(p.nickname)}${isMe ? '<span class="fg-auc-me-tag">我</span>' : ''}</div>
+                <div class="fg-auc-seat-count">阵容 ${count}/${a.totalRounds}</div>
+              </div>
+              ${
+                isReveal && revBid
+                  ? `<span class="fg-auc-seat-res ${revBid.won ? 'is-win' : 'is-lose'}">${
+                      revBid.won ? `🏆 -${revBid.amount}💰` : `落选`
+                    }</span>`
+                  : ''
+              }
+            </div>
+          `;
+        })
+        .join('');
+
+      // 4. Central Notice Banner + Revealed Cards vs Reveal Board
+      if (isReveal) {
+        const res = a.result;
+        refs.notice.className = `fg-auction-notice ${res.remainingCount > 0 ? 'is-rebid' : 'is-success'}`;
+        refs.notice.innerHTML = res.remainingCount > 0
+          ? `🔨 第 ${res.round} 轮${res.attempt > 1 ? `补选 #${res.attempt - 1}` : '首拍'}揭晓！<strong>${res.remainingCount} 名落选玩家即将进入补选</strong>（同目标最高者得，平局随机抽签）`
+          : `🎉 第 ${res.round} 轮竞拍全部成交！即将进入${res.round < a.totalRounds ? `第 ${res.round + 1} 轮竞拍` : '第一场秘密派人'}…`;
+
+        refs.cardsWrap.classList.add('hidden');
+        refs.revealBoard.classList.remove('hidden');
+
+        const revSig = `${res.auctionId}_${res.bids.length}`;
+        if (this.lastAuctionRevealSig !== revSig) {
+          this.lastAuctionRevealSig = revSig;
+          const playersById = new Map(seated.map((p) => [p.id, p]));
+          const catalogById = new Map((fg.racersCatalog || []).map((r) => [r.id, r]));
+
+          const bidsHtml = res.bids
+            .map((b, idx) => {
+              const player = playersById.get(b.playerId);
+              const racer = catalogById.get(b.racerId);
+              const rarity = P.RARITY_META[racer?.rarity] || P.RARITY_META.common;
+              const statusText = b.won
+                ? b.tied
+                  ? `🎲 平局抽中 · -${b.amount} 金币`
+                  : `🏆 竞得成功 · -${b.amount} 金币`
+                : b.tied
+                  ? '⚖️ 平局落选 · 进入补选'
+                  : '🔄 落选 · 进入补选';
+              return `
+                <div class="fg-rev-bid-card ${b.won ? 'is-won' : 'is-lost'}" data-fg-reveal-bid="${b.playerId}" data-fg-reveal-racer="${b.racerId}" style="animation-delay:${idx * 70}ms">
+                  <div class="fg-rev-bidder">
+                    <span>${player?.avatar || '👤'} ${UI.escapeHtml(player?.nickname || '玩家')}${b.playerId === meId ? ' (我)' : ''}</span>
+                    <strong class="fg-rev-price">💰 ${b.amount}</strong>
+                  </div>
+                  <div class="fg-rev-racer">
+                    <div class="fg-rev-portrait">${P.getPortraitSvg(b.racerId)}</div>
+                    <div class="fg-rev-racer-info">
+                      <div class="fg-rev-racer-name">${UI.escapeHtml(racer?.name || b.racerId)} <span style="color:${rarity.color};font-size:11px;">${rarity.label}</span></div>
+                      <div class="fg-rev-racer-desc">${UI.escapeHtml(racer?.desc || '')}</div>
+                    </div>
+                  </div>
+                  <div class="fg-rev-outcome ${b.won ? 'is-won' : 'is-lost'}">${statusText}</div>
+                </div>
+              `;
+            })
+            .join('');
+
+          const wonSet = new Set(res.bids.filter((b) => b.won).map((b) => b.racerId));
+          const unsoldRacers = (a.revealed || []).filter((r) => !wonSet.has(r.id));
+          const unsoldHtml =
+            res.remainingCount > 0 && unsoldRacers.length > 0
+              ? `
+                <div class="fg-rev-unsold-strip">
+                  <span class="fg-rev-unsold-lbl">🔄 下次补选候选（${unsoldRacers.length} 名）：</span>
+                  ${unsoldRacers
+                    .map(
+                      (r) =>
+                        `<span class="fg-rev-unsold-chip">${P.getPortraitSvg(r.id, '22px')} ${UI.escapeHtml(r.name)}</span>`
+                    )
+                    .join('')}
+                </div>
+              `
+              : '';
+
+          refs.revealBoard.innerHTML = `<div class="fg-rev-bids-grid">${bidsHtml}</div>${unsoldHtml}`;
+        }
+      } else {
+        refs.cardsWrap.classList.remove('hidden');
+        refs.revealBoard.classList.add('hidden');
+        refs.notice.className = `fg-auction-notice${isRebid ? ' is-rebid' : ''}`;
+        refs.notice.innerHTML = isRebid
+          ? a.canBid
+            ? `🔄 <strong>补选第 ${a.attempt - 1} 次</strong>：你上轮未竞得，请从余下 ${a.revealed.length} 名选手中重新秘密出价（已出价 ${a.submittedCount}/${a.eligibleCount} 人）`
+            : a.myBid
+              ? `🔄 <strong>补选第 ${a.attempt - 1} 次</strong>：已锁定你的补选出价，等待其他落选玩家（已出价 ${a.submittedCount}/${a.eligibleCount} 人）`
+              : `✅ <strong>补选进行中（第 ${a.attempt - 1} 次）</strong>：你本轮已竞得选手，正在等待 ${a.eligibleCount} 名落选玩家完成补选（已出价 ${a.submittedCount}/${a.eligibleCount} 人）`
+          : `🔨 <strong>第 ${a.round}/${a.totalRounds} 轮密封竞拍</strong>：点选目标选手并在下方设定出价，全员提交后同时亮价！<span class="fg-notice-sub">同目标价高者得（平局随机），每轮须为后续轮次各保留 1 金币</span>`;
+
+        const cardsSig = `${a.auctionId}_${a.revealed.map((r) => r.id).join(',')}_${a.canBid ? '1' : '0'}`;
+        if (this.lastAuctionCardsSig !== cardsSig) {
+          this.lastAuctionCardsSig = cardsSig;
+          refs.cardsWrap.innerHTML = (a.revealed || [])
+            .map((r) =>
+              P.renderRacerCardHtml(r, {
+                disabled: !a.canBid && !a.myBid,
+                showInspect: true
+              })
+            )
+            .join('');
+        }
+        this.syncAuctionSelectionVisuals(a);
+      }
+
+      this.updateAuctionBidDock(state, a);
+    },
+
+    spawnAuctionCoinFloat(anchorEl, delta) {
+      const fxLayer = this.auctionRefs?.fxLayer;
+      const shell = this.auctionRefs?.shell;
+      if (!fxLayer || !shell || !anchorEl || !delta) return;
+      const shellRect = shell.getBoundingClientRect();
+      const targetRect = anchorEl.getBoundingClientRect();
+      if (!shellRect.width || !targetRect.width) return;
+
+      const el = document.createElement('div');
+      el.className = `fg-coin-float ${delta < 0 ? 'is-spend' : 'is-gain'}`;
+      el.textContent = `${delta > 0 ? '+' : ''}${delta} 金币`;
+      el.style.left = `${targetRect.left - shellRect.left + targetRect.width * 0.5}px`;
+      el.style.top = `${targetRect.top - shellRect.top + 8}px`;
+      fxLayer.appendChild(el);
+      this.auctionFxTimers.after(() => el.remove(), 1450);
+    },
+
+    triggerAuctionRevealFxIfNeeded(result, state) {
+      if (!result?.auctionId || this.lastRevealedAuctionId === result.auctionId) return;
+      this.lastRevealedAuctionId = result.auctionId;
+
+      SFX.auctionGavel?.();
+      const winners = (result.bids || []).filter((b) => b.won);
+      if (winners.length > 0) {
+        this.auctionFxTimers.after(() => SFX.coinSpend?.(), 240);
+      }
+
+      // Run card flight + floating coin text right after reveal DOM paints
+      requestAnimationFrame(() => {
+        const refs = this.auctionRefs;
+        if (!refs?.fxLayer || !refs?.shell) return;
+        const shellRect = refs.shell.getBoundingClientRect();
+        if (!shellRect.width) return;
+        const catalogById = new Map((state?.freakGames?.racersCatalog || []).map((r) => [r.id, r]));
+
+        winners.forEach((b, idx) => {
+          const seatEl = refs.seats.querySelector(`[data-fg-auction-seat="${b.playerId}"]`);
+          const bidEl = refs.revealBoard.querySelector(`[data-fg-reveal-bid="${b.playerId}"]`);
+          if (seatEl) {
+            this.auctionFxTimers.after(() => {
+              this.spawnAuctionCoinFloat(seatEl, -b.amount);
+            }, 180 + idx * 110);
+          }
+          if (seatEl && bidEl) {
+            const fromRect = bidEl.getBoundingClientRect();
+            const toRect = seatEl.getBoundingClientRect();
+            const racer = catalogById.get(b.racerId);
+            const flyer = document.createElement('div');
+            flyer.className = 'fg-auction-fly-card';
+            flyer.innerHTML = `${P.getPortraitSvg(b.racerId, '46px')}<span>${UI.escapeHtml(racer?.name || '')}</span>`;
+            const sx = fromRect.left - shellRect.left + fromRect.width * 0.5 - 32;
+            const sy = fromRect.top - shellRect.top + fromRect.height * 0.5 - 34;
+            const dx = toRect.left - shellRect.left + toRect.width * 0.5 - 32;
+            const dy = toRect.top - shellRect.top + toRect.height * 0.5 - 34;
+            flyer.style.setProperty('--sx', `${sx}px`);
+            flyer.style.setProperty('--sy', `${sy}px`);
+            flyer.style.setProperty('--dx', `${dx}px`);
+            flyer.style.setProperty('--dy', `${dy}px`);
+            flyer.style.animationDelay = `${160 + idx * 120}ms`;
+            refs.fxLayer.appendChild(flyer);
+            this.auctionFxTimers.after(() => flyer.remove(), 1100 + idx * 120);
+          }
+        });
+      });
+    },
+
+    // ==================== LINEUP RENDERER (PRESERVED) ====================
 
     lineupProgress(state) {
       const fg = state.freakGames;
@@ -2242,18 +2835,6 @@
           this.openInspectModal(found);
         });
       });
-
-      if (state.phase === 'DRAFT' && fg.draft?.currentPickerId === state.me?.id) {
-        this.root.querySelectorAll('.fg-racer-card:not(.is-disabled)').forEach((card) => {
-          card.addEventListener('click', async () => {
-            const racerId = card.dataset.racerId;
-            if (!racerId) return;
-            SFX.playCard?.();
-            const res = await this.host.emitGameAction('draft_pick', { racerId });
-            if (!res.ok) UI.showToast(res.error, 'danger');
-          });
-        });
-      }
 
       if (state.phase === 'LINEUP' && !fg.myLineup) {
         this.root.querySelectorAll('.fg-racer-card:not(.is-used)').forEach((card) => {

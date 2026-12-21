@@ -229,6 +229,70 @@
     </svg>`
   };
 
+  const CARD_DETAILED_RULES = {
+    clover: [
+      '立即私下查看牌堆顶至多 2 张牌，且<strong>不消耗本回合正常抽牌</strong>。',
+      '若其中有【爆炸猫】，必须先逐张按正常规则处理（有拆除则先拆除放回，无拆除直接出局）。',
+      '若为 2 张安全牌：必选 1 张留入手牌，另 1 张自选放回牌堆<strong>顶部或底部</strong>。',
+      '若仅有 1 张安全牌：可选择留下，或直接放回牌堆顶/底。',
+      '抉择限时 <strong>30 秒</strong>，超时自动保留首张安全牌、其余放回牌堆顶部。'
+    ],
+    copycat: [
+      '复制上一张被打出的功能牌效果（不能复制拆除、爆炸猫或复制猫本身）。',
+      '若上一张为【索要】【调包】【透视】【封印】【甩锅】等指向牌，复制者需重新指定目标。',
+      '平衡限制：同一回合内复制效果最多触发 <strong>1 次</strong>，防止无限连锁。'
+    ],
+    shield: [
+      '<strong>被动牌</strong>，不可主动打出，不占用行动回合。',
+      '当你成为【索要】【猫咪偷牌/指定要牌】【调包】【封印】的目标时，弹出 <strong>5 秒响应窗口</strong>。',
+      '点击打出即可完全抵消该效果并消耗护盾；超时默认不使用。'
+    ],
+    swap: [
+      '指定 1 名有手牌的存活玩家，双方各随机抽取 1 张手牌互相交换。',
+      '不能换走【拆除】牌：若随机抽到拆除则自动重抽；若一方只剩拆除则交换落空并播报。',
+      '交换结果仅对当事双方私密播报，不公开进公共日志。'
+    ],
+    peek: [
+      '指定 1 名有手牌的存活玩家，私下查看对方随机 1 张手牌。',
+      '仅有你本人能看到具体牌面；目标玩家会收到“被透视”提醒，但不知道你看到的是哪张。'
+    ],
+    pass_bomb: [
+      '仅当你当前<strong>待行动次数 ≥ 2</strong> 时可打出（如被【攻击】叠加时）。',
+      '将你的 1 次待行动回合转移给任意其他存活玩家，自己剩余待行动次数 -1。',
+      '目标座位将挂起「↪️ 甩锅 +N回合」标记，轮到其行动时自动转入额外回合。'
+    ],
+    seal: [
+      '指定 1 名存活玩家，使其下一个回合<strong>禁止打出任何功能牌</strong>（仅能抽牌结束回合）。',
+      '持续时效：<strong>1 回合</strong>（座位显示「🔒 封印 · 剩1回合」，对方回合结束自动解除）。',
+      '场上仅剩 2 人时禁止对唯一对手使用封印。'
+    ],
+    coin: [
+      '立即抛掷一枚命运硬币，正反面结果全员可见：',
+      '<strong>正面（☀️）</strong>：等同于跳过，本回合免抽牌直接结束 1 次待行动。',
+      '<strong>反面（💣）</strong>：立即连续从牌堆抽 2 张牌，逐张判定爆炸猫！'
+    ],
+    defuse: ['抽到【爆炸猫】时自动消耗并化解危机，秘密选择放回牌堆顶/第二张/底/随机（限时 20 秒）。'],
+    nope: ['任意功能牌或猫咪组合打出后的 <strong>5 秒否决窗口</strong>内可打出；奇数张取消原牌、偶数张恢复生效。不可否决拆除与爆炸猫。'],
+    attack: ['免抽牌结束当前行动，将下家待行动次数设为「你当前待行动 + 1」（可连续叠加）。'],
+    skip: ['不抽牌，立即减少 1 次待行动回合（被攻击剩 2 次时仅消除 1 次）。'],
+    future: ['私下查看牌堆顶最多 3 张牌的顺序（仅本人可见）。'],
+    shuffle: ['彻底随机打乱当前牌堆剩余牌的顺序。'],
+    favor: ['指定 1 名有手牌的存活玩家，由对方自选 1 张手牌交给你。'],
+    bomb: ['抽到且无【拆除】立即爆炸出局并弃掉全部手牌！']
+  };
+
+  function getCardDetailedRules(card) {
+    if (CARD_DETAILED_RULES[card.type]) return CARD_DETAILED_RULES[card.type];
+    if (CAT_TYPES.has(card.type)) {
+      return [
+        '单张打出无效果。',
+        '<strong>2 张相同猫咪</strong>：可从任意有手牌的存活玩家手中随机偷取 1 张牌。',
+        '<strong>3 张相同猫咪</strong>：指定目标与牌名索要，对方拥有则必须交出（没有则扑空但组合牌照常消耗）。'
+      ];
+    }
+    return [card.desc || '功能卡牌'];
+  }
+
   function getCardSvg(type) {
     return CARD_SVGS[type] || CARD_SVGS.cat_potato;
   }
@@ -323,6 +387,9 @@
       this.lastTargetedTimer = null;
       this.alertTimer = null;
       this.cloverSelectedKeepId = null;
+      this.seenEffectKeys = new Set();
+      this.longPressTimer = null;
+      this.suppressNextCardClickUntil = 0;
       this.roomStats = { code: null, parsedLogIds: new Set(), exploded: {}, wins: {} };
 
       const $ = (id) => document.getElementById(id);
@@ -351,10 +418,17 @@
         btnShieldUse: $('btn-shield-use'),
         btnShieldSkip: $('btn-shield-skip'),
         modalClover: $('modal-clover'),
+        cloverCountdownBadge: $('clover-countdown-badge'),
         cloverModalDesc: $('clover-modal-desc'),
         cloverCardsRow: $('clover-cards-row'),
         btnCloverTop: $('btn-clover-top'),
         btnCloverBottom: $('btn-clover-bottom'),
+        modalBcCardDetail: $('modal-bc-card-detail'),
+        bcDetailCardSlot: $('bc-detail-card-slot'),
+        bcDetailTitle: $('bc-detail-title'),
+        bcDetailShort: $('bc-detail-short'),
+        bcDetailRules: $('bc-detail-rules'),
+        btnBcDetailClose: $('btn-bc-detail-close'),
         modalPeekCard: $('modal-peek-card'),
         peekCardDesc: $('peek-card-desc'),
         peekCardSlot: $('peek-card-slot'),
@@ -458,6 +532,14 @@
       this.els.btnPeekClose?.addEventListener('click', () => {
         this.els.modalPeekCard.classList.add('hidden');
       });
+      this.els.btnBcDetailClose?.addEventListener('click', () => {
+        this.els.modalBcCardDetail?.classList.add('hidden');
+      });
+      this.els.modalBcCardDetail?.addEventListener('click', (e) => {
+        if (e.target === this.els.modalBcCardDetail) {
+          this.els.modalBcCardDetail.classList.add('hidden');
+        }
+      });
       this.els.debugToolbar.querySelectorAll('[data-debug]').forEach((btn) => {
         btn.addEventListener('click', () => this.triggerDebugAction(btn.dataset.debug));
       });
@@ -502,8 +584,14 @@
       this.els.modalFuture.classList.add('hidden');
       this.els.shieldBanner?.classList.add('hidden');
       this.els.modalClover?.classList.add('hidden');
+      this.els.modalBcCardDetail?.classList.add('hidden');
       this.els.modalPeekCard?.classList.add('hidden');
       this.els.bcAlertBanner?.classList.add('hidden');
+      if (this.longPressTimer) {
+        clearTimeout(this.longPressTimer);
+        this.longPressTimer = null;
+      }
+      this.seenEffectKeys.clear();
       this.fxTimers.clear();
       cancelAnimationFrame(this.dealFrame);
       this.stageQueue.length = 0;
@@ -705,13 +793,18 @@
           }
           const mySt = state.playerStatuses?.[state.me.id];
           if (mySt?.sealed) {
-            chips += '<span class="bc-status-chip sealed" title="已封印：本回合不能出功能牌，只能抽牌">🔒 已封印</span>';
+            const stTurns = mySt.sealTurns || 1;
+            chips += `<span class="bc-status-chip sealed" data-tip="封印生效中：禁止出功能牌，剩 ${stTurns} 回合（回合结束自动解除）">🔒 封印·剩${stTurns}回合</span>`;
           }
           if (mySt?.extraPendingTurns > 0) {
-            chips += `<span class="bc-status-chip extra-turn" title="被甩锅：下次行动额外 +${mySt.extraPendingTurns} 回合">↪️ +${mySt.extraPendingTurns}</span>`;
+            chips += `<span class="bc-status-chip extra-turn" data-tip="被甩锅：下次轮到行动时额外转入 +${mySt.extraPendingTurns} 回合">↪️ 甩锅+${mySt.extraPendingTurns}回合</span>`;
+          }
+          if (mySt?.clover) {
+            const stageLbl = mySt.clover.stage === 'defuse' ? '拆弹' : '选牌';
+            chips += `<span class="bc-status-chip clover-active" data-clover-timer="${state.me.id}" data-clover-stage="${mySt.clover.stage}" data-tip="幸运草生效中：正在${stageLbl}（超时自动留首张）">🍀 ${stageLbl} --s</span>`;
           }
           if (state.myShieldCount > 0) {
-            chips += `<span class="bc-status-chip shield" title="被动护盾：被索要/偷牌/调包/封印时可打出来抵消">🛡️ ×${state.myShieldCount}</span>`;
+            chips += `<span class="bc-status-chip shield" data-tip="被动护盾：被索要/偷牌/调包/封印时 5 秒窗口可打出抵消">🛡️ ×${state.myShieldCount}</span>`;
           }
         }
 
@@ -721,6 +814,12 @@
           ${state.me.isHost ? '<span class="mini-tag host">👑</span>' : ''}
           ${chips}
         `;
+        this.els.selfSeatBadge.querySelectorAll('[data-tip]').forEach((el) => {
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            UI.showToast(el.dataset.tip, 'info', 2800);
+          });
+        });
       }
 
       this.updateLiveCountdowns(state);
@@ -773,10 +872,15 @@
           bottomBadges.push(`<span class="turn-chip attacked">⚡ 待行动 ×${state.turnsRemaining}</span>`);
         }
         if (pStatus.sealed) {
-          bottomBadges.push('<span class="bc-status-chip sealed" data-tip="已封印：下回合不能出功能牌，只能抽牌">🔒 封印</span>');
+          const stTurns = pStatus.sealTurns || 1;
+          bottomBadges.push(`<span class="bc-status-chip sealed" data-tip="封印生效中：禁止出功能牌，剩 ${stTurns} 回合（回合结束自动解除）">🔒 封印·剩${stTurns}回合</span>`);
         }
         if (pStatus.extraPendingTurns > 0) {
-          bottomBadges.push(`<span class="bc-status-chip extra-turn" data-tip="被甩锅：下次行动额外 +${pStatus.extraPendingTurns} 回合">↪️ +${pStatus.extraPendingTurns}</span>`);
+          bottomBadges.push(`<span class="bc-status-chip extra-turn" data-tip="被甩锅：下次轮到行动时额外转入 +${pStatus.extraPendingTurns} 回合">↪️ 甩锅+${pStatus.extraPendingTurns}回合</span>`);
+        }
+        if (pStatus.clover) {
+          const stageLbl = pStatus.clover.stage === 'defuse' ? '拆弹' : '选牌';
+          bottomBadges.push(`<span class="bc-status-chip clover-active" data-clover-timer="${p.id}" data-clover-stage="${pStatus.clover.stage}" data-tip="幸运草生效中：${UI.escapeHtml(p.nickname)} 正在${stageLbl}">🍀 ${stageLbl} --s</span>`);
         }
         if (showSeatTimer) {
           bottomBadges.push(`<span class="seat-timer-badge" data-seat-timer="${p.id}">⏱️ --s</span>`);
@@ -919,8 +1023,15 @@
             comboCount
           });
           if (shieldActive) cardEl.classList.add('shield-highlight');
-          cardEl.addEventListener('click', () => this.onHandCardClick(card));
-          cardEl.addEventListener('dblclick', () => this.onHandCardDblClick(card));
+          this.attachCardLongPress(cardEl, card);
+          cardEl.addEventListener('click', () => {
+            if (Date.now() < this.suppressNextCardClickUntil) return;
+            this.onHandCardClick(card);
+          });
+          cardEl.addEventListener('dblclick', () => {
+            if (Date.now() < this.suppressNextCardClickUntil) return;
+            this.onHandCardDblClick(card);
+          });
           this.els.myHand.appendChild(cardEl);
         });
         if (this.recentlyDrawnCardId) {
@@ -931,6 +1042,56 @@
       }
 
       this.updateHandSelectionUI(state, canAct, currentPlayer);
+    },
+
+    attachCardLongPress(cardEl, card) {
+      let startX = 0;
+      let startY = 0;
+      const cancel = () => {
+        if (this.longPressTimer) {
+          clearTimeout(this.longPressTimer);
+          this.longPressTimer = null;
+        }
+      };
+      cardEl.addEventListener('pointerdown', (e) => {
+        if (e.button === 2) return;
+        cancel();
+        startX = e.clientX;
+        startY = e.clientY;
+        this.longPressTimer = setTimeout(() => {
+          this.longPressTimer = null;
+          this.suppressNextCardClickUntil = Date.now() + 450;
+          this.openCardDetailModal(card);
+        }, 420);
+      });
+      cardEl.addEventListener('pointermove', (e) => {
+        if (!this.longPressTimer) return;
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) cancel();
+      });
+      cardEl.addEventListener('pointerup', cancel);
+      cardEl.addEventListener('pointercancel', cancel);
+      cardEl.addEventListener('pointerleave', cancel);
+      cardEl.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        cancel();
+        this.openCardDetailModal(card);
+      });
+    },
+
+    openCardDetailModal(card) {
+      if (!card || !this.els.modalBcCardDetail) return;
+      const UI = window.PlatformUI;
+      this.els.bcDetailCardSlot.innerHTML = '';
+      this.els.bcDetailCardSlot.appendChild(createCardElement(card, { clickable: false }));
+      this.els.bcDetailTitle.textContent = `${card.emoji || '🃏'} ${card.name}（${categoryBadgeText(card.category)}牌）`;
+      this.els.bcDetailShort.textContent = `一句话效果：${card.desc || ''}`;
+      const rules = getCardDetailedRules(card);
+      this.els.bcDetailRules.innerHTML = `<ul>${rules.map((line) => `<li>${line}</li>`).join('')}</ul>`;
+      this.els.modalBcCardDetail.classList.remove('hidden');
+      window.PlatformSFX.cardFlip?.();
+      try {
+        if (navigator.vibrate) navigator.vibrate(25);
+      } catch (_) {}
     },
 
     onHandCardClick(card) {
@@ -1024,7 +1185,7 @@
         .map((id) => (state?.myHand || []).find((c) => c.id === id))
         .filter(Boolean);
       if (cards.length === 0) {
-        return { valid: false, label: '', hint: '点选或双击出牌；2–3 张相同猫咪可组合打出' };
+        return { valid: false, label: '', hint: '点选或双击出牌；长按/右键手牌查看详细规则' };
       }
       if (cards.length === 1) {
         const c = cards[0];
@@ -1193,6 +1354,17 @@
       const isMyTurn =
         state.me && !state.me.spectator && state.me.alive && state.currentPlayerId === state.me.id;
 
+      // Update live seat clover countdown chips regardless of sub-stage (defuse or choose)
+      document.querySelectorAll('[data-clover-timer]').forEach((chip) => {
+        const pid = chip.dataset.cloverTimer;
+        const cState = state.playerStatuses?.[pid]?.clover;
+        if (!cState?.expiresAt) return;
+        const sec = Math.max(0, Math.ceil((cState.expiresAt - nowServer) / 1000));
+        const stageLbl = cState.stage === 'defuse' ? '拆弹' : '选牌';
+        chip.textContent = `🍀 ${stageLbl} ${sec}s`;
+        chip.classList.toggle('countdown-urgent', sec <= 10);
+      });
+
       if (state.phase === 'DEFUSE_PENDING' && state.pendingDefuse) {
         const remainSec = Math.max(0, Math.ceil((state.pendingDefuse.expiresAt - nowServer) / 1000));
         const urgent = remainSec <= 10;
@@ -1247,8 +1419,25 @@
       }
 
       if (state.phase === 'CLOVER_PENDING') {
-        this.els.turnBanner.className = 'turn-banner';
-        this.els.turnBanner.textContent = '🍀 等待玩家完成【幸运草】抉择...';
+        const cloverOwner = (state.players || []).find((p) => state.playerStatuses?.[p.id]?.clover);
+        const cloverInfo = state.pendingClover || (cloverOwner ? state.playerStatuses[cloverOwner.id].clover : null);
+        const remainSec = cloverInfo?.expiresAt
+          ? Math.max(0, Math.ceil((cloverInfo.expiresAt - nowServer) / 1000))
+          : 0;
+        const urgent = remainSec <= 10;
+        if (cloverInfo?.expiresAt) {
+          this.els.topCountdownPill.classList.remove('hidden');
+          this.els.topCountdownPill.textContent = `🍀 ${remainSec}s`;
+          this.els.topCountdownPill.classList.toggle('countdown-urgent', urgent);
+          if (this.els.cloverCountdownBadge) {
+            this.els.cloverCountdownBadge.textContent = `⏱️ 剩余 ${remainSec}s（超时留首张、其余放牌堆顶）`;
+            this.els.cloverCountdownBadge.classList.toggle('countdown-urgent', urgent);
+          }
+        }
+        this.els.turnBanner.className = 'turn-banner is-mine';
+        this.els.turnBanner.textContent = cloverOwner
+          ? `🍀 ${cloverOwner.nickname} 正在进行【幸运草】抉择 (${remainSec}s)...`
+          : `🍀 等待玩家完成【幸运草】抉择 (${remainSec}s)...`;
         return;
       }
 
@@ -1674,6 +1863,100 @@
       }
     },
 
+    enqueueStageEffect(payload) {
+      if (!payload || !this.els.bcStageOverlay) return;
+      const key = `${payload.effect}_${payload.stage}_${payload.ts}_${payload.playerId || ''}`;
+      if (this.seenEffectKeys.has(key)) return;
+      this.seenEffectKeys.add(key);
+      if (this.seenEffectKeys.size > 40) {
+        const first = this.seenEffectKeys.values().next().value;
+        this.seenEffectKeys.delete(first);
+      }
+
+      const st = this.host?.getState?.();
+      const players = st?.players || [];
+      const nameOf = (id) => players.find((p) => p.id === id)?.nickname || '玩家';
+      const ownerName = nameOf(payload.playerId);
+      const actorName = payload.actorId ? nameOf(payload.actorId) : ownerName;
+      const meta = this.cardMeta || {};
+      const makeCard = (type, fallbackName, fallbackEmoji, fallbackDesc) => {
+        const m = meta[type];
+        return {
+          id: `fx_${type}_${payload.ts || Date.now()}`,
+          type,
+          name: m?.name || fallbackName,
+          emoji: m?.emoji || fallbackEmoji,
+          category: 'expansion',
+          desc: m?.desc || fallbackDesc
+        };
+      };
+
+      let card = null;
+      let banner = '';
+      let desc = '';
+      let warnTone = false;
+
+      if (payload.effect === 'clover') {
+        card = makeCard('clover', '幸运草', '🍀', '抽顶2张留1张，另1张放顶或底');
+        if (payload.stage === 'applied') {
+          banner = `🍀 ${actorName}【幸运草】生效！`;
+          desc = `立即查看牌堆顶 ${payload.drawnCount ?? 2} 张牌（炸弹先判，安全牌留 1 放回，不消耗正常抽牌）`;
+        } else {
+          banner = `🍀 ${ownerName}【幸运草】结算完成！`;
+          if (payload.outcome === 'chosen') {
+            const posLabel = payload.position === 'bottom' ? '牌堆底部' : '牌堆顶部';
+            desc =
+              payload.returnedCount > 0
+                ? `结果：保留 ${payload.keptCount} 张安全牌，${payload.returnedCount} 张放回${posLabel}（不消耗正常抽牌）`
+                : `结果：保留 ${payload.keptCount} 张安全牌（不消耗正常抽牌）`;
+          } else if (payload.outcome === 'timeout') {
+            desc = `结果：30 秒超时，自动保留 ${payload.keptCount} 张，${payload.returnedCount} 张放回牌堆顶部`;
+          } else if (payload.outcome === 'empty') {
+            desc = '结果：牌堆已空，无牌可查看';
+          } else if (payload.outcome === 'no_safe') {
+            desc = '结果：查看的牌均为爆炸猫，已全部处理';
+            warnTone = true;
+          } else if (payload.outcome === 'exploded') {
+            desc = `结果：触发爆炸猫，${ownerName} 遗憾出局！`;
+            warnTone = true;
+          }
+        }
+      } else if (payload.effect === 'seal') {
+        card = makeCard('seal', '封印', '🔒', '禁目标下回合出牌(剩2人禁用)');
+        if (payload.stage === 'applied') {
+          banner = `🔒 ${actorName} 对 ${ownerName} 发动【封印】生效！`;
+          desc = `效果：${ownerName} 下 ${payload.turns ?? 1} 个回合禁止打出功能牌（只能抽牌结束）`;
+          warnTone = true;
+        } else {
+          banner = `🔓 ${ownerName} 的【封印】已解除！`;
+          desc = '效果：封印时效结束，下回合起恢复正常出牌';
+        }
+      } else if (payload.effect === 'pass_bomb') {
+        card = makeCard('pass_bomb', '甩锅', '↪️', '待行动≥2时，转1次给任意人');
+        if (payload.stage === 'applied') {
+          banner = `↪️ ${actorName} 对 ${ownerName} 发动【甩锅】生效！`;
+          desc = `效果：转移 1 次待行动回合（${ownerName} 当前累计待加 +${payload.turns ?? 1} 回合）`;
+          warnTone = true;
+        } else {
+          banner = `⚡ ${ownerName} 承接【甩锅】回合！`;
+          desc = `结果：本回合实际转入 +${payload.turns ?? 1} 次额外待行动`;
+          warnTone = true;
+        }
+      }
+
+      if (!card) return;
+      window.PlatformSFX.abilityPop?.();
+      this.stageQueue.push({
+        kind: 'effect',
+        card,
+        banner,
+        desc,
+        warnTone,
+        holdMs: 1650
+      });
+      if (!this.stageRunning) this.runNextStageItem();
+    },
+
     enqueueStageCard(payload) {
       if (!payload?.card || !this.els.bcStageOverlay) return;
       this.stageQueue.push(payload);
@@ -1684,27 +1967,37 @@
       if (this.stageQueue.length === 0) {
         this.stageRunning = false;
         this.els.bcStageOverlay.classList.add('hidden');
+        this.els.bcStageOverlay.classList.remove('is-effect-stage', 'is-effect-warn');
         return;
       }
       this.stageRunning = true;
       const item = this.stageQueue.shift();
-      const bannerText = item.targetName
-        ? `${item.actorName} 对 ${item.targetName} 使用了【${item.card.name}】`
-        : `${item.actorName} 打出了【${item.card.name}】${item.copiedActionName ? ` → 复制【${item.copiedActionName}】` : ''}`;
+      const isEffect = item.kind === 'effect';
+      this.els.bcStageOverlay.classList.toggle('is-effect-stage', isEffect);
+      this.els.bcStageOverlay.classList.toggle('is-effect-warn', Boolean(isEffect && item.warnTone));
+
+      const bannerText = isEffect
+        ? item.banner
+        : item.targetName
+          ? `${item.actorName} 对 ${item.targetName} 使用了【${item.card.name}】`
+          : `${item.actorName} 打出了【${item.card.name}】${item.copiedActionName ? ` → 复制【${item.copiedActionName}】` : ''}`;
       this.els.bcStageBanner.textContent = bannerText;
-      this.els.bcStageDesc.textContent = item.card.desc || '';
+      this.els.bcStageDesc.textContent = isEffect ? item.desc : item.card.desc || '';
       this.els.bcStageCardSlot.className = 'bc-stage-card-slot';
       this.els.bcStageCardSlot.innerHTML = '';
       this.els.bcStageCardSlot.appendChild(createCardElement(item.card, { clickable: false }));
       this.els.bcStageOverlay.classList.remove('hidden');
 
       this.fxTimers.after(() => {
-        const discardRect = this.els.discardPreview?.getBoundingClientRect();
-        const stageRect = this.els.bcStageCardSlot?.getBoundingClientRect();
-        if (discardRect && stageRect) this.spawnFlyingCard(stageRect, discardRect, 0);
+        if (!isEffect) {
+          const discardRect = this.els.discardPreview?.getBoundingClientRect();
+          const stageRect = this.els.bcStageCardSlot?.getBoundingClientRect();
+          if (discardRect && stageRect) this.spawnFlyingCard(stageRect, discardRect, 0);
+        }
         this.els.bcStageOverlay.classList.add('hidden');
+        this.els.bcStageOverlay.classList.remove('is-effect-stage', 'is-effect-warn');
         this.fxTimers.after(() => this.runNextStageItem(), 120);
-      }, 1000);
+      }, item.holdMs || 1000);
     },
 
     playTargetRibbon(fromId, toId) {
@@ -1961,6 +2254,10 @@
             this.els.coinFxOverlay.classList.remove('hidden');
             this.fxTimers.after(() => this.els.coinFxOverlay.classList.add('hidden'), 1800);
           }
+          break;
+        }
+        case 'card_effect': {
+          this.enqueueStageEffect(payload);
           break;
         }
         case 'target_alert': {

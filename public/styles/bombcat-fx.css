@@ -10,6 +10,105 @@
 .game-card[data-card-type="seal"] { background: #475569; border-color: #0f172a; color: #f8fafc; }
 .game-card[data-card-type="coin"] { background: #ca8a04; border-color: #422006; color: #fefce8; }
 
+/* Expansion Card High-Contrast One-Line Effect Strip */
+.game-card .card-desc {
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.24);
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+.game-card[data-card-type="swap"] .card-desc,
+.game-card[data-card-type="peek"] .card-desc,
+.game-card[data-card-type="cat_taco"] .card-desc {
+  background: rgba(255, 255, 255, 0.48);
+  color: #1f1712;
+  text-shadow: none;
+}
+.game-card[data-card-type="swap"] .card-header,
+.game-card[data-card-type="peek"] .card-header {
+  color: #1f1712;
+}
+.game-card[data-card-type="swap"] .card-name,
+.game-card[data-card-type="peek"] .card-name {
+  text-shadow: none;
+}
+
+.bc-stage-overlay.is-effect-stage .bc-stage-banner {
+  background: linear-gradient(90deg, #14532d, #1e3a8a);
+  border-color: #fde047;
+  color: #fef08a;
+  font-size: 15.5px;
+}
+
+.bc-stage-overlay.is-effect-stage.is-effect-warn .bc-stage-banner {
+  background: linear-gradient(90deg, #7f1d1d, #9a3412);
+  border-color: #fde047;
+}
+
+.bc-stage-overlay.is-effect-stage .bc-stage-desc {
+  background: #fef9c3;
+  border: 2.5px solid #92400e;
+  color: #291507;
+  font-size: 13.5px;
+  padding: 6px 15px;
+  max-width: min(440px, 90vw);
+  text-align: center;
+}
+
+/* Long-Press Card Detail Modal */
+.bc-card-detail-box {
+  max-width: 400px;
+  text-align: center;
+}
+
+.bc-detail-card-slot {
+  display: flex;
+  justify-content: center;
+  margin: 4px auto 12px;
+  transform: scale(1.12);
+}
+
+.bc-detail-short {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fde68a;
+  margin: 4px 0 10px;
+}
+
+.bc-detail-rules {
+  text-align: left;
+  background: rgba(17, 24, 39, 0.62);
+  border: 1.5px solid rgba(251, 191, 36, 0.35);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #f3e8d2;
+  margin-bottom: 12px;
+}
+
+.bc-detail-rules ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.bc-detail-rules li + li {
+  margin-top: 4px;
+}
+
+.bc-status-chip.clover-active {
+  background: #15803d;
+  color: #dcfce7;
+  border-color: #86efac;
+}
+
+.bc-status-chip.clover-active.countdown-urgent {
+  background: #b91c1c;
+  color: #fef08a;
+  border-color: #fde047;
+}
+
 .game-card.shield-highlight {
   filter: none !important;
   opacity: 1 !important;

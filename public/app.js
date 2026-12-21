@@ -276,9 +276,9 @@
         title: '🏆 怪咖运动会 · 玩法说明',
         html: `
           <ul>
-            <li><strong>蛇形选秀（2–6 人）：</strong>36 名原创怪咖选手！每批公开 <code>2 × 人数</code> 名选手，按正序→逆序蛇形挑选。3–6 人局选 2 批（每人 4 名）；2 人局选 4 批（每人 8 名）。</li>
-            <li><strong>四场大乱斗：</strong>依次在 <strong>平稳 → 狂野 → 平稳 → 狂野</strong> 赛道进行 4 场 30 格竞速。金牌分 <strong>3 / 4 / 4 / 5</strong>，银牌分 <strong>2 / 3 / 3 / 4</strong>，累计总分最高者夺冠！</li>
-            <li><strong>秘密派人：</strong>每场开始前秘密派出本场选手（2 人局每场派 2 名，3–6 人局每场派 1 名），全员提交后统一揭晓；派过的选手本届不能重复出场。</li>
+            <li><strong>四轮密封竞拍（2–6 人）：</strong>每人初始 <strong>100 金币</strong>，共进行 4 轮竞拍，每轮揭示（在座人数 + 2）名原创怪咖选手。所有人秘密选择目标并出价（需为后续每轮保留至少 1 金币），全员提交后同时亮价！</li>
+            <li><strong>成交与补选：</strong>同一目标最高价者竞得并扣除出价（平局随机抽一人）；未竞得者不扣金币，立即对余下未拍走选手进行<strong>补选</strong>，直到全员本轮各得 1 名选手。4 轮后每人组成 4 人战队！</li>
+            <li><strong>四场大乱斗：</strong>依次在 <strong>平稳 → 狂野 → 平稳 → 狂野</strong> 赛道进行 4 场 30 格竞速。每场秘密派出 <strong>1 名</strong>未出战选手（2–6 人局相同），金牌分 <strong>3 / 4 / 4 / 5</strong>，银牌分 <strong>2 / 3 / 3 / 4</strong>，累计总分最高者夺冠！</li>
             <li><strong>狂野赛道特殊格：</strong>⭐ <strong>星格</strong>（+1 分）、💥 <strong>绊倒格</strong>（跳过下次移动）、⏩ <strong>箭头格</strong>（传送到指定格，注意 19→14 是反向陷阱！）。</li>
             <li><strong>能力结算：</strong>同时触发时当前回合选手优先，其余顺时针。需要选择的交互弹窗限时 30 秒（可在等待室切换 15 秒），超时默认不发动。</li>
           </ul>
@@ -965,6 +965,7 @@
     'shield_blocked',
     'private_peek_card',
     'coin_flipped',
+    'card_effect',
     'target_alert',
     'toast_info',
     'toast_warn',

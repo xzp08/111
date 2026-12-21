@@ -263,6 +263,24 @@
       // Subtle wooden rack strain warning
       playTone(210, 0.14, 'sawtooth', 0.055, 0, 178);
       playTone(186, 0.12, 'triangle', 0.05, 0.09, 224);
+    },
+    auctionGavel() {
+      // Two crisp wooden auction gavel knocks on mahogany block
+      playNoiseBurst(0.08, 0.22, 0, 620);
+      playTone(190, 0.11, 'triangle', 0.22, 0, 95);
+      playNoiseBurst(0.09, 0.24, 0.18, 680);
+      playTone(215, 0.14, 'triangle', 0.24, 0.18, 92);
+    },
+    coinSpend() {
+      // Bright metallic gold coin clink cascade
+      playTone(1480, 0.09, 'sine', 0.12, 0, 1980);
+      playTone(1980, 0.11, 'triangle', 0.11, 0.06, 2640);
+      playTone(2340, 0.16, 'sine', 0.1, 0.12, 2960);
+    },
+    bidLock() {
+      // Sealed bid envelope lock click
+      playNoiseBurst(0.05, 0.1, 0, 1800);
+      playTone(520, 0.07, 'triangle', 0.11, 0, 680);
     }
   };
 })();

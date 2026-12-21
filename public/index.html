@@ -595,12 +595,26 @@
     <div id="modal-clover" class="modal-backdrop hidden">
       <div class="modal-box modal-wide">
         <div class="modal-emoji-hero">🍀</div>
-        <h2 class="modal-title">幸运草 · 二选一</h2>
+        <h2 class="modal-title">幸运草 · 牌堆顶二选一</h2>
+        <div id="clover-countdown-badge" class="defuse-countdown-badge">⏱️ 剩余 30s（超时留首张、其余放顶）</div>
         <p id="clover-modal-desc" class="modal-subtitle">请选择 1 张留下，另 1 张放回牌堆顶部或底部：</p>
         <div id="clover-cards-row" class="clover-cards-row"></div>
         <div class="clover-pos-row">
           <button id="btn-clover-top" type="button" class="btn btn-primary" disabled>⬆️ 另 1 张放回牌堆顶</button>
           <button id="btn-clover-bottom" type="button" class="btn btn-secondary" disabled>⬇️ 另 1 张放回牌堆底</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bomb Cat Long-Press Card Detail Modal -->
+    <div id="modal-bc-card-detail" class="modal-backdrop hidden">
+      <div class="modal-box bc-card-detail-box">
+        <div id="bc-detail-card-slot" class="bc-detail-card-slot"></div>
+        <h2 id="bc-detail-title" class="modal-title">卡牌详情</h2>
+        <p id="bc-detail-short" class="bc-detail-short"></p>
+        <div id="bc-detail-rules" class="bc-detail-rules"></div>
+        <div class="modal-actions center">
+          <button id="btn-bc-detail-close" type="button" class="btn btn-primary">明白了</button>
         </div>
       </div>
     </div>
