@@ -167,7 +167,9 @@
       c.save();
       const overlap=data.runners.filter(q=>Math.abs(q.x-p.x)<.18 && Math.abs(q.y-p.y)<.3);
       const shift=overlap.indexOf(p)-(overlap.length-1)/2;
-      const x=p.x+shift*.8;
+      // Fan out coincident runners inside the roof edges without moving hitboxes.
+      const spacing=.8, span=(overlap.length-1)*spacing/2;
+      const x=P.clamp(p.x,.6+span,P.W-.6-span)+shift*spacing;
       c.translate(x,p.y);
       badge(c,0,-1.43,i,.26);
       if(p.id===data.me) poly(c,[[-.15,-1.92],[.15,-1.92],[0,-1.73]],ink);
