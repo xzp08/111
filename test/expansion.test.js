@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { io as ioc } from 'socket.io-client';
+import { GameManager } from '../server/gameEngine.js';
 import { createGameServer } from '../server/index.js';
 import { EXPANSION_TYPES, createCard } from '../server/games/bombCat/cards.js';
 
@@ -31,7 +32,7 @@ async function connect(url) {
   const socket = ioc(url, { transports: ['websocket'], reconnection: false });
   const c = { socket, state: null, events: [] };
   socket.on('room_state', (st) => { c.state = st; });
-  for (const ev of ['card_played', 'shield_blocked', 'private_peek_card', 'coin_flipped', 'target_alert', 'action_cancelled', 'toast_info', 'toast_warn']) {
+  for (const ev of ['card_played', 'card_effect', 'shield_blocked', 'private_peek_card', 'coin_flipped', 'target_alert', 'action_cancelled', 'toast_info', 'toast_warn']) {
     socket.on(ev, (data) => c.events.push({ ev, data }));
   }
   await new Promise((res, rej) => {
@@ -185,14 +186,32 @@ test('Clover (with bomb defuse), Pass Bomb (turns>=2), Seal (clears & 2p guard),
     assert.equal((await clients[0].emit('play_cards', { cardIds: ['card_100_pass_bomb'], targetPlayerId: p3.id })).ok, true);
     await waitFor(() => room.phase === 'PLAYER_TURN' && room.turnsRemaining === 1);
     assert.equal(p3.extraPendingTurns, 1);
+    await waitFor(() => clients.every(c => c.state.playerStatuses[p3.id].extraPendingTurns === 1));
 
     // 2. Clover with Bomb + Safe on top -> defuse bomb -> resolve clover keeping safe card!
     p1.hand.push(createCard('clover', 110));
     room.deck.unshift(createCard('bomb', 111), createCard('shuffle', 112));
     assert.equal((await clients[0].emit('play_cards', { cardIds: ['card_110_clover'] })).ok, true);
-    await waitFor(() => room.phase === 'DEFUSE_PENDING');
+    await waitFor(() => clients.every(c => c.state.phase === 'DEFUSE_PENDING'));
+    for (const client of clients) {
+      const status = client.state.playerStatuses[p1.id].clover;
+      assert.equal(status.stage, 'defuse');
+      assert.equal(status.expiresAt, client.state.pendingDefuse.expiresAt);
+    }
     assert.equal((await clients[0].emit('defuse_bomb', { position: 'bottom' })).ok, true);
-    await waitFor(() => room.phase === 'CLOVER_PENDING');
+    await waitFor(() => clients.every(c => c.state.phase === 'CLOVER_PENDING'));
+    for (const [index, client] of clients.entries()) {
+      const status = client.state.playerStatuses[p1.id].clover;
+      assert.deepEqual(Object.keys(status).sort(), ['durationMs', 'expiresAt', 'id', 'serverNow', 'stage']);
+      assert.equal(status.stage, 'choose');
+      assert.equal(status.durationMs, 30000);
+      assert.equal(status.expiresAt, room.pendingClover.expiresAt);
+      if (index === 0) assert.equal(client.state.pendingClover.safeCards[0].id, 'card_112_shuffle');
+      else {
+        assert.equal(client.state.pendingClover, null);
+        assert.ok(!JSON.stringify(client.state).includes('card_112_shuffle'));
+      }
+    }
     assert.equal(room.pendingClover.safeCards.length, 1);
     assert.equal((await clients[0].emit('resolve_clover', { keepCardId: 'card_112_shuffle', putBackPosition: 'top' })).ok, true);
     await waitFor(() => room.phase === 'PLAYER_TURN');
@@ -203,7 +222,9 @@ test('Clover (with bomb defuse), Pass Bomb (turns>=2), Seal (clears & 2p guard),
     p1.hand.push(createCard('seal', 120), createCard('coin', 121));
     p2.hand = [createCard('skip', 122), createCard('defuse', 123)];
     assert.equal((await clients[0].emit('play_cards', { cardIds: ['card_120_seal'], targetPlayerId: p2.id })).ok, true);
-    await waitFor(() => room.phase === 'PLAYER_TURN' && p2.sealed === true);
+    await waitFor(() => clients.every(c => c.state.playerStatuses[p2.id].sealTurns === 1));
+    assert.ok(p2.sealed);
+    for (const c of clients) assert.equal(c.state.playerStatuses[p1.id].clover, null);
 
     fixedRng = 0.1; // Coin Heads -> skip!
     assert.equal((await clients[0].emit('play_cards', { cardIds: ['card_121_coin'] })).ok, true);
@@ -216,6 +237,23 @@ test('Clover (with bomb defuse), Pass Bomb (turns>=2), Seal (clears & 2p guard),
     await waitFor(() => room.currentPlayerIndex === 2);
     assert.equal(p2.sealed, false, 'Seal must clear at end of turn');
     assert.equal(room.turnsRemaining, 2, 'P3 must receive +1 extraPendingTurns from earlier Pass Bomb');
+
+    await waitFor(() => clients.every(c => c.state.currentPlayerId === p3.id));
+    for (const c of clients) {
+      assert.equal(c.state.playerStatuses[p2.id].sealTurns, 0);
+      assert.equal(c.state.playerStatuses[p3.id].extraPendingTurns, 0);
+      const effects = c.events.filter(e => e.ev === 'card_effect').map(e => e.data);
+      assert.deepEqual(effects.map(e => [e.effect, e.stage, e.playerId, e.turns]), [
+        ['pass_bomb', 'applied', p3.id, 1], ['clover', 'applied', p1.id, undefined],
+        ['clover', 'resolved', p1.id, undefined], ['seal', 'applied', p2.id, 1],
+        ['seal', 'resolved', p2.id, 0], ['pass_bomb', 'resolved', p3.id, 1]
+      ]);
+      assert.equal(effects[1].drawnCount, 2);
+      assert.equal(effects[2].keptCount, 1);
+      assert.equal(effects[2].outcome, 'chosen');
+      assert.ok(effects.filter(e => e.stage === 'applied').every(e => e.actorId === p1.id));
+      assert.ok(!JSON.stringify(effects).includes('card_112_shuffle'));
+    }
 
     // 4. Coin Tails (0.9) on P3 with Bomb then Safe on top -> defuses bomb -> draws 2nd card automatically!
     p3.hand = [createCard('coin', 130), createCard('defuse', 131)];
@@ -237,4 +275,38 @@ test('Clover (with bomb defuse), Pass Bomb (turns>=2), Seal (clears & 2p guard),
   } finally {
     await srv.close();
   }
+});
+
+test('Clover: invalid choice keeps the 30s timeout, private cards stay hidden, no extra action consumed', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 123456 });
+  const events = [];
+  const mgr = new GameManager({
+    nopeWindowMs: 100, onRoomEvent: (_, name, data) => {
+      if (name === 'card_effect') events.push(data);
+    }
+  });
+  const { room } = mgr.createRoom('a', '甲');
+  for (const id of ['b', 'c', 'd']) mgr.joinRoom(id, room.code, id);
+  mgr.startGame('a');
+  const p = room.players[room.currentPlayerIndex];
+  p.hand = [createCard('clover', 300)];
+  room.deck.unshift(createCard('skip', 301), createCard('shuffle', 302));
+  const turns = room.turnsRemaining;
+  mgr.playCards(p.socketId, { cardIds: [p.hand[0].id] });
+  assert.equal(events.length, 0);
+  t.mock.timers.tick(100);
+  assert.equal(room.phase, 'CLOVER_PENDING');
+  assert.throws(() => mgr.dispatchGameAction(p.socketId, 'resolve_clover', { keepCardId: 'wrong' }));
+  t.mock.timers.tick(29999);
+  assert.equal(events.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events[1], { effect: 'clover', stage: 'resolved', playerId: p.id,
+    ts: Date.now(), outcome: 'timeout', keptCount: 1, returnedCount: 1, position: 'top' });
+  assert.equal(p.hand[0].id, 'card_301_skip');
+  assert.equal(room.deck[0].id, 'card_302_shuffle');
+  assert.equal(room.pendingClover, null);
+  assert.equal(room.turnsRemaining, turns);
+  assert.equal(room.players[room.currentPlayerIndex].id, p.id);
+  mgr.clearAllTimers(room);
 });

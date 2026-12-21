@@ -26,7 +26,7 @@
 - **C2S 回调（Ack）统一格式**：
   - 成功：`{ ok: true, ...result }`
   - 失败：`{ ok: false, error: string }`
-- **52 个业务事件**，其中客户端 → 服务端 22 个，服务端 → 客户端 30 个。以服务端实际注册和发出的自定义事件为准。内置 `disconnect` 与仅前端预留的 `kicked` 单列。Ack、子动作和生命周期回调均不重复计数。
+- **53 个业务事件**，其中客户端 → 服务端 22 个，服务端 → 客户端 31 个。以服务端实际注册和发出的自定义事件为准。内置 `disconnect` 与仅前端预留的 `kicked` 单列。Ack、子动作和生命周期回调均不重复计数。
 - `io.on('connection', socket)` 是服务端建连回调，客户端 `connect` 无参数。断开时两端本地触发 `disconnect(reason, details?)`，项目忽略参数，服务端标记离线。三者均由 Socket.IO 管理，无业务 Ack。
 - 客户端在 `public/app.js` 监听 `kicked`，预期 `{ message?: string }`，当前无服务端发送点。`game_over` 有服务端广播，当前前端未直接监听，终局状态也在 `room_state` 中。
 - `?` 表示字段可省略，`null` 表示显式空值。ID、昵称、房间码、会话 token 均为字符串。时间戳和时长均为毫秒。无参数请求传 `{}`，Ack 额外字段为空时成功只返回 `{ ok: true }`。
@@ -40,7 +40,7 @@
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
 | 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
-| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士和第六桶对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
+| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会和第六桶对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
 | 5 | `update_settings` | 按下表直接提交设置补丁 | `{ settings }` | 房主在等待室修改房间设置 |
@@ -61,7 +61,7 @@
 | --- | --- | --- |
 | `bomb_cat` | `turnTimeoutMs` 为 30000 或 60000，`nopeWindowMs` 为 3000 或 5000，`expansionEnabled` 和 `fastMode` 为布尔值 | 同左四个键 |
 | `avalon` | 界面列出 `pace` 的 `standard` 和 `fast`，当前模块未实现平台调用的 `updateSettings`，提交会收到失败 Ack | 状态含 `pace, proposeTimeoutMs, voteTimeoutMs, questTimeoutMs, assassinateTimeoutMs` |
-| `freak_games` | `abilitiesEnabled` 和 `fastAnim` 为布尔值，`promptTimeoutMs` 为 15000 或 30000，`animSpeed` 为 1 或 2 | 同左四个键，`animSpeed` 未列入选项表 |
+| `freak_games` | `abilitiesEnabled` 和 `fastAnim` 为布尔值，`promptTimeoutMs` 为 15000 或 30000，`animSpeed` 为 1 或 2，`botDifficulty` 为 `easy`、`normal`（默认）或 `hard` | 同左五个键，`animSpeed` 未列入选项表 |
 | `sixth_barrel` | `mode` 取 `single`（默认单局）或 `series`（66 分连赛），`botDifficulty` 取 `easy`、`normal`（默认）或 `hard` | `{ mode, botDifficulty }` |
 | `banquet_bell` | `botDifficulty` 为 `easy`、`normal`（默认）或 `hard`，仅房主在等待室可改 | `{ botDifficulty }` |
 
@@ -92,8 +92,8 @@
 - `assassinate`：`{ targetPlayerId: string }`（刺杀阶段刺客指认梅林）
 
 **C. 怪咖运动会（`freak_games`，8 个）**
-- `draft_pick`：`{ racerId: string }`（蛇形选秀挑选选手）
-- `submit_lineup`：`{ racerIds: string[] }`（秘密提交本场出战选手；2 人局 2 名，3–6 人局 1 名）
+- `submit_bid` 使用 `{ auctionId: string, racerId: string, amount: number }`。仅本次应出价的座位能在 `AUCTION` 截止前提交一次，目标必须在当前展示区内，金额须为 1 至 `maxBid` 的整数。过期、重复、越权、超限请求只返回失败回执，超限提示包含上限与保底金额。成功仅回 `{ ok: true }`。原 `draft_pick` 和快速跳过选秀的调试指令已移除。
+- `submit_lineup`：`{ racerIds: string[] }`（秘密提交本场出战选手；2–6 人局均为每人 1 名）
 - `roll_dice`：`{}`（当前行动选手掷骰）
 - `respond_prompt`：`{ choice: string }`（响应能力交互弹窗 `ABILITY_PROMPT`）
 - `next_race`：`{}`（房主在 `RACE_RESULT` 阶段进入下一场或终局结算）
@@ -110,7 +110,7 @@
 | `set_sat_out` | `{ runnerId, value: boolean }` |
 | `set_track` | `{ trackType: "calm" \| "wild" }` |
 | `set_current_runner` | `{ runnerId }` |
-| `auto_finish_draft`、`spread_demo`、`finish_demo` | 无 |
+| `spread_demo`、`finish_demo` | 无 |
 
 **D. 宴会抢铃（`banquet_bell`，3 个）**
 
@@ -160,7 +160,7 @@
 
 ---
 
-## 4. Server → Client（S2C）事件清单（共 30 个）
+## 4. Server → Client（S2C）事件清单（共 31 个）
 
 ### 4.1 平台共享事件（3 个）
 
@@ -170,7 +170,7 @@
 | 2 | `player_emote` | 房间广播 | `{ playerId, nickname, avatar, emoji, isPhrase: boolean, ts: number }` |
 | 3 | `game_over` | 房间广播 | 个人胜：`{ winnerId, winnerName, winnerAvatar }`；阵营/总冠军胜：`{ winnerId, winnerTeam, reason }` |
 
-### 4.2 拆弹猫事件（`bomb_cat`，16 个）
+### 4.2 拆弹猫事件（`bomb_cat`，17 个）
 
 | # | 事件名 | 投递范围 | Payload 数据结构 |
 | :-: | :--- | :--- | :--- |
@@ -190,6 +190,7 @@
 | 17 | `target_alert` | 私发 | `{ type: "shield" \| "favor" \| "stolen" \| "swap" \| "peek" \| "pass_bomb" \| "seal", title, desc, expiresAt?: number, durationMs: number }` |
 | 18 | `toast_info` | 私发（亦被 `freak_games` 复用） | 拆弹猫 `{ text: string }`，怪咖运动会 `{ message: string }` |
 | 19 | `toast_warn` | 私发 | `{ text: string }` |
+| 31 | `card_effect` | 房间广播 | `{ effect: "clover" \| "seal" \| "pass_bomb", stage: "applied" \| "resolved", playerId, actorId?, ts, ...details }`。playerId 为效果归属，actorId 为发动者（applied 时）。详见 5.2 |
 
 ### 4.3 圆桌骑士事件（`avalon`，4 个）
 
@@ -206,7 +207,7 @@
 
 | # | 事件名 | 投递范围 | Payload 数据结构 |
 | :-: | :--- | :--- | :--- |
-| 24 | `fg_event` | 房间广播 | `{ seq: number, ts: number, kind: "race_start" \| "dice" \| "move" \| "ability" \| "tile" \| "trip" \| "finish", anim?: "move" \| "star" \| "trip" \| "teleport" \| "swap", racerId?, abilityId?, runnerId?, targetRunnerId?, fromPos?, toPos?, steps?, value?, tilePos?, scoreDelta?, rank?, raceNumber?, trackType?, title?, desc?, tone?: "info" \| "good" \| "warn" \| "danger" \| "gold" }` |
+| 24 | `fg_event` | 房间广播 | `{ seq: number, ts: number, kind: "auction_reveal" \| "race_start" \| "dice" \| "move" \| "ability" \| "tile" \| "trip" \| "finish", anim?: "move" \| "star" \| "trip" \| "teleport" \| "swap", racerId?, abilityId?, runnerId?, targetRunnerId?, fromPos?, toPos?, steps?, value?, tilePos?, scoreDelta?, rank?, raceNumber?, trackType?, title?, desc?, tone?: "info" \| "good" \| "warn" \| "danger" \| "gold" }` |
 | 25 | `fg_dice` | 房间广播 | `{ runnerId, runnerName, ownerName, value: number, rawValue: number, rerolled: boolean, ts: number }` |
 | 26 | `fg_race_end` | 房间广播 | `{ raceNumber, totalRaces, trackType, trackName, goldPoints, silverPoints, gold: FinishAward \| null, silver: FinishAward \| null, bonusNotes: string[], oracleReveals: OracleReveal[], isFinalRace: boolean }` |
 
@@ -214,6 +215,7 @@
 
 | kind | 其他字段 |
 | --- | --- |
+| `auction_reveal` | `result`，见 5.4 的 `AuctionResult`。本次全员出价在一条事件中按座次揭晓 |
 | `race_start` | 文案、`raceNumber, trackType` |
 | `dice` | 选手、文案、`value` |
 | `move` | 选手、`anim: "move", fromPos, toPos, steps` |
@@ -287,6 +289,12 @@ type RoomBase = {
 | `pendingDefuse` | `{ playerId, playerName, deckCount, expiresAt, durationMs, serverNow }` |
 | `lastPlayedFunctional` | `{ actionType, name, needsTarget, requireCards }` |
 
+#### 座位效果和演出
+
+- `playerStatuses[playerId]` 新增 `clover: null | { id, stage: "defuse" | "choose", expiresAt, durationMs, serverNow }`、`sealTurns: 0 | 1`。时钟为当前拆弹或选牌步骤的毫秒时间。牌面与可选牌 ID 仍只在本人的 `pendingClover` 中。幸运草立即看牌堆顶至多两张，炸弹先逐张处理，两张安全牌留一张，只有一张安全牌可留可放回，限时 30 秒，超时留首张、其余放顶，不消耗正常抽牌行动。
+- `card_effect` 以服务端毫秒 `ts` 标记。幸运草 applied 带 `drawnCount`，resolved 带 `outcome: "chosen" | "timeout" | "empty" | "no_safe" | "exploded"`、`keptCount`、`returnedCount`、`position: "top" | "bottom" | null`。不广播牌面、内部牌序或未处理炸弹数。
+- 封印 applied 和 resolved 带 `turns: 1 | 0`，下一次行动结束解除。甩锅 applied 和 resolved 带 `turns`，分别为累计待加行动和到该座位回合时实际转入的行动数。座位图标直接读 `sealed, sealTurns, extraPendingTurns` 和当前 `turnsRemaining`。护盾沿用 `pendingShield` 与 `shield_blocked`，硬币沿用 `coin_flipped`。被否决或被护盾挡下不发 applied，重连仅恢复当前快照。
+
 ### 5.3 圆桌骑士附加字段（`gameType === "avalon"`）
 - 顶层含 `serverNow` 与 `avalon` 对象：`questIndex`, `questNumber`, `quests`, `currentQuest`, `goodScore`, `evilScore`, `captainId`, `captainName`, `consecutiveRejects`, `proposedTeamIds`, `selectedCount`, `hasSelected`, `lastVoteResult`, `lastQuestResult`, `isAssassin`, `assassinationResult`, `winReason`, `phaseTimer`, `speakingOrder`, `roleDistributionSummary`, `myRole`（仅本人）, `knownPlayers`（仅本人按视野规则隔离）, `revealedRoles`（终局前恒为 `null`）。
 - 阶段值：`LOBBY`, `TEAM_PROPOSE`, `TEAM_VOTE`, `QUEST_VOTE`, `ASSASSINATE`, `GAME_OVER`。
@@ -313,20 +321,35 @@ type RoomBase = {
 
 ### 5.4 怪咖运动会附加字段（`gameType === "freak_games"`）
 
+密封竞拍使用 `freakGames.auction`，本人已竞得选手取同层 `myRoster`，其 `pickedBatch` 为竞得轮次。倒计时使用 `phaseTimer.expiresAt` 和顶层 `serverNow`。
+
+| auction 字段 | 说明 |
+| --- | --- |
+| `auctionId, round, totalRounds, attempt` | 本次出价唯一字符串标识、轮次 1–4、总轮数 4、轮内第几次出价（1 为首拍，2 起为补选） |
+| `revealed` | `Racer[]`，本次候选人。首拍随机展示在座人数加 2，补选仅余下未被拍走者 |
+| `submittedCount, eligibleCount` | 已出价人数和本次应出价人数。补选不含本轮已获选手者 |
+| `myBudget, reserve, maxBid` | 本人余额（观战为 null）、后续每轮保留 1 金币的合计、本人出价上限（无资格或揭晓时为 0） |
+| `canBid, myBid` | 本人是否可出价、仅本人已锁定的 `{ racerId, amount }` 或 null |
+| `result` | 仅 AUCTION_REVEAL 为本次 `AuctionResult`，其余为 null |
+
+- 每人 100 金币，每轮只能赢一次。首拍及每次补选重新计时，沿用房间操作限时，默认 30 秒。未交者超时随机选当前目标、出价 1。出价期间不扣款、不变更阵容，不记录个人提交日志，不下发逐人进度、目标、金额或时间。观战、重连同样隔离。竞拍期间禁用调试跳过，保留离线座位。
+- `AuctionResult = { auctionId, round, attempt, bids: { playerId, racerId, amount, won, tied }[], remainingCount }`。按座次一次揭晓，tied 仅标记同一目标并列最高者。每个目标最高者胜，并列均匀抽一人，赢家支付自己的出价。remainingCount 为仍待补选人数。`fg_event` 和快照按 auctionId 去重。默认展示 2200ms，随后自动补选或进入下一轮，过期标识不可复用。
+- 每轮剩余选手随机回池，已竞得选手不再出现。4 轮后每人 4 名，结余作废，不参与分数或排名。两人局同样每人每场 1 名。电脑只根据当前公开候选和本人预算估值。
+
 秘密派人（`LINEUP`）的公开进度只有 `submittedCount / totalLineupCount`。服务端不写逐次提交日志，状态及事件不含他人的提交标记、名单、顺序、时间或出战选择。客户端过滤旧版的点名提交日志，按总数在日志区和派人面板显示当前进度。收齐或超时补齐后，沿用原有阵容揭晓日志、`fg_event` 的 `race_start` 和参赛选手信息。
 
-- 顶层含 `serverNow` 与 `freakGames` 对象：`raceIndex`, `raceNumber`, `totalRaces`, `track`（`{ type, name, length, stars, trips, arrows }`）, `medals`, `allMedalPoints`, `allTrackTypes`, `picksPerRace`, `lastGoldRacerName`, `draft`, `myRoster`（仅本人）, `rosterCounts`, `submittedCount`, `totalLineupCount`, `myLineup`（仅本人）, `runners`（含 `id, laneIndex, ownerSeatIndex, ownerId, ownerName, ownerAvatar, racerId, name, category, rarity, color, desc, effectiveAbility, effectiveName, effectiveDesc, copiedFromName, pos, tripped, jinxed, rerollUsed, satOutLastRace, finished, finishRank, isCurrent, liveRank`）, `currentRunnerId`, `finishOrder`, `myOraclePredictions`（仅本人，结算前保密）, `activePrompt`（非本人时 `options` 为空数组）, `phaseTimer`, `lastDice`, `lastRaceSummary`, `raceHistory`, `standings`, `forcedRollsCount`, `racersCatalog`。
-- 阶段值：`LOBBY`, `DRAFT`, `LINEUP`, `PRE_RACE`, `RACE_TURN`, `ABILITY_PROMPT`, `RACE_RESULT`, `GAME_OVER`。
+- 顶层含 `serverNow` 与 `freakGames` 对象：`raceIndex`, `raceNumber`, `totalRaces`, `track`（`{ type, name, length, stars, trips, arrows }`）, `medals`, `allMedalPoints`, `allTrackTypes`, `picksPerRace`, `lastGoldRacerName`, `auction`, `myRoster`（仅本人）, `rosterCounts`, `submittedCount`, `totalLineupCount`, `myLineup`（仅本人）, `runners`（含 `id, laneIndex, ownerSeatIndex, ownerId, ownerName, ownerAvatar, racerId, name, category, rarity, color, desc, effectiveAbility, effectiveName, effectiveDesc, copiedFromName, pos, tripped, jinxed, rerollUsed, satOutLastRace, finished, finishRank, isCurrent, liveRank`）, `currentRunnerId`, `finishOrder`, `myOraclePredictions`（仅本人，结算前保密）, `activePrompt`（非本人时 `options` 为空数组）, `phaseTimer`, `lastDice`, `lastRaceSummary`, `raceHistory`, `standings`, `forcedRollsCount`, `racersCatalog`。
+- 阶段值：`LOBBY`, `AUCTION`, `AUCTION_REVEAL`, `LINEUP`, `PRE_RACE`, `RACE_TURN`, `ABILITY_PROMPT`, `RACE_RESULT`, `GAME_OVER`。
 
 | freakGames 内的字段 | 数据结构 |
 | --- | --- |
 | `track` | `type` 为 `calm` 或 `wild`，`stars, trips` 为格号数组，`arrows` 为 `{ from, to }[]` |
 | `medals, allMedalPoints, allTrackTypes` | 单场 `{ gold, silver }`、各场奖分对象数组、赛道类型数组 |
 | `racersCatalog` | `Racer[]`，每个定义含 `{ id, name, category, rarity, timing, color, desc }` |
-| `draft` | `{ batchIndex, totalBatches, batchSize, revealed: Racer[], pickOrder: { id, nickname, avatar }[], pickCursor, currentPickerId, direction }`，方向为 `forward` 或 `reverse`，非选秀阶段为 `null` |
+| `auction` | 本轮竞拍对象，见下表。竞拍以外为 `null` |
 | `myRoster, rosterCounts` | 本人选手数组，每项含 Racer 全部字段及 `racerId, used, satOutLastRace, pickedBatch`。人数统计按玩家 ID 映射到 `{ total, unused }` |
 | `submittedCount` | 本场已提交的在座玩家数，按不同玩家计数。重复提交不累加，揭晓后清零 |
-| `totalLineupCount` | 本场应提交的在座玩家总数，不含观战者。两人局每人选两名选手，仍按两名玩家统计 |
+| `totalLineupCount` | 本场应提交的在座玩家总数，不含观战者。每人每场派 1 名未出战选手 |
 | `myLineup` | 仅向提交者本人返回其选手 ID 数组。未提交、观战或已揭晓时为 `null` |
 | `finishOrder` | 已完赛的 runner ID 数组 |
 | `myOraclePredictions` | 本人 runner ID 到预测冠军 runner ID 的映射 |
