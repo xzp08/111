@@ -16,7 +16,7 @@
     x >= 4 && x < W-4 && (x<59 || x>61) && y >= 3 && y <= 8 && !tiles.some(t=>t.x===x&&t.y===y) &&
     (surface(x)===y+1 || tiles.some(t=>t.x===x&&t.y===y+1&&['platform','ice'].includes(t.kind)));
   const spawn = (id,slot=0,checkpoint=false) => ({id,slot,checkpoint,jumpCut:true,airCoast:false,
-    x:checkpoint?checkpointX:.8+slot*.5*unit,y:checkpoint?surface(checkpointX):9,vx:0,vy:0,ground:true,wall:0,grace:6,buffer:0,
+    x:checkpoint?checkpointX:.68+slot*.5*unit,y:checkpoint?surface(checkpointX):9,vx:0,vy:0,ground:true,wall:0,grace:6,buffer:0,
     seq:0,deaths:0,rank:0,finishMs:null,dead:0,immune:0,source:null});
   function pendulum(t,tick) {
     const a = Math.sin(tick/24 + t.x) * 1.02;

@@ -407,3 +407,12 @@ test('Pilot brakes and crosses an isolated swinging hammer without a death',()=>
   assert.equal(p.deaths,0);
   assert.ok(p.x>=10);
 });
+
+test('An idle four-seat start is outside the full arc of the first legal hammer',()=>{
+  const tile={id:1,x:4,y:8,kind:'pendulum'};
+  assert.equal(P.legal([],tile.x,tile.y),true);
+  for(let slot=0;slot<4;slot++){
+    const p=P.spawn(String(slot),slot);
+    for(let tick=0;tick<310;tick++)assert.equal(P.step(p,0,false,[tile],{},tick),undefined);
+  }
+});
