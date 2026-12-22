@@ -2,22 +2,29 @@
   const P=window.TrapPhysics, A=window.TrapArt, S=window.PlatformSFX, UI=window.PlatformUI;
   const root=document.getElementById('trap-root');
   const $=sel=>root.querySelector(sel);
+  const symbols={
+    crown:'M2 5L7 10L12 3L17 10L22 5L19 19H5Z M6 16H18',
+    left:'M3 12L14 3V8H22V16H14V21Z',right:'M21 12L10 3V8H2V16H10V21Z',
+    jump:'M12 2L22 13H16V21H8V13H2Z',
+    chat:'M3 4H21V17H12L6 22V17H3Z M7 9H8M15 9H16M9 12Q12 15 15 12'
+  };
+  const glyph=key=>'<svg class="tr-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="'+symbols[key]+'"/></svg>';
   root.innerHTML=`
-    <div class="tr-hud"><div class="tr-heading"><b></b><strong></strong></div><span class="tr-goal">♛ 10 分夺冠</span><time></time></div>
+    <div class="tr-hud"><div class="tr-heading"><b></b><strong></strong></div><span class="tr-goal">${glyph("crown")} 10 分夺冠</span><time></time></div>
     <div class="tr-seats"></div>
     <div class="tr-view">
       <canvas aria-label="城堡屋顶赛道，建造时点击空格放置，左右拖动查看"></canvas>
       <div class="tr-tip"></div>
-      <aside class="tr-chat"><button aria-label="快捷表情" aria-expanded="false">☺</button><div hidden></div></aside><div class="tr-score"></div>
+      <aside class="tr-chat"><button aria-label="快捷表情" aria-expanded="false">${glyph("chat")}</button><div hidden></div></aside><div class="tr-score"></div>
       <div class="tr-track"><i></i></div>
     </div>
     <div class="tr-tools">
       <div class="tr-cards"></div>
       <button class="tr-confirm"></button>
       <div class="tr-pad">
-        <button data-key="ArrowLeft" aria-label="左移">◀</button>
-        <button data-key="ArrowRight" aria-label="右移">▶</button>
-        <button data-key="Space" aria-label="跳跃">↑ 跳跃</button>
+        <button data-key="ArrowLeft" aria-label="左移">${glyph("left")}</button>
+        <button data-key="ArrowRight" aria-label="右移">${glyph("right")}</button>
+        <button data-key="Space" aria-label="跳跃">${glyph("jump")} 跳跃</button>
       </div>
       <div class="tr-footer"><span></span></div>
     </div>`;
@@ -131,7 +138,9 @@
   $('.tr-chat button').onclick=()=>chat($('.tr-chat div').hidden);
   for(const emoji of ['😂','😱','💣','👍']) {
     const b=document.createElement('button');
-    b.textContent=emoji;
+    const phrase={'😂':'大笑','😱':'惊吓','💣':'炸弹','👍':'点赞'}[emoji];
+    b.setAttribute('aria-label',phrase);
+    b.textContent=phrase;
     b.onclick=()=>{chat(false);host.emitAsync('send_emote',{emoji});};
     $('.tr-chat div').append(b);
   }
@@ -145,12 +154,13 @@
       for(const [i,p] of f.runners.entries()) {
         const old=prev.runners[i];
         if(p.deaths>old.deaths) {
-          if(mine(p))S.tripBonk();
+          if(mine(p)){S.tripBonk();view.impact=now;}
           const owner=g.tiles.find(t=>t.id===p.source)?.owner;
           const nick=id=>state.players.find(q=>q.id===id)?.nickname;
           hint(nick(p.id)+(owner?' 撞上了 '+nick(owner)+' 的机关':' 掉下了屋顶'),900);
         }
-        if(mine(p)&&old.dead&&!p.dead)hint('复活保护 · 1 秒',950);
+        if(mine(p)&&old.dead&&!p.dead)hint(p.checkpoint?'中段重生 · 保护 1 秒':'复活保护 · 1 秒',950);
+        if(mine(p)&&p.checkpoint&&!old.checkpoint){S.starDing();hint('已通过检查点 · 在蓝旗处重生',1500);}
         if(p.rank&&!old.rank){
           if(mine(p))view.celebrateUntil=now+1800;
           S.starDing();hint('第 '+p.rank+' 名冲线！');
@@ -209,11 +219,11 @@
     }
     const f=frames.at(-1),runners=interpolate(now);
     const scale=isBuild()?Math.min(h/7.3,54,Math.max(36,w/11)):
-      Math.min(h/7.8,59,w/6.8);
+      Math.min(h/7.1,82,w/5.15);
     const max=Math.max(0,P.W-w/scale);
     const focus=runners.find(p=>mine(p)&&(!p.rank||now<view.celebrateUntil))||runners.find(p=>!p.rank)||runners[0];
-    const left=max ? P.clamp(isBuild()?pan:focus.x-w/scale*.25,0,max) : (P.W-w/scale)/2;
-    const top=h*.8-9*scale+Math.max(0,2.65-focus.y)*scale;
+    const left=max ? P.clamp(isBuild()?pan:focus.x-w/scale*.245,0,max) : (P.W-w/scale)/2;
+    const top=h*.8-9*scale+(isBuild()?0:Math.max(0,2.65-focus.y)*scale);
     Object.assign(view,{w,h,dpr,scale,max,left,top});
     const tiles=g.myPick?[...g.tiles,{...g.myPick,owner:me}]:g.tiles;
     A.draw(c,{time:now,grid:isBuild()&&!g.myPick&&g.cards.length,runners,me,tiles,tick:f.tick+Math.min(3,(now-f.time)*.06)*(phase==='RACE'),broken:f.broken},view);
@@ -252,6 +262,7 @@
       seq=0;frames=[];history=[];pred=null;carry=0;tipUntil=0;
       choice=g.myPick?.kind||g.cards[0];pan=g.myPick?Math.max(0,g.myPick.x-5):0;
       root.dataset.phase=phase;
+      view.impact=undefined;
       root.classList.toggle('tr-build',isBuild());
       $('.tr-heading strong').textContent=labels[phase];
       $('.tr-heading b').textContent='第 '+g.round+' 轮';
@@ -283,7 +294,7 @@
     resetRoomTracking:stop,
     onSocketEvent(event,data){if(event==='trap_frame'&&visible&&g)accept(data);},
     renderGameOverStandings(s) {
-      return {avatar:'🏆',title:(s.players.find(p=>p.id===s.winnerId)?.nickname||'工匠')+' 夺冠！',
+      return {avatar:'冠',title:(s.players.find(p=>p.id===s.winnerId)?.nickname||'工匠')+' 夺冠！',
         subtitle:'城堡陷阱赛 · 共 '+g.round+' 轮',
         rowsHtml:[...g.scores].sort((a,b)=>b.total-a.total).map((p,i)=>
           '<div class="tr-final"><strong>'+(i+1)+'　'+name(p.id)+'　'+p.total+' 分</strong><small>'+result(p.id)+'</small><small>本轮　完赛 +'+p.finish+'　首达 +'+p.bonus+'　陷阱 +'+p.traps+'</small></div>').join('')};

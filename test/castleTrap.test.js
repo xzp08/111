@@ -80,7 +80,7 @@ test('Reconnect preserves secret pick, phase, input and position. Coordinates ca
   assert.throws(()=>m.dispatchGameAction('s0','trap_input',input));
   move(200);
   const x=s.runners[0].x;
-  assert.ok(x>1.5 && x<3);
+  assert.ok(x>.8 && x<3);
   recover();
   assert.equal(view(0).castleTrap.frame.runners[0].x,x);
   assert.equal(room.phase,'RACE');
@@ -99,7 +99,7 @@ test('Hazard ownership, respawn, shortened deadline, partial finish and retained
   assert.equal(s.runners[1].dead,24);
   assert.equal(s.scores[0].kills,1);
   move(400);
-  assert.equal(s.runners[1].x,1.5);
+  assert.equal(s.runners[1].x,P.spawn("test",1).x);
   assert.equal(s.runners[1].immune,60);
   move(9599);
   assert.equal(room.phase,'RACE');
@@ -249,7 +249,7 @@ test('Jump height, release cut, six-tick coyote and jump buffer, immunity',()=>{
   }
   assert.ok(height(true)>2.2&&height(true)<2.5);
   assert.ok(height(false)<1);
-  const p={...P.spawn('a'),x:12.4};
+  const p={...P.spawn('a'),x:12.5};
   for(let t=0;t<=6;t++)P.step(p,0,t===6,[],{},t);
   assert.ok(p.vy<0);
   Object.assign(p,{x:3,y:8.7,vy:5,ground:false,grace:0});
@@ -318,4 +318,92 @@ test('Bots wait 5–20s, target edges and have distinct jump ticks and finish ti
   assert.ok(times.every(t=>t>0));
   assert.ok(Math.max(...times)-Math.min(...times)>1500);
   console.log('Bot finish ms',times);
+});
+
+test('Designer units: exact acceleration, 150ms stop, release retention and launch vectors',()=>{
+  const U=P.unit;
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b);
+  const p=P.spawn('a');
+  const step=(dir,jump=false,held=true)=>P.step(p,dir,jump,[],{},1,held);
+  step(1);near(p.vx/U,1);
+  for(let i=0;i<9;i++)step(1);
+  near(p.vx/U,7.5);
+  for(let i=0;i<8;i++)step(0);
+  near(p.vx/U,50/60);step(0);near(p.vx,0);
+  step(1,true);
+  near(p.vy/U,-Math.sqrt(112)+28/60);
+  const v=p.vy,u=p.vx;
+  step(0,false,false);near(p.vx,u*.85);near(p.vy,v/2+28*U/60);
+  const after=p.vy;
+  step(0,false,false);near(p.vx,u*.85);near(p.vy,after+28*U/60);
+  step(1);near(p.vx,u*.85+35*U/60);
+  Object.assign(p,{x:4,y:5,wall:1,grace:0,ground:false});
+  step(1,true);near(p.vx/U,-6);near(p.vy/U,-Math.sqrt(112)+28/60);
+  p.vy=0;step(0);near(p.vy/U,45/60);
+  near(P.radius*2/U,.70);near(P.height/U,.85);
+});
+
+test('120 ms queued jump accepts 7 ticks but expires on 8. Coyote grace ends after tick 6',()=>{
+  for(const n of [7,8]){
+    const p={...P.spawn('a'),x:4,y:4,ground:false,grace:0};
+    for(let j=0;j<n;j++)P.step(p,0,j===0,[],{},j);
+    Object.assign(p,{ground:true,y:9,vy:0});
+    P.step(p,0,false,[],{},n);
+    assert.equal(p.vy<0,n===7);
+  }
+  for(const n of [6,7]){
+    const p={...P.spawn('a'),x:13};
+    for(let j=0;j<=n;j++)P.step(p,0,j===n,[],{},j);
+    assert.equal(p.vy<0,n===6);
+  }
+});
+
+test('Only upper spike tips and inner 80% of the ball hit; supports and chain are passable',()=>{
+  const tile={id:1,x:6,y:8,kind:'spikes'};
+  function hit(x,y,tick=0){
+    const p={...P.spawn('a'),x,y,ground:false};
+    return P.step(p,0,false,[tile],{},tick);
+  }
+  assert.equal(hit(5.71,9),undefined);
+  assert.equal(hit(6.5,8.16),undefined);
+  assert.equal(hit(6.5,8.21),tile);
+  assert.equal(hit(6.5,8.55+P.height),undefined);
+  tile.kind='pendulum';
+  const b=P.pendulum(tile,0);
+  assert.equal(hit(b.x+P.radius+.79*P.ballRadius,b.y+.4),tile);
+  assert.equal(hit(b.x+P.radius+.81*P.ballRadius,b.y+.4),undefined);
+  assert.equal(hit(6.5,7.6),undefined);
+  assert.equal(hit(6.1,7.3),undefined);
+});
+
+test('Shared flag, individual checkpoint activation, staggered starts and non-scoring respawn',()=>{
+  const {s,place,move,view}=game(4);
+  for(let i=0;i<4;i++)place(i,4+i);
+  move(2000);
+  for(let i=1;i<4;i++)assert.ok(Math.abs(s.runners[i].x-s.runners[i-1].x-.5*P.unit)<1e-8);
+  assert.equal(P.legal([],60,7),false);
+  for(const p of s.runners.slice(0,2))Object.assign(p,{x:60.6,y:8});
+  move(17);
+  assert.deepEqual(view(0).castleTrap.frame.runners.map(p=>p.checkpoint),[true,true,false,false]);
+  for(const p of s.runners)Object.assign(p,{x:70,y:12.3});
+  move(417);
+  assert.deepEqual(s.runners.map(p=>p.x),[P.checkpointX,P.checkpointX,P.spawn('2',2).x,P.spawn('3',3).x]);
+  assert.ok(s.runners.every(p=>p.immune===60));
+  assert.ok(s.scores.every(p=>!p.total&&!p.kills));
+});
+
+test('Pilot brakes and crosses an isolated swinging hammer without a death',()=>{
+  const {s,move,room}=game(2,1);
+  move(30000);if(room.phase==='RETRY')move(8000);
+  s.tiles=[{id:1,owner:s.seats[0].id,x:7,y:8,kind:'pendulum'}];
+  move(2000);
+  let slowed=false;
+  const p=s.runners[1];
+  for(let i=0;i<300&&p.x<10;i++){
+    move(17);
+    if(p.x>4.3&&p.x<6&&p.vx<.5)slowed=true;
+  }
+  assert.ok(slowed);
+  assert.equal(p.deaths,0);
+  assert.ok(p.x>=10);
 });

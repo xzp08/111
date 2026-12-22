@@ -34,7 +34,7 @@ function beginRound(room,ctx) {
     s.pilots.set(seat.id,{speed,dir:speed,start:10+slot*26+Math.floor(ctx.rng()*12),
       next:0,hesitate:0,horizon:8+slot,miss:({easy:.13,normal:.045,hard:.012})[level]});
   }
-  s.runners = s.seats.map(p => P.spawn(p.id));
+  s.runners = s.seats.map((p,i) => P.spawn(p.id,i));
   s.inputs = s.seats.map(() => ({seq:0,dir:0,jump:false,held:false,until:0}));
   s.cards = new Map();
   for (const score of s.scores) {
@@ -121,6 +121,36 @@ function botInput(room,p,rng) {
     ai.next=tick+45+Math.floor(rng()*65);
     ai.horizon=8+Math.floor(rng()*7);
   }
+  // Stop outside the swept arc. Test take-off times against the moving ball,
+  // including the run-up from rest, then commit to the safe opening.
+  const swing=s.tiles.find(t=>t.kind==='pendulum' && t.x+.5>p.x && t.x+.5-p.x<3.1 &&
+    Math.abs(t.y+1-p.y)<1.6);
+  if(swing && p.ground && !p.immune && ai.pass!==swing.id) {
+    const distance=swing.x+.5-p.x;
+    if(distance>2.35 && p.vx>.25)return {dir:0,jump:false};
+    if(!ai.waitAt)ai.waitAt=tick;
+    if(tick-s.lastBotJump<=2)return {dir:0,jump:false};
+    for(const runup of [0,4,8,11]) {
+      const probe={...p},broken={...s.broken};
+      let safe=false;
+      for(let j=0;j<52;j++) {
+        if(P.step(probe,ai.dir,j===runup,s.tiles,broken,tick+j))break;
+        if(probe.x>swing.x+2.5){safe=true;break;}
+      }
+      if(safe){
+        ai.pass=swing.id;
+        ai.takeoff=tick+runup;
+        ai.waitAt=0;
+        break;
+      }
+    }
+    if(!ai.takeoff && tick-ai.waitAt<90)return {dir:0,jump:false};
+  }
+  if(ai.takeoff){
+    if(tick<ai.takeoff||tick-s.lastBotJump<=2)return {dir:ai.dir,jump:false};
+    ai.takeoff=0;s.lastBotJump=tick;
+    return {dir:ai.dir,jump:true};
+  }
   let jump=false;
   if (tick-s.lastBotJump>2 && tick>=ai.hesitate) {
     if (p.wall && !p.ground) jump=true;
@@ -159,6 +189,7 @@ function raceStep(room,ctx) {
     input.jump = false;
     p.seq = input.seq;
     if (hit) {
+      if(seat.isBot) Object.assign(s.pilots.get(p.id),{pass:null,waitAt:0,takeoff:0});
       const owner = s.seats.findIndex(o=>o.id===hit.owner);
       const key=hit.id+':'+p.id;
       if (owner>=0 && owner!==i && !s.credits.has(key)) {
@@ -287,7 +318,7 @@ export const castleTrapModule = {
   id:'castle_trap',name:'城堡陷阱赛',badge:'动作',icon:'🏰',themeClass:'theme-trap',
   subtitle:'屋顶造机关，抢先夺旗！',minPlayers:2,maxPlayers:4,supportsBots:true,requiresSeatToken:true,
   rulesHtml:'<ul><li>30 秒内选一张机关卡，点有支撑的网格直接放置。揭晓前每轮可撤销一次。冲突可补选一次，机关跨轮保留。</li>'+
-    '<li>方向键移动，按住空格高跳，轻点小跳，贴墙再跳可蹬墙。60 秒无限重生，首达后最多再跑 10 秒。</li>'+
+    '<li>方向键移动，按住空格高跳，轻点小跳，贴墙再跳可蹬墙。跑过中段蓝旗后在旗旁重生，60 秒无限重生，首达后最多再跑 10 秒。</li>'+
     '<li>完赛 3 分，首达另加 1 分。每个机关每轮击倒同一对手只计 1 分，每人每轮陷阱分上限 3 分，全员或无人完赛时陷阱分清零。满 10 分且独占第一夺冠。</li></ul>',
   settingsSchema,getDefaultSettings:()=>({botDifficulty:'normal'}),
   updateSettings(room,patch) {
