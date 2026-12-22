@@ -348,7 +348,9 @@
       object(c,tile,data.tick,colors[data.runners.findIndex(p=>p.id===tile.owner)],launch?Math.max(0,1-(tile.y-launch.y)/2):0);
     }
     c.globalAlpha=1;
-    for(const [i,p] of data.runners.entries()){
+    // Paint leaders first, so trailing tails stay behind the next cat's face.
+    const order=data.runners.map((p,i)=>[i,p]).sort((a,b)=>b[1].x-a[1].x);
+    for(const [i,p] of order){
       if(!v.poses[i])v.poses[i]={ground:true,face:1};
       const s=v.poses[i];
       if(!s.ground&&p.ground)s.land=t;

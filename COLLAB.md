@@ -72,3 +72,4 @@
 | 2026-12-22 | Codex | 城堡陷阱赛 P0–P3，防刷、分段竞速、角色物理与演出、支撑判定与一次撤销、电脑和满员交互 | CONTRACT.md、COLLAB.md、server/games/castleTrap/module.js、public/app.js、public/js/games/{castleTrapClient,trapArt,trapPhysics}.js、public/styles/castleTrap.css、test/castleTrap.test.js | npm test 74/74，专项 14 项。空赛道 13.067 秒。双身份 ZZPRZQ 三轮 13 比 6，摆锤 13 次只计 1 分，四组命中封顶 3 分，触屏与刷新续局通过 |
 | 2026-12-22 | Codex | 陷阱赛夜景与手感专项。工匠猫八帧矢量动作、三层夜景、机关材质与粒子、固定物理参数、共用中段旗、电脑等锤 | CONTRACT.md、COLLAB.md、server/games/castleTrap/module.js、public/js/games/{castleTrapClient,trapArt,trapPhysics}.js、public/js/games/roofNight.png、public/styles/castleTrap.css、test/castleTrap.test.js | npm test 79/79，专项 19 项。双身份 9WEXY6 三轮 11 比 8，手机模拟触控与键盘、重连及截图通过 |
 | 2026-12-22 | Codex | 保持半身间隔，起点左移 0.1 身高避开第一格摆锤 | public/js/games/trapPhysics.js、test/castleTrap.test.js、COLLAB.md | 4 席原地 310 帧无伤，专项 20/20，全量 80/80 |
+| 2026-12-22 | Codex | 按前后位置绘制工匠猫，防止并排时猫尾挡脸 | public/js/games/trapArt.js、COLLAB.md | 四席实测 R5PK2S，横竖屏截图复核 |
