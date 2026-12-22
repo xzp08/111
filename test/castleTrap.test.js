@@ -16,7 +16,7 @@ function game(n=2,bots=0) {
   const s = room.trap;
   const view = i=>m.getViewForPlayer(room,room.players[i].id);
   const move = (ms=0)=>{time+=ms; pump();};
-  const place = (i,x,y=3,kind=view(i).castleTrap.cards[0])=>
+  const place = (i,x,y=P.surface(x)-1,kind=view(i).castleTrap.cards[0])=>
     m.dispatchGameAction('s'+i,'trap_place',{round:s.round,attempt:+(room.phase==='RETRY'),x,y,kind});
   return {m,s,room,place,move,view};
 }
@@ -28,10 +28,11 @@ test('All peer and spectator snapshots differ only by count before reveal',()=>{
     const before = structuredClone(room.players.map((_,j)=>view(j)));
     assert.equal(before[3].castleTrap.cards.length,0);
     assert.equal(new Set(before[i].castleTrap.cards).size,3);
-    place(i,14,6);
+    place(i,14,7);
     for (let j=0;j<4;j++) {
       before[j].castleTrap.submittedCount++;
-      if (i===j) before[j].castleTrap.myPick={x:14,y:6,kind:before[j].castleTrap.cards[0]};
+      if (i===j) before[j].castleTrap.canUndo=true;
+      if (i===j) before[j].castleTrap.myPick={x:14,y:7,kind:before[j].castleTrap.cards[0]};
       assert.deepEqual(view(j),before[j]);
     }
   }
@@ -39,7 +40,7 @@ test('All peer and spectator snapshots differ only by count before reveal',()=>{
 
 test('Protected areas, invalid cards, duplicates, first received wins, one retry only',()=>{
   const {s,room,place,move,view}=game(4);
-  for (const x of [1,3,26,28,4.5]) assert.throws(()=>place(0,x));
+  for (const x of [1,3,P.W-4,P.W-1,4.5]) assert.throws(()=>place(0,x));
   assert.throws(()=>place(0,8,9));
   assert.throws(()=>place(0,8,4,'forged'));
   place(3,8);
@@ -92,12 +93,15 @@ test('Hazard ownership, respawn, shortened deadline, partial finish and retained
   place(0,4,8,'spikes');place(1,5);
   move(2000);
   s.runners[1].x=4.5;
-  s.runners[0].x=29;
+  Object.assign(s.runners[0],{x:P.goal,y:8});
   move(17);
   assert.equal(s.runners[1].deaths,1);
-  assert.equal(s.runners[1].x,1.5);
+  assert.equal(s.runners[1].dead,24);
   assert.equal(s.scores[0].kills,1);
-  move(9999);
+  move(400);
+  assert.equal(s.runners[1].x,1.5);
+  assert.equal(s.runners[1].immune,60);
+  move(9599);
   assert.equal(room.phase,'RACE');
   move(1);
   assert.equal(room.phase,'SCORE');
@@ -119,14 +123,14 @@ test('60s nobody finishes, all finish, tied playoff and unique champion',()=>{
   move(4000);
   race(6);
   s.scores[0].total=6;s.scores[1].total=7;
-  s.runners[0].x=s.runners[1].x=29;
+  for(const p of s.runners)Object.assign(p,{x:P.goal,y:8});
   move(20);
   assert.equal(room.phase,'SCORE');
   assert.deepEqual(s.scores.map(x=>x.total),[10,10]);
   move(4000);
   race(8);
   s.scores[0].kills=0;
-  s.runners[1].x=29;
+  Object.assign(s.runners[1],{x:P.goal,y:8});
   move(11000);
   assert.equal(room.status,'finished');
   assert.equal(room.winnerId,s.runners[1].id);
@@ -152,7 +156,7 @@ test('Spring, ice, swing, timed vanish, wall jump and roof gaps',()=>{
   Object.assign(p,{x:5,wall:1,ground:false,grace:0});
   P.step(p,1,true,[],{},1);
   assert.ok(p.vx<0 && p.vy<0);
-  Object.assign(p,P.spawn('x'),{x:8});
+  Object.assign(p,P.spawn('x'),{x:13});
   let death;
   for(let i=0;i<60 && !death;i++) death=P.step(p,0,false,[],{},i);
   assert.equal(death.kind,'fall');
@@ -165,7 +169,7 @@ test('Four seats, timed build and automatic pilots can cross the roof',()=>{
   assert.equal(room.phase,'REVEAL');
   assert.ok(s.tiles.length);
   move(2000);
-  move(8000);
+  move(22000);
   assert.ok(s.runners.some(p=>p.rank>0));
 });
 
@@ -185,10 +189,133 @@ test('Three bot difficulties finish a clear course alongside an idle player',()=
     const {room,s,move,place}=game(2,1);
     room.settings.botDifficulty=level;
     place(0,9);
-    move(3000);
+    move(20000);
     if(room.phase==='RETRY')move(8000);
+    s.tiles=[];
     move(2000);
-    move(9000);
+    move(23000);
     assert.equal(s.runners[1].rank,1,level);
   }
+});
+
+test('Start pendulum: 30 contacts by the same opponent only credit one, no mid-race win',()=>{
+  const {room,s,place,move}=game();
+  s.cards.get(s.seats[0].id)[0]='pendulum';
+  place(0,4,8,'pendulum');place(1,6);
+  move(2000);
+  s.scores[0].total=9;
+  const victim=s.runners[1];
+  for(let i=0;i<30;i++){
+    const bob=P.pendulum(s.tiles[0],s.tick+1);
+    Object.assign(victim,{x:bob.x,y:bob.y+.41,dead:0,immune:0});
+    move(17);
+  }
+  assert.equal(victim.deaths,30);
+  assert.equal(room.status,'playing');
+  assert.equal(s.scores[0].total,9);
+  Object.assign(s.runners[0],{x:P.goal,y:8});
+  move(11000);
+  assert.equal(s.scores[0].traps,1);
+  assert.equal(s.scores[0].total,14);
+  assert.equal(room.winnerId,s.seats[0].id);
+});
+
+test('Four different hazards cap at three and award only on partial finish',()=>{
+  const {s,place,move}=game();
+  place(0,4);place(1,9);
+  move(2000);
+  const victim=s.runners[1];
+  s.tiles=[4,5,6,7].map((x,id)=>({id:id+1,x,y:8,kind:'spikes',owner:s.runners[0].id}));
+  for(const tile of s.tiles) {
+    Object.assign(victim,{x:tile.x+.5,y:9,dead:0,immune:0});
+    move(17);
+  }
+  assert.equal(s.scores[0].kills,4);
+  Object.assign(s.runners[0],{x:P.goal,y:8});
+  move(11000);
+  assert.equal(s.scores[0].traps,3);
+  assert.equal(s.scores[0].total,7);
+});
+
+test('Jump height, release cut, six-tick coyote and jump buffer, immunity',()=>{
+  function height(held) {
+    const p=P.spawn('a');
+    let top=9;
+    for(let t=0;t<60;t++){
+      P.step(p,0,t===0,[],{},t,held);
+      top=Math.min(p.y,top);
+    }
+    return 9-top;
+  }
+  assert.ok(height(true)>2.2&&height(true)<2.5);
+  assert.ok(height(false)<1);
+  const p={...P.spawn('a'),x:12.4};
+  for(let t=0;t<=6;t++)P.step(p,0,t===6,[],{},t);
+  assert.ok(p.vy<0);
+  Object.assign(p,{x:3,y:8.7,vy:5,ground:false,grace:0});
+  for(let t=0;t<6;t++)P.step(p,0,t===0,[],{},t);
+  assert.ok(p.vy<0);
+  Object.assign(p,P.spawn('a'),{x:4.5,immune:60});
+  const spike={kind:'spikes',x:4,y:8};
+  for(let t=0;t<60;t++)assert.equal(P.step(p,0,false,[spike],{},t),undefined);
+  assert.equal(P.step(p,0,false,[spike],{},60),spike);
+});
+
+test('One undo before reveal, support and race over the empty roof in 12–15 seconds',()=>{
+  const {s,m,place,room,move,view}=game();
+  assert.throws(()=>place(0,13,8));
+  assert.throws(()=>place(0,4,5));
+  assert.equal(P.legal([{x:4,y:8,kind:'platform'}],4,7),true);
+  assert.equal(P.legal([{x:4,y:8,kind:'spikes'}],4,7),false);
+  const undo=()=>m.dispatchGameAction('s0','trap_undo',{round:1,attempt:0});
+  const other=structuredClone(view(1));
+  place(0,4);undo();
+  assert.deepEqual(view(1),other);
+  place(0,5);
+  assert.throws(undo);
+  place(1,6);
+  assert.throws(undo);
+  s.tiles=[];
+  move(2000);
+  const pilot=s.runners[0];
+  const edges=[12,24,33,45,58,69,82,105];
+  for(let i=1;i<950&&!pilot.rank;i++) {
+    const jump=pilot.x>=edges[0]-1.6;
+    if(jump) edges.shift();
+    m.dispatchGameAction('s0','trap_input',{round:1,seq:i,dir:1,jump,held:true});
+    move(1000/60);
+  }
+  assert.equal(pilot.deaths,0);
+  assert.equal(pilot.rank,1);
+  assert.ok(pilot.finishMs>=12000&&pilot.finishMs<=15000);
+  assert.equal(room.phase,'RACE');
+  console.log('Clean roof time',pilot.finishMs);
+});
+
+test('Bots wait 5–20s, target edges and have distinct jump ticks and finish times',()=>{
+  const {s,room,move,place}=game(4,3);
+  const start=room.trap.now();
+  for(const delay of s.botAt.values())assert.ok(delay-start>=5000&&delay-start<=20000);
+  place(0,6);
+  move(4999);
+  assert.equal(s.picks.size,1);
+  move(15001);
+  const bot=s.tiles.find(t=>t.owner!==s.seats[0].id);
+  assert.ok([1,2].some(d=>!P.surface(bot.x-d)||!P.surface(bot.x+d))||bot.x>P.goal-10);
+  if(room.phase==='RETRY')move(8000);
+  s.tiles=[];
+  move(2000);
+  let lastJump=-10;
+  for(let i=0;i<1500&&room.phase==='RACE';i++){
+    const before=s.runners.map(p=>p.ground);
+    move(1000/60);
+    for(const [j,p] of s.runners.entries())if(before[j]&&p.vy<0){
+      assert.ok(i-lastJump>1);
+      lastJump=i;
+    }
+  }
+  const times=s.runners.slice(1).map(p=>p.finishMs);
+  assert.ok(times.every(t=>t>0));
+  assert.ok(Math.max(...times)-Math.min(...times)>1500);
+  console.log('Bot finish ms',times);
 });

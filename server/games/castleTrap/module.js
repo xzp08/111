@@ -21,8 +21,21 @@ function beginRound(room,ctx) {
   s.round++;
   s.tick = s.arrivals = 0;
   s.broken = {};
+  s.credits = new Set();
+  s.undone = new Set();
+  s.lastBotJump = -100;
+  const bots=s.seats.filter(p=>p.isBot);
+  const order=[...bots];
+  s.pilots=new Map();
+  for (const seat of bots) {
+    const slot=bots.indexOf(order.splice(Math.floor(ctx.rng()*order.length),1)[0]);
+    const level=room.settings.botDifficulty;
+    const speed=({easy:.84,normal:.94,hard:1})[level]-.064*slot-.018*ctx.rng();
+    s.pilots.set(seat.id,{speed,dir:speed,start:10+slot*26+Math.floor(ctx.rng()*12),
+      next:0,hesitate:0,horizon:8+slot,miss:({easy:.13,normal:.045,hard:.012})[level]});
+  }
   s.runners = s.seats.map(p => P.spawn(p.id));
-  s.inputs = s.seats.map(() => ({seq:0,dir:0,jump:false,until:0}));
+  s.inputs = s.seats.map(() => ({seq:0,dir:0,jump:false,held:false,until:0}));
   s.cards = new Map();
   for (const score of s.scores) {
     score.finish = score.bonus = score.traps = score.kills = 0;
@@ -35,7 +48,7 @@ function beginRound(room,ctx) {
 
 function openCells(s) {
   const cells = [];
-  for (let x=4;x<26;x++) for (let y=3;y<=8;y++) {
+  for (let x=4;x<P.W-4;x++) for (let y=3;y<=8;y++) {
     if (P.legal(s.tiles,x,y)) cells.push({x,y});
   }
   return cells;
@@ -52,7 +65,7 @@ function build(room,ctx,seats,retry) {
     return;
   }
   phase(room,retry?'RETRY':'BUILD',retry?8000:30000);
-  s.botAt = new Map(seats.filter(p=>p.isBot).map(p=>[p.id,s.now()+700+ctx.rng()*1800]));
+  s.botAt = new Map(seats.filter(p=>p.isBot).map(p=>[p.id,s.now()+(retry?1000+ctx.rng()*5500:5000+ctx.rng()*15000)]));
 }
 
 function resolveBuild(room,ctx) {
@@ -81,34 +94,51 @@ function autoPick(room,ctx,now) {
   const before = s.picks.size;
   for (const p of s.pending) {
     if (s.picks.has(p.id) || (now<s.deadlineAt && !(now>=s.botAt.get(p.id)))) continue;
-    const near = s.cells.filter(c=>c.y>=7);
-    const cell = sample(p.isBot && near.length && ctx.rng()<.8 ? near : s.cells,ctx.rng);
-    s.picks.set(p.id,{kind:sample(s.cards.get(p.id),ctx.rng),...cell});
+    const kind=sample(s.cards.get(p.id),ctx.rng);
+    // Consider only the already revealed course, never other builders' picks.
+    let choices=s.cells;
+    if (p.isBot) {
+      const byGap=s.cells.filter(c=>[1,2].some(dx=>
+        P.surface(c.x+dx)==null || P.surface(c.x-dx)==null));
+      const nearFlag=s.cells.filter(c=>c.x>P.goal-10);
+      const preferred=ctx.rng()<.3 ? nearFlag : byGap;
+      if (preferred.length) choices=preferred;
+    }
+    s.picks.set(p.id,{kind,...sample(choices,ctx.rng)});
   }
   if (s.picks.size===before) return;
   if (s.picks.size===s.pending.length) resolveBuild(room,ctx);
   ctx.broadcastOnly();
 }
 
-// Forecast whether running straight will hit a gap, a wall or a moving hazard.
-// Use the same physics for each probe, without triggering real disappearing tiles.
+// Each pilot samples a tempo and approach distance. Probe a copy of the
+// current world so a bot cannot trigger disappearing bricks by looking ahead.
 function botInput(room,p,rng) {
-  const s = room.trap;
-  const [period,horizon,miss] = {
-    easy:[8,13,.23],normal:[4,16,.07],hard:[2,19,.01]
-  }[room.settings.botDifficulty];
-  let jump = false;
-  if (p.wall && !p.ground) jump = true;
-  else if (p.ground && s.tick%period===0) {
-    const probe = {...p}, broken = {...s.broken};
-    for (let i=1;i<=horizon;i++) {
-      if (P.step(probe,1,false,s.tiles,broken,s.tick+i) || probe.wall || probe.y>p.y+.2) {
-        jump = rng()>=miss;
-        break;
+  const s=room.trap, ai=s.pilots.get(p.id), tick=s.tick;
+  if (tick<ai.start || p.dead) return {dir:0,jump:false};
+  if (tick>=ai.next && p.ground) {
+    ai.dir=Math.min(1,ai.speed*(.97+.06*rng()));
+    ai.next=tick+45+Math.floor(rng()*65);
+    ai.horizon=8+Math.floor(rng()*7);
+  }
+  let jump=false;
+  if (tick-s.lastBotJump>2 && tick>=ai.hesitate) {
+    if (p.wall && !p.ground) jump=true;
+    else if (p.ground || p.grace) {
+      const probe={...p}, broken={...s.broken};
+      for (let i=0;i<ai.horizon;i++) {
+        if (P.step(probe,ai.dir,false,s.tiles,broken,tick+i) || probe.wall || !probe.ground) {
+          if (rng()<ai.miss && ai.mistake!==Math.floor(p.x/5)) {
+            ai.hesitate=tick+ai.horizon+8;
+            ai.mistake=Math.floor(p.x/5);
+          } else jump=true;
+          break;
+        }
       }
     }
   }
-  return {dir:1,jump};
+  if (jump) s.lastBotJump=tick;
+  return {dir:ai.dir,jump};
 }
 
 function frame(s) {
@@ -125,20 +155,26 @@ function raceStep(room,ctx) {
     const seat = s.seats[i], input = s.inputs[i];
     const cmd = seat.isBot ? botInput(room,p,ctx.rng) :
       seat.connected && input.until>=s.tick ? input : {dir:0,jump:false};
-    const hit = P.step(p,cmd.dir,cmd.jump,s.tiles,s.broken,s.tick);
+    const hit = P.step(p,cmd.dir,cmd.jump,s.tiles,s.broken,s.tick,cmd.held??seat.isBot);
     input.jump = false;
     p.seq = input.seq;
     if (hit) {
       const owner = s.seats.findIndex(o=>o.id===hit.owner);
-      if (owner>=0 && owner!==i) s.scores[owner].kills++;
-      ctx.addLog(seat.nickname+(owner>=0?' 撞上了 '+s.seats[owner].nickname+' 的机关':' 掉下了屋顶')+'，回起点重生','warn');
-      Object.assign(p,P.spawn(p.id),{deaths:p.deaths+1,seq:p.seq});
+      const key=hit.id+':'+p.id;
+      if (owner>=0 && owner!==i && !s.credits.has(key)) {
+        s.credits.add(key);
+        s.scores[owner].kills++;
+        if (s.scores[owner].kills<=3)
+          ctx.addLog(s.seats[owner].nickname+' 的机关击倒了 '+seat.nickname,'warn');
+      }
+      Object.assign(p,{deaths:p.deaths+1,dead:24,source:hit.id??null,vx:0,vy:0});
       changed = true;
-    } else if (p.x>=P.goal && p.y<=9) {
+    } else if (p.x>=P.goal && p.y<=P.surface(P.goal)) {
       p.rank = ++s.arrivals;
+      p.finishMs=Math.round(s.tick*1000/60);
       p.vx = p.vy = 0;
       if (p.rank===1) s.deadlineAt = Math.min(s.deadlineAt,s.start+Math.ceil(s.tick*1000/60)+10000);
-      ctx.addLog(seat.nickname+' 第 '+p.rank+' 个抵达终点','highlight');
+      ctx.addLog(seat.nickname+' 第 '+p.rank+' 个抵达终点 · '+(p.finishMs/1000).toFixed(2)+' 秒','highlight');
       changed = true;
     }
   }
@@ -155,10 +191,12 @@ function settle(room,ctx) {
     const {rank} = s.runners[i];
     score.finish = rank ? 3 : 0;
     score.bonus = rank===1 ? 1 : 0;
-    score.traps = countTraps ? score.kills : 0;
+    score.traps = countTraps ? Math.min(3,score.kills) : 0;
     score.total += score.finish+score.bonus+score.traps;
-    ctx.addLog(s.seats[i].nickname+' · 完赛 +'+score.finish+' 首达 +'+score.bonus+' 陷阱 +'+score.traps);
+
   }
+  ctx.addLog('第 '+s.round+' 轮 · '+s.scores.map((score,i)=>
+    s.seats[i].nickname+' '+score.total+' 分（陷阱 +'+score.traps+'）').join('，'));
   const [a,b] = [...s.scores].sort((a,b)=>b.total-a.total);
   if (a.total>=target && a.total>b.total) {
     s.deadlineAt = null;
@@ -212,7 +250,12 @@ function handleAction(room,player,action,data,ctx) {
   const s = room.trap;
   if (room.status!=='playing' || player.spectator || data.round!==s.round ||
       s.now()>=s.deadlineAt) throw new Error('当前轮次或阶段已结束');
-  if (action==='trap_place' && ['BUILD','RETRY'].includes(room.phase)) {
+  if (action==='trap_undo' && ['BUILD','RETRY'].includes(room.phase)) {
+    if (data.attempt!==Number(room.phase==='RETRY') || s.undone.has(player.id) ||
+        !s.picks.delete(player.id)) throw new Error('本轮已撤销或机关已揭晓');
+    s.undone.add(player.id);
+    ctx.broadcastOnly();
+  } else if (action==='trap_place' && ['BUILD','RETRY'].includes(room.phase)) {
     const {kind,x,y,attempt} = data;
     if (attempt!==Number(room.phase==='RETRY') || !s.pending.includes(player) ||
         s.picks.has(player.id) || !s.cards.get(player.id).includes(kind) ||
@@ -221,11 +264,11 @@ function handleAction(room,player,action,data,ctx) {
     if (s.picks.size===s.pending.length) resolveBuild(room,ctx);
     ctx.broadcastOnly();
   } else if (action==='trap_input' && room.phase==='RACE') {
-    const {seq,dir,jump} = data;
+    const {seq,dir,jump,held=true} = data;
     const input = s.inputs[s.seats.indexOf(player)];
     if (!input || !Number.isSafeInteger(seq) || seq<=input.seq || ![-1,0,1].includes(dir) ||
-        typeof jump!=='boolean') throw new Error('无效移动输入');
-    Object.assign(input,{seq,dir,jump:input.jump||jump,until:s.tick+21});
+        typeof held!=='boolean' || typeof jump!=='boolean') throw new Error('无效移动输入');
+    Object.assign(input,{seq,dir,held,jump:input.jump||jump,until:s.tick+21});
   } else throw new Error('当前阶段无法执行');
 }
 
@@ -235,6 +278,7 @@ function getViewForPlayer(room,id) {
     round:s.round,deadlineAt:s.deadlineAt,target,tiles:s.tiles.map(t=>({...t})),
     scores:s.scores.map(t=>({...t})),frame:frame(s),
     cards:s.pending.some(p=>p.id===id) ? [...s.cards.get(id)] : [],
+    canUndo:s.picks.has(id)&&!s.undone.has(id),
     myPick:s.picks.get(id) ?? null,submittedCount:s.picks.size,requiredCount:s.pending.length
   } : null};
 }
@@ -242,9 +286,9 @@ function getViewForPlayer(room,id) {
 export const castleTrapModule = {
   id:'castle_trap',name:'城堡陷阱赛',badge:'动作',icon:'🏰',themeClass:'theme-trap',
   subtitle:'屋顶造机关，抢先夺旗！',minPlayers:2,maxPlayers:4,supportsBots:true,requiresSeatToken:true,
-  rulesHtml:'<ul><li>30 秒内选一张机关卡，点屋顶网格确认。冲突可补选一次，机关跨轮保留。</li>'+
-    '<li>方向键移动，空格跳跃或蹬墙。60 秒无限重生，首达后最多再跑 10 秒。</li>'+
-    '<li>完赛 3 分，首达另加 1 分。陷阱每击倒对手一次得 1 分，全员或无人完赛时陷阱分清零。满 10 分且独占第一夺冠。</li></ul>',
+  rulesHtml:'<ul><li>30 秒内选一张机关卡，点有支撑的网格直接放置。揭晓前每轮可撤销一次。冲突可补选一次，机关跨轮保留。</li>'+
+    '<li>方向键移动，按住空格高跳，轻点小跳，贴墙再跳可蹬墙。60 秒无限重生，首达后最多再跑 10 秒。</li>'+
+    '<li>完赛 3 分，首达另加 1 分。每个机关每轮击倒同一对手只计 1 分，每人每轮陷阱分上限 3 分，全员或无人完赛时陷阱分清零。满 10 分且独占第一夺冠。</li></ul>',
   settingsSchema,getDefaultSettings:()=>({botDifficulty:'normal'}),
   updateSettings(room,patch) {
     if (Object.keys(patch).some(k=>k!=='botDifficulty') ||

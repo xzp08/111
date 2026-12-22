@@ -474,7 +474,8 @@
   async function handleAddBot() {
     els.btnAddBot.disabled = true;
     const res = await emitAsync('add_bot');
-    els.btnAddBot.disabled = false;
+    // room_state for the new seat can arrive before this acknowledgement.
+    els.btnAddBot.disabled = !roomState || roomState.players.length >= roomState.maxPlayers;
     if (!res.ok) UI.showToast(res.error, 'danger');
     else UI.showToast(`🤖 ${res.nickname} 加入了房间`, 'info', 2000);
   }
