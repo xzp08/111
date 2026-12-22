@@ -419,4 +419,9 @@ type RoomBase = {
 - cards 本人可选种类数组，kind 为 platform、spring、spikes、pendulum、ice、vanish。canUndo 为本人此刻是否可撤销的布尔值，myPick 为本人 {kind,x,y} 或 null。submittedCount / requiredCount 为本阶段提交总数 / 应交总数。揭晓前不含他人选择、状态、时间或点名日志。补选只公开首批成功落地的机关。
 - tiles 跨轮保留的 {id,owner,kind,x,y,round} 数组，owner 是座位玩家 ID。坐标单位为格，左上原点，向右向下为正。屋顶地形和保护区由 trapPhysics.js 统一定义。
 - scores 按座位排序，每项 {id,total,finish,bonus,traps,kills}，依次为玩家 ID、累计分、本轮完赛分、首达分、有效陷阱分、按机关 ID 和受害玩家 ID 去重的本轮对手击倒数。每轮结算完赛 +3、首达 +1，同一机关对同一对手每轮最多计 1 次，每人每轮最多 3 分陷阱分，所有人统一结算后判冠军，全部或无人完赛时陷阱分归零。累计达到目标且独占第一时 game_over 的 winnerTeam 为 champion，winnerId 指向冠军，否则继续。
-- frame 为 {round,tick,deadlineAt,runners,broken}。tick 是本轮 60 Hz 物理帧，broken 为消失砖 ID 到消失帧的映射，180 帧后恢复。runners 每项 {id,x,y,vx,vy,ground,wall,grace,buffer,seq,deaths,rank,finishMs,dead,immune,source}，坐标为脚底中心，速度为格/秒，ground 为落地布尔值，wall 为贴墙方向，grace 和 buffer 为离地宽限及跳跃缓存帧数，seq 为已处理输入序号，rank 为到达名次（未到为 0）。finishMs 为相对起跑的完赛毫秒数，未完赛为 null。dead、immune 分别为死亡演出和复活保护剩余物理帧，source 为本次死亡的机关 ID，坠落或复活后为 null。断线不清空席位，恢复时从当前快照接续。
+- frame 为 {round,tick,deadlineAt,runners,broken}。tick 是本轮 60 Hz 物理帧，broken 为消失砖 ID 到消失帧的映射，180 帧后恢复。runners 每项 {id,x,y,vx,vy,ground,wall,grace,buffer,seq,deaths,rank,finishMs,dead,immune,source,slot,checkpoint,jumpCut,airCoast}，坐标为脚底中心，速度为格/秒，ground 为落地布尔值，wall 为贴墙方向，grace 和 buffer 为离地宽限及跳跃缓存帧数，seq 为已处理输入序号，rank 为到达名次（未到为 0）。finishMs 为相对起跑的完赛毫秒数，未完赛为 null。dead、immune 分别为死亡演出和复活保护剩余物理帧，source 为本次死亡的机关 ID，坠落或复活后为 null。断线不清空席位，恢复时从当前快照接续。
+
+#### 5.7.1 夜景版运动快照
+
+- slot 是从 0 开始的座位序号。相邻起点间隔 0.5 身高。checkpoint 表示本人本轮已通过共用中段旗（x=60.5），此后从旗处重生，不计分。检查点落脚处保留空位。jumpCut 表示本次上升已截短或不是普通跳，airCoast 表示本次空中松键已保留 85% 速度。三者均为布尔值，供重连和预测校正使用。
+- 仍使用格作为网络坐标单位。角色身高 1 unit = 1.2 格。按 60 Hz 推进，水平极速 7.5 unit/s，地面加速 60、摩擦 50、空中加速 35、升降重力 28/45 unit/s²，跳高 2 unit，蹬墙横速 6 unit/s。grace 和 buffer 是按帧消耗的 100ms 和 120ms 宽限。首次松开跳跃键将上升速度减半。死亡演出开头 60ms 为本地顿帧，不暂停服务器或其他玩家的计时。
