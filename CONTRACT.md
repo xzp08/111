@@ -74,7 +74,7 @@
 
 #### 游戏动作参数
 
-按游戏共有 28 个处理分支，含两个同名的 `debug_action`。其中 27 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
+按游戏共有 29 个处理分支，含两个同名的 `debug_action`。其中 28 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
 
 **A. 拆弹猫（`bomb_cat`，8 个）**
 - `play_cards`：`{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }`
@@ -131,10 +131,11 @@
 
 调试仅限非生产进程显式设置 `SIXTH_BARREL_DEBUG=1`，或非生产测试服务器传 `sixthBarrelDebug: true`。配置只用在下一次开局的首副牌，座位或房主变化即作废。只公开是否配置，日志、目录、settings 和 Ack 均不含预设内容。
 
-**F. 城堡陷阱赛（castle_trap，2 个）**
+**F. 城堡陷阱赛（castle_trap，3 个）**
 
-- trap_place { round, attempt, kind, x, y }。轮次从 1 开始，首选 attempt=0，补选为 1。只能提交本人卡组三选一，整数格，不能重叠已有机关或进入保护区。按服务端接收顺序裁决，冲突者仅可补选一次，超时随机合法放置，无空位跳过。
-- trap_input { round, seq, dir, jump }。seq 为本轮递增正整数，dir 为 -1、0、1，jump 为布尔按下沿。仅竞速中有效，按键变化即时发送，持续输入定期续传，350ms 无输入停走。位置、死亡、完赛和得分均由服务端计算。
+- trap_place { round, attempt, kind, x, y }。轮次从 1 开始，首选 attempt=0，补选为 1。点格直接提交本人卡组三选一，必须是有屋面或承重砖支撑的整数格，不能重叠已有机关或进入保护区。按服务端接收顺序裁决，冲突者仅可补选一次，超时随机合法放置，无空位跳过。
+- trap_undo { round, attempt }。本人有已提交的选择且本轮尚未撤销时，可在当前建造或补选截止及揭晓前撤销一次。重新提交按新顺序排队。
+- trap_input { round, seq, dir, jump, held? }。seq 为本轮递增正整数，dir 为 -1、0、1，jump 为布尔按下沿，held 为是否持续按住跳跃，省略时按长跳兼容旧版。仅竞速中有效，按键变化即时发送，持续输入定期续传，350ms 无输入停走。位置、死亡、完赛和得分均由服务端计算。
 
 ### 3.3 拆弹猫兼容直连别名（8 个）
 
@@ -415,7 +416,7 @@ type RoomBase = {
 2–4 人，城堡屋顶。顶层 serverNow 为服务端毫秒时间。phase 依次为 BUILD（30 秒）、可选 RETRY（8 秒）、REVEAL（2 秒）、RACE（最多 60 秒，首达后最多再跑 10 秒）、SCORE（4 秒）或 GAME_OVER。castleTrap 在大厅为 null，对局、重连和终局字段如下。
 
 - round 当前轮次，deadlineAt 阶段截止时间戳（终局为 null），target 目标 10 分。
-- cards 本人可选种类数组，kind 为 platform、spring、spikes、pendulum、ice、vanish。myPick 为本人 {kind,x,y} 或 null。submittedCount / requiredCount 为本阶段提交总数 / 应交总数。揭晓前不含他人选择、状态、时间或点名日志。补选只公开首批成功落地的机关。
+- cards 本人可选种类数组，kind 为 platform、spring、spikes、pendulum、ice、vanish。canUndo 为本人此刻是否可撤销的布尔值，myPick 为本人 {kind,x,y} 或 null。submittedCount / requiredCount 为本阶段提交总数 / 应交总数。揭晓前不含他人选择、状态、时间或点名日志。补选只公开首批成功落地的机关。
 - tiles 跨轮保留的 {id,owner,kind,x,y,round} 数组，owner 是座位玩家 ID。坐标单位为格，左上原点，向右向下为正。屋顶地形和保护区由 trapPhysics.js 统一定义。
-- scores 按座位排序，每项 {id,total,finish,bonus,traps,kills}，依次为玩家 ID、累计分、本轮完赛分、首达分、有效陷阱分、击杀次数。每轮结算完赛 +3、首达 +1，每坑死对手一次 +1，全部或无人完赛时陷阱分归零。累计达到目标且独占第一时 game_over 的 winnerTeam 为 champion，winnerId 指向冠军，否则继续。
-- frame 为 {round,tick,deadlineAt,runners,broken}。tick 是本轮 60 Hz 物理帧，broken 为消失砖 ID 到消失帧的映射，180 帧后恢复。runners 每项 {id,x,y,vx,vy,ground,wall,grace,buffer,seq,deaths,rank}，坐标为脚底中心，速度为格/秒，ground 为落地布尔值，wall 为贴墙方向，grace 和 buffer 为离地宽限及跳跃缓存帧数，seq 为已处理输入序号，rank 为到达名次（未到为 0）。断线不清空席位，恢复时从当前快照接续。
+- scores 按座位排序，每项 {id,total,finish,bonus,traps,kills}，依次为玩家 ID、累计分、本轮完赛分、首达分、有效陷阱分、按机关 ID 和受害玩家 ID 去重的本轮对手击倒数。每轮结算完赛 +3、首达 +1，同一机关对同一对手每轮最多计 1 次，每人每轮最多 3 分陷阱分，所有人统一结算后判冠军，全部或无人完赛时陷阱分归零。累计达到目标且独占第一时 game_over 的 winnerTeam 为 champion，winnerId 指向冠军，否则继续。
+- frame 为 {round,tick,deadlineAt,runners,broken}。tick 是本轮 60 Hz 物理帧，broken 为消失砖 ID 到消失帧的映射，180 帧后恢复。runners 每项 {id,x,y,vx,vy,ground,wall,grace,buffer,seq,deaths,rank,finishMs,dead,immune,source}，坐标为脚底中心，速度为格/秒，ground 为落地布尔值，wall 为贴墙方向，grace 和 buffer 为离地宽限及跳跃缓存帧数，seq 为已处理输入序号，rank 为到达名次（未到为 0）。finishMs 为相对起跑的完赛毫秒数，未完赛为 null。dead、immune 分别为死亡演出和复活保护剩余物理帧，source 为本次死亡的机关 ID，坠落或复活后为 null。断线不清空席位，恢复时从当前快照接续。
