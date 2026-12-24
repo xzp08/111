@@ -2,7 +2,6 @@ import { GameRegistry } from './platform/registry.js';
 import { PlatformManager } from './platform/platformManager.js';
 import { bombCatModule } from './games/bombCat/module.js';
 import { avalonModule } from './games/avalon/module.js';
-import { castleTrapModule } from './games/castleTrap/module.js';
 import { freakGamesModule } from './games/freakGames/module.js';
 import { banquetBellModule } from './games/banquetBell/module.js';
 import { createSixthBarrelModule } from './games/sixthBarrel/module.js';
@@ -14,7 +13,6 @@ export function createDefaultRegistry(options = {}) {
   registry.register(freakGamesModule);
   registry.register(banquetBellModule);
   registry.register(createSixthBarrelModule(options));
-  registry.register(castleTrapModule);
   return registry;
 }
 
