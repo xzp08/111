@@ -39,7 +39,7 @@
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
+| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" \| "midnight_testimony" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
 | 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会和第六桶对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
@@ -65,11 +65,15 @@
 | `sixth_barrel` | `mode` 取 `single`（默认单局）或 `series`（66 分连赛），`botDifficulty` 取 `easy`、`normal`（默认）或 `hard` | `{ mode, botDifficulty }` |
 | `banquet_bell` | `botDifficulty` 为 `easy`、`normal`（默认）或 `hard`，仅房主在等待室可改 | `{ botDifficulty }` |
 
+| `midnight_testimony` | 房主在等待室配置验尸官、讨论秒数、禁言提示，字段见 5.7 | `{ coronerId, discussionSeconds, muteMode }` |
+
 ### 3.2 统一游戏动作路由（1 个）
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
 | 12 | `game_action` | `{ action: string, ...params }` | 见下方各动作 | 按房间当前游戏模块路由至 `game.handleAction` |
+
+**F. 午夜证词** 的六个动作、权限和返回值见 5.7。
 
 #### 游戏动作参数
 
@@ -257,7 +261,7 @@ type Seat = {
   alive: boolean, spectator: boolean, isBot: boolean, isHost: boolean
 }
 type RoomBase = {
-  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell' | 'sixth_barrel',
+  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell' | 'sixth_barrel' | 'midnight_testimony',
   gameName: string, gameIcon: string, themeClass: string,
   status: 'lobby' | 'playing' | 'finished', phase: string, roundNumber: number,
   hostId: string, winnerId: string | null,
@@ -397,3 +401,28 @@ type RoomBase = {
 - 罚分按优先级取第一项，55 为 7，11 的倍数为 5，10 的倍数为 3，5 的倍数为 2，其余为 1。第 10 轮处理完才结算。连赛无人累计达到 66 时进入 `DEAL_END`，3 秒后重新发牌，只清本副分。单局或连赛达线进入 `GAME_OVER`，复用 `game_over` 的 `winnerTeam: "champion"`，reason 为 single 或 series，全部赢家取终局状态。
 - 电脑只读自己的手牌与公开信息。简单随机出牌，普通优先不吃排并避开接近满排的区间，困难按未见牌的插牌概率选择期望罚分最低的牌。三档自选排都取最低罚分。
 - 前端用状态变化驱动现有 `PlatformSFX`。发牌用 deal，揭晓用 playCard，吃排用 drawCard，表情和终局由平台播放。重连直接渲染快照，不重放已完成动作。
+
+### 5.7 午夜证词（midnight_testimony）
+
+4–10 人。用 create_room、join_room（重连须携原昵称与 token）、add_bot、start_game、rematch、return_to_lobby 及现有 room_state、game_over。等待室房主 update_settings 可部分更新 coronerId（在座 ID 或 null 随机，仅下一局）、discussionSeconds（30–300 整秒，默认 90）、muteMode（布尔，默认 false，仅提示外部语音禁言）。验尸官始终禁发文字和表情。再来一局验尸官顺位轮换，其他身份重抽。优先让真人担任验尸官与凶手。
+
+所有 game_action 都传 action 和当前 turnId 字符串。成功只回 {ok:true}，失败沿用 {ok:false,error}。过期、越权、跨座选牌不生效。ID 均为字符串。
+
+| action | 参数 | 生效条件 |
+| --- | --- | --- |
+| choose_truth | weaponId, clueId | TRUTH 凶手从自己面前选，60 秒超时随机 |
+| mark_board | boardId, optionIndex | HINT 按板序逐个放，REVISE 最多改 2/1 个不同板，每次换至不同位置。下标整数 0–5 |
+| finish_revision | 无 | REVISE 验尸官提前结束本次修改，达到上限自动结束 |
+| accuse | suspectId, weaponId, clueId | DISCUSS 调查员和目击者每局各一次，须指向同一嫌疑人面前的牌 |
+| guess_witness | targetId | WITNESS 凶手猜一名非本人非验尸官的在局玩家，60 秒未猜视为失败 |
+| discuss | phraseIndex | DISCUSS 非验尸官在座者发预设短语，整数下标，复用 player_emote。平台 send_emote 在局内也只允许此时此类玩家 |
+
+room_state 顶层 serverNow 为毫秒时间戳，phase 为 LOBBY → TRUTH（开局已发牌）→ HINT → DISCUSS → REVISE → DISCUSS → REVISE → DISCUSS → GAME_OVER。猜中且有目击者先进入 WITNESS，再到 GAME_OVER。验尸官在线提示不限时，连续离线满 60 秒后系统代放，重连取消托管。讨论按房间时限结束，三轮未破案或机会用完即凶手方胜。
+
+room_state.midnight 等待室为 null，其余为以下对象。
+
+- turnId 每阶段唯一，deadlineAt 为截止毫秒或 null（提示阶段不公开断线计时）。round 为讨论序号 1–3，替换阶段指即将开始的轮次。coronerId 为公开验尸官。
+- table 为 [{playerId,weapons:[{id,name}],clues:[{id,name}]}]，不含验尸官及观战者。每种牌 60 张，各座各发 4 张。boards 为六块 [{id,name,options:string[6],optionIndex:number|null}]。changedBoardIds 为本次替换的板 ID 数组，revisionLimit 为本次上限，其他阶段分别为空数组和 0。
+- submittedCount 为真相选择总进度 0 或 1。accusations 为按序 [{correct:boolean}]，不含人名、目标、牌或分项结果。phrases 为预设话术字符串数组。
+- self 观战为 null，否则含 role（coroner/killer/investigator/witness/accomplice）、canAccuse（当前能否指控）、accused（本人已指控）。仅验尸官、凶手、共犯和目击者另有 killerId，仅前三种在选定后另有 truth:{weaponId,clueId}。其他客户端无这些字段。公开座位、日志和进度不带任何玩家的秘密操作或时间。不在揭晓前发送任何未公开身份表。
+- reveal 仅 GAME_OVER 为 {roles:玩家ID到身份的映射,killerId,truth:{weaponId,clueId},witnessGuess:玩家ID或null,reason}，此前为 null。winnerTeam 为 investigators 或 killers。game_over 的 winnerId 为 null，reason 为 solved、witness_found、witness_missed、exhausted 或 time_up。前端只在终局播放答案揭晓。
