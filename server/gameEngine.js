@@ -5,6 +5,7 @@ import { avalonModule } from './games/avalon/module.js';
 import { freakGamesModule } from './games/freakGames/module.js';
 import { banquetBellModule } from './games/banquetBell/module.js';
 import { createSixthBarrelModule } from './games/sixthBarrel/module.js';
+import { midnightModule } from './games/midnightTestimony/module.js';
 
 export function createDefaultRegistry(options = {}) {
   const registry = new GameRegistry();
@@ -13,6 +14,7 @@ export function createDefaultRegistry(options = {}) {
   registry.register(freakGamesModule);
   registry.register(banquetBellModule);
   registry.register(createSixthBarrelModule(options));
+  registry.register(midnightModule);
   return registry;
 }
 

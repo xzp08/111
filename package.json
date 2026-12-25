@@ -6,7 +6,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test --test-concurrency=1 test/game.test.js test/avalon.test.js test/expansion.test.js test/freakGames.test.js test/banquetBell.test.js test/sixthBarrel.test.js"
+    "test": "node --test --test-concurrency=1 test/game.test.js test/avalon.test.js test/expansion.test.js test/freakGames.test.js test/banquetBell.test.js test/sixthBarrel.test.js test/midnight.test.js"
   },
   "dependencies": {
     "express": "^5.1.0",

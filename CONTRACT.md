@@ -40,7 +40,7 @@
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
 | 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" \| "midnight_testimony" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
-| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会和第六桶对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
+| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会、第六桶和午夜证词对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
 | 5 | `update_settings` | 按下表直接提交设置补丁 | `{ settings }` | 房主在等待室修改房间设置 |
@@ -64,7 +64,6 @@
 | `freak_games` | `abilitiesEnabled` 和 `fastAnim` 为布尔值，`promptTimeoutMs` 为 15000 或 30000，`animSpeed` 为 1 或 2，`botDifficulty` 为 `easy`、`normal`（默认）或 `hard` | 同左五个键，`animSpeed` 未列入选项表 |
 | `sixth_barrel` | `mode` 取 `single`（默认单局）或 `series`（66 分连赛），`botDifficulty` 取 `easy`、`normal`（默认）或 `hard` | `{ mode, botDifficulty }` |
 | `banquet_bell` | `botDifficulty` 为 `easy`、`normal`（默认）或 `hard`，仅房主在等待室可改 | `{ botDifficulty }` |
-
 | `midnight_testimony` | 房主在等待室配置验尸官、讨论秒数、禁言提示，字段见 5.7 | `{ coronerId, discussionSeconds, muteMode }` |
 
 ### 3.2 统一游戏动作路由（1 个）
@@ -77,7 +76,7 @@
 
 #### 游戏动作参数
 
-按游戏共有 26 个处理分支，含两个同名的 `debug_action`。其中 25 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
+按游戏共有 32 个处理分支，含两个同名的 `debug_action`。其中 31 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
 
 **A. 拆弹猫（`bomb_cat`，8 个）**
 - `play_cards`：`{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }`

@@ -199,6 +199,7 @@ export class PlatformManager {
         }
         existing.socketId = socketId;
         existing.connected = true;
+        game.onConnectionChange?.(room, existing, this.createGameContext(room));
         this.socketToPlayer.set(socketId, { roomCode: code, playerId: existing.id });
         this.addLog(room, `${existing.avatar} ${existing.nickname} 重连回到房间`, 'system');
         this.onBroadcast(room);
@@ -334,6 +335,7 @@ export class PlatformManager {
     if (player && player.socketId === socketId) {
       player.connected = false;
       player.socketId = null;
+      this.getGameModule(room).onConnectionChange?.(room, player, this.createGameContext(room));
       this.addLog(room, `${player.avatar} ${player.nickname} 断开了连接`, 'warn');
       this.onBroadcast(room);
     }
@@ -357,6 +359,7 @@ export class PlatformManager {
     if (room.status === 'playing' && !player.spectator) {
       player.connected = false;
       player.socketId = null;
+      this.getGameModule(room).onConnectionChange?.(room, player, this.createGameContext(room));
       this.addLog(room, `${player.avatar} ${player.nickname} 暂时离开了牌桌`, 'warn');
       this.onBroadcast(room);
       return;
@@ -480,6 +483,7 @@ export class PlatformManager {
     if (!isRematch && room.hostId !== player.id) {
       throw new Error('只有房主可以开始游戏');
     }
+    if (isRematch) game.validateRematch?.(room, player);
     if (room.status === 'playing') {
       throw new Error('对局已经在进行中');
     }
@@ -574,6 +578,7 @@ export class PlatformManager {
 
   sendEmote(socketId, content) {
     const { room, player } = this.getContextBySocket(socketId);
+    this.getGameModule(room).validateEmote?.(room, player);
     const isEmoji = ALLOWED_EMOTES.includes(content);
     const isPhrase = ALLOWED_PHRASES.includes(content);
     if (!isEmoji && !isPhrase) {
