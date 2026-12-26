@@ -7,7 +7,8 @@
     freak_games: ['怪咖运动会', '欢乐', 20, '选好怪咖小队，跑出离谱冠军！', '飞毛腿'],
     banquet_bell: ['宴会抢铃', '反应', 10, '同种果实正好五个，快抢铃！', '金铃'],
     sixth_barrel: ['第六桶', '烧脑', 15, '按大小排队，别让第六桶落到自己手里！', '橡木桶'],
-    midnight_testimony: ['午夜证词', '推理', 20, '六枚蜡印，一次指控。谁在午夜说谎？', '提灯官']
+    midnight_testimony: ['午夜证词', '推理', 20, '六枚蜡印，一次指控。谁在午夜说谎？', '提灯官'],
+    all_in_tavern: ['全押酒馆', '欢乐', 20, '虚拟筹码，仅供娱乐。收手还是再翻一张？', '酒馆掌柜']
   };
   const ids = Object.keys(games);
   const $ = id => document.getElementById(id);
@@ -226,7 +227,8 @@
           ? !!state.winnerTeam && mtCamp === state.winnerTeam
           : state.winnerId === me.id ||
             (id === 'banquet_bell' && state.banquetBell?.result?.rankings.some(r => r.playerId === me.id && r.rank === 1)) ||
-            (id === 'sixth_barrel' && state.sixthBarrel?.winnerIds?.includes(me.id));
+            (id === 'sixth_barrel' && state.sixthBarrel?.winnerIds?.includes(me.id)) ||
+            (id === 'all_in_tavern' && state.tavern?.winnerIds?.includes(me.id));
       records[key] = { id, won: !!won };
       write('records', records);
     }

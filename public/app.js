@@ -196,6 +196,9 @@
     if (roomState.gameType === 'midnight_testimony') {
       return document.querySelector(`#midnight-game-root [data-player-id="${playerId}"]`);
     }
+    if (roomState.gameType === 'all_in_tavern') {
+      return document.querySelector(`#tavern-game-root [data-player-id="${playerId}"]`);
+    }
     if (roomState.me && roomState.me.id === playerId) return els.selfSeatBadge;
     return els.opponentsLayer.querySelector(`[data-player-id="${playerId}"]`);
   }
@@ -244,6 +247,22 @@
 
   // ==================== RULES CONTENT PER GAME ====================
   function getRulesContent(gameId) {
+    if (gameId === 'all_in_tavern') {
+      return {
+        title: '全押酒馆 · 玩法说明',
+        html: `
+          <p><strong>声明：虚拟筹码，仅供娱乐。</strong>不涉及任何真实货币、充值或兑换。</p>
+          <ul>
+            <li><strong>2–8 人八轮对决：</strong>每人开局 100 筹码、0 债务与 2 张随机老千牌（整局用完不补）。</li>
+            <li><strong>命运与秘密下注（30 秒）：</strong>每轮先翻开全桌生效的「命运事件」（双倍之夜 / 保险之夜 / 红运当头 / 借贷狂欢 / 冷静之夜 / 绝地翻盘），所有人暗中下注 10 / 20 / 30 / 50 或梭哈全部后同时揭晓；第 8 轮最低下注 20 且固定为双倍之夜。</li>
+            <li><strong>逐张翻牌与博弈（15 秒）：</strong>每轮使用 40 张 1–10 点红黑牌堆，起手连翻 2 张，之后每次由仍在场玩家秘密选择「收手」或「继续」并同时揭晓。≤16 点 1.0×，17 点 1.3×，18 点 1.6×，19 点 2.0×，20 点 3.0×，21 点 5.0×（自动满额结算）；超 21 点则仍在场者爆掉。</li>
+            <li><strong>借贷、还债与幽灵注：</strong>筹码不足 10 时可向酒馆老板借 50 筹码（债务 +60），每轮末有债加息 5（借贷狂欢当轮免息），轮间可 1:1 主动还债。破产且拒借者转为观战，可每轮暗下「幽灵注」猜最高收益者赢纪念徽章。</li>
+            <li><strong>五种老千牌：</strong>偷看（私看下张点数）、换牌（匿名重换下张）、保险（爆掉只输一半，可与保险之夜叠加）、跟风（复制最高自然收手者的点数结算，爆掉也生效）、逼宫（令一名在场玩家下注强制 +10）。8 轮结束按净资产（筹码 − 债务）排名。</li>
+          </ul>
+        `
+      };
+    }
+
     if (gameId === 'midnight_testimony') {
       return {
         title: '午夜证词 · 玩法说明',
@@ -447,7 +466,8 @@
     if (
       (roomState?.gameType === 'avalon' ||
         roomState?.gameType === 'sixth_barrel' ||
-        roomState?.gameType === 'midnight_testimony') &&
+        roomState?.gameType === 'midnight_testimony' ||
+        roomState?.gameType === 'all_in_tavern') &&
       roomState.status === 'playing' &&
       !roomState.me?.spectator
     ) {

@@ -332,6 +332,55 @@
     ].join('');
   }
 
+  function tavernHost(paint) {
+    const gold = paint('gold');
+    const steel = paint('steel');
+    return [
+      // Tavern keeper vest & apron
+      path('#78222a', 'M92 178Q150 162 208 178L222 260Q150 278 78 260Z', 6),
+      path(cream, 'M116 184H184L192 262Q150 272 108 262Z', 4.5),
+      path('#b82834', 'M126 178L150 194L174 178L150 206Z', 4),
+      ellipse(150, 193, 9, 9, gold, 3),
+      // Foaming ale mug held on left
+      at(64, 194, 1, -12, [
+        path('#b06c36', 'M-22-26H22V34H-22Z', 5),
+        path(gold, 'M-22-8H22V2H-22ZM-22 14H22V24H-22Z', 3),
+        stroke('M22-14Q38-14 38 6Q38 22 22 22', 6, '#7a4520'),
+        path('#fff9e6', 'M-26-26Q-24-44-6-38Q4-50 18-38Q30-40 26-26Z', 4)
+      ].join('')),
+      // Stacked golden virtual chips on right
+      at(236, 206, 1, 10, [
+        ellipse(0, 26, 28, 13, '#b8761f', 4.5),
+        ellipse(0, 14, 28, 13, gold, 4.5),
+        ellipse(0, 2, 28, 13, '#b8761f', 4.5),
+        ellipse(0, -8, 28, 13, gold, 4.5),
+        ellipse(0, -8, 16, 7, '#fff3c4', 2.5)
+      ].join('')),
+      // Cheerful fox/badger barkeep head with tavern cap & mustache
+      at(150, 114, 1, -3, [
+        path('#d97828', 'M-66-36L-58-82L-24-52Z', 5.5),
+        path('#d97828', 'M66-36L58-82L24-52Z', 5.5),
+        path('#ffe3c4', 'M-58-42L-53-68L-34-48ZM58-42L53-68L34-48Z'),
+        ellipse(0, 10, 74, 60, '#e38736', 6),
+        path(cream, 'M-66 16Q-36-2 0 12Q36-2 66 16Q52 64 0 66Q-52 64-66 16Z'),
+        eye(-28, 2, 0.96, '#5c3118'),
+        eye(28, 2, 0.96, '#5c3118'),
+        cheek(-48, 22),
+        cheek(48, 22),
+        path('#4d2616', 'M-9 18Q0 12 9 18Q0 28-9 18Z', 2.5),
+        // Handlebar mustache
+        path('#5c341a', 'M-34 32Q-18 22 0 30Q18 22 34 32Q20 44 0 35Q-20 44-34 32Z', 3.5),
+        // Jaunty flat tavern cap with brass badge
+        path('#2d3a4b', 'M-76-30Q0-54 76-30Q58-12 0-16Q-58-12-76-30Z', 5),
+        path('#3d4e63', 'M-58-32Q-44-86 0-88Q44-86 58-32Z', 5.5),
+        ellipse(0, -40, 14, 14, gold, 3.5),
+        ellipse(0, -40, 6, 6, steel, 2)
+      ].join('')),
+      star(78, 72, 10),
+      star(238, 78, 11)
+    ].join('');
+  }
+
   function mystery(paint) {
     return [
       path('#251d45','M44 215Q8 167 44 122L37 57L96 76Q161 28 206 81L264 62L253 129Q275 186 237 222Q214 262 136 246Q77 269 44 215Z',5,'#aa9eda'),
@@ -353,6 +402,7 @@
       banquet_bell: ['#672246','#c93b52','#ffb442'],
       sixth_barrel: ['#311514','#7d331d','#e8a349'],
       midnight_testimony: ['#121622','#2a2339','#783948'],
+      all_in_tavern: ['#24130c','#592718','#c97c2e'],
       locked: ['#2b205b','#594ca3','#9580cd']
     };
     const sky = gradient('sky', palettes[id], 'y');
@@ -482,6 +532,24 @@
         )),
         repeat(20, i => sparkle(i, '#f7df99'))
       );
+    } else if (id==='all_in_tavern') {
+      pile.push(
+        rays('#f7c663', .16, 16),
+        // Warm cellar timber rafters & lantern wall
+        ...[110, 300, 490].map(x => at(x, 128, 1, 0,
+          path('#3d2214', 'M-76 210V-14Q-70-72 0-82Q70-72 76-14V210Z', 5, '#1f1008') +
+          path('#24140d', 'M-56 196V-4Q-50-54 0-62Q50-54 56-4V196Z')
+        )),
+        // Green baize tavern table foreground with oak rim
+        path('#5e371b', 'M0 264Q300 228 600 264V390H0Z', 5, '#261308'),
+        path('#174d33', 'M0 282Q300 250 600 282V390H0Z', 4, '#b88635'),
+        // Floating numbered tavern cards & virtual gold chips
+        ...[[96, 152, -14, '10', '#a6262e'], [504, 150, 14, '21', '#232830'], [122, 304, 11, '7', '#a6262e'], [482, 302, -12, '4', '#232830']].map(([x, y, a, num, c]) => at(x, y, 1, a,
+          path('#f5e8ca', 'M-34-48H34Q40-48 40-42V42Q40 48 34 48H-34Q-40 48-40 42V-42Q-40-48-34-48Z', 4, '#2b1b12') +
+          `<text x="0" y="13" text-anchor="middle" font-family="Georgia,serif" font-weight="900" font-size="34" fill="${c}">${num}</text>`
+        )),
+        repeat(20, i => sparkle(i, '#ffe599'))
+      );
     } else {
       pile.push(rays('#ebceff',.15,14),cloud(74,374,1.65,'#4a357a'),cloud(522,380,1.8,'#4a357a'),
         repeat(39,i=>sparkle(i,'#c4dbff')));
@@ -491,7 +559,7 @@
     return pile.join('');
   }
 
-  const figures = { bomb_cat: kitten, avalon: knight, freak_games: rabbit, banquet_bell: bell, sixth_barrel: barrel, midnight_testimony: lanternKeeper, locked: mystery };
+  const figures = { bomb_cat: kitten, avalon: knight, freak_games: rabbit, banquet_bell: bell, sixth_barrel: barrel, midnight_testimony: lanternKeeper, all_in_tavern: tavernHost, locked: mystery };
   function art(id, prefix, full) {
     if (!Object.hasOwn(figures, id)) id = 'locked';
     const key = 'party_' + String(prefix).replace(/[^\w-]/g, '_') + '_';

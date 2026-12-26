@@ -281,6 +281,20 @@
       // Sealed bid envelope lock click
       playNoiseBurst(0.05, 0.1, 0, 1800);
       playTone(520, 0.07, 'triangle', 0.11, 0, 680);
+    },
+    chipStack() {
+      // Crisp clay/brass virtual chip clatter
+      playNoiseBurst(0.04, 0.09, 0, 3200);
+      playTone(1680, 0.06, 'sine', 0.1, 0, 1420);
+      playTone(2120, 0.07, 'triangle', 0.08, 0.045, 1840);
+    },
+    allInFanfare() {
+      // Dramatic tavern brass chord + heavy table slam for All-In!
+      playNoiseBurst(0.16, 0.24, 0, 460);
+      playTone(146, 0.24, 'triangle', 0.24, 0, 74);
+      playTone(440, 0.16, 'triangle', 0.14, 0.04);
+      playTone(554, 0.18, 'triangle', 0.14, 0.1);
+      playTone(659, 0.3, 'triangle', 0.16, 0.16);
     }
   };
 })();
