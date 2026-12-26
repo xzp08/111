@@ -39,8 +39,8 @@
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" \| "midnight_testimony" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
-| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会、第六桶和午夜证词对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
+| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" \| "midnight_testimony" \| "all_in_tavern" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
+| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会、第六桶、午夜证词和全押酒馆对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
 | 5 | `update_settings` | 按下表直接提交设置补丁 | `{ settings }` | 房主在等待室修改房间设置 |
@@ -65,6 +65,7 @@
 | `sixth_barrel` | `mode` 取 `single`（默认单局）或 `series`（66 分连赛），`botDifficulty` 取 `easy`、`normal`（默认）或 `hard` | `{ mode, botDifficulty }` |
 | `banquet_bell` | `botDifficulty` 为 `easy`、`normal`（默认）或 `hard`，仅房主在等待室可改 | `{ botDifficulty }` |
 | `midnight_testimony` | 房主在等待室配置验尸官、讨论秒数、禁言提示，字段见 5.7 | `{ coronerId, discussionSeconds, muteMode }` |
+| `all_in_tavern` | `botStyle` 为 mixed（默认混合）、cautious（保守）、wild（疯狗）、analyst（算计） | `{ botStyle }` |
 
 ### 3.2 统一游戏动作路由（1 个）
 
@@ -72,11 +73,11 @@
 | :-: | :--- | :--- | :--- | :--- |
 | 12 | `game_action` | `{ action: string, ...params }` | 见下方各动作 | 按房间当前游戏模块路由至 `game.handleAction` |
 
-**F. 午夜证词** 的六个动作、权限和返回值见 5.7。
+**F. 午夜证词** 的六个动作见 5.7。**G. 全押酒馆** 的六个动作、权限和返回值见 5.8。
 
 #### 游戏动作参数
 
-按游戏共有 32 个处理分支，含两个同名的 `debug_action`。其中 31 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
+按游戏共有 38 个处理分支，含两个同名的 `debug_action`。其中 37 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
 
 **A. 拆弹猫（`bomb_cat`，8 个）**
 - `play_cards`：`{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }`
@@ -252,7 +253,7 @@
 
 ### 5.1 平台基础字段（所有游戏共有）
 
-以下用 TypeScript 记法说明共有字段。每次推送将本局游戏的第 5.2、5.3、5.4 或 5.5 节字段合并到顶层。玩家仅收到自己的视角。
+以下用 TypeScript 记法说明共有字段。每次推送将本局游戏的第 5.2 至 5.8 节对应的字段合并到顶层。玩家仅收到自己的视角。
 
 ```ts
 type Seat = {
@@ -260,7 +261,7 @@ type Seat = {
   alive: boolean, spectator: boolean, isBot: boolean, isHost: boolean
 }
 type RoomBase = {
-  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell' | 'sixth_barrel' | 'midnight_testimony',
+  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell' | 'sixth_barrel' | 'midnight_testimony' | 'all_in_tavern',
   gameName: string, gameIcon: string, themeClass: string,
   status: 'lobby' | 'playing' | 'finished', phase: string, roundNumber: number,
   hostId: string, winnerId: string | null,
@@ -425,3 +426,35 @@ room_state.midnight 等待室为 null，其余为以下对象。
 - submittedCount 为真相选择总进度 0 或 1。accusations 为按序 [{correct:boolean}]，不含人名、目标、牌或分项结果。phrases 为预设话术字符串数组。
 - self 观战为 null，否则含 role（coroner/killer/investigator/witness/accomplice）、canAccuse（当前能否指控）、accused（本人已指控）。仅验尸官、凶手、共犯和目击者另有 killerId，仅前三种在选定后另有 truth:{weaponId,clueId}。其他客户端无这些字段。公开座位、日志和进度不带任何玩家的秘密操作或时间。不在揭晓前发送任何未公开身份表。
 - reveal 仅 GAME_OVER 为 {roles:玩家ID到身份的映射,killerId,truth:{weaponId,clueId},witnessGuess:玩家ID或null,reason}，此前为 null。winnerTeam 为 investigators 或 killers。game_over 的 winnerId 为 null，reason 为 solved、witness_found、witness_missed、exhausted 或 time_up。前端只在终局播放答案揭晓。
+
+### 5.8 全押酒馆（all_in_tavern）
+
+2–8 人，复用 create_room、join_room（断线后原昵称与 token 恢复座位）、add_bot、update_settings、start_game、rematch、return_to_lobby、send_emote。入口与桌面常驻展示「虚拟筹码，仅供娱乐」。游戏没有真实货币、充值、转账、兑换或跨局余额。开局每座 100 筹码、0 债务，2 张随机老千牌整局不补。等候室由房主设置电脑性格。
+
+**C2S** 统一使用 `game_action`，每次带当前 `turnId` 字符串和 `action`。成功只回 {ok:true}，失败 {ok:false,error}。过期、非法、重复提交不生效，无调试或客户端指定牌堆接口。
+
+| action | 附加字段 | 条件 |
+| --- | --- | --- |
+| bet | amount 为 10、20、30、50、"all" 或 "spectate" | BET 每人一次。后两者分别为梭哈和 0 筹码拒借。第 8 轮最低 20，正余额小于最低额只能梭哈。逾时取最低额与可用筹码的小值，0 视为拒借 |
+| decide | choice 为 "stop" 或 "continue" | DECIDE 每位尚在场者一次，逾时收手 |
+| borrow | 无 | BET 提交前且筹码不足 10，每次得 50、债务加 60。以后满足条件可再借。本轮余额、欠款变化先仅本人可见 |
+| repay | amount 正整数 | BREAK 轮间可多次偿还，不超过现有筹码和债务，每筹码抵一债务 |
+| use_trick | cardId 为本人老千牌 ID，逼宫另传 targetId | DECIDE 尚在场者使用。自己提交选择后仍可用至同时揭晓，目标是否合法只看上一份公开状态。每张牌仅能用一次 |
+| ghost_bet | targetId 为在场玩家 ID | 从破产转观战者可在 DECIDE 期间私下猜一次本轮最高收益者。平手均算中。普通中途观众无此权限 |
+
+**S2C** 复用 `room_state`。顶层 serverNow 为服务器毫秒，phase 为阶段，roundNumber 为本房第几局。tavern 等候室为 null，在局对象如下。
+
+- notice 固定「虚拟筹码，仅供娱乐」，round 取 1–8，totalRounds 固定 8，turnId 每次阶段变化更新，deadlineAt 为截止毫秒（终局 null）。minimum 为最低下注，betOptions 为可选固定面额，另可梭哈。payouts 为 [{points,multiplier}]，16 表示 ≤16。
+- event 为 {id,name,description}，取 double 双倍之夜、insurance 保险之夜、red 红运当头、credit 借贷狂欢、calm 冷静之夜、comeback 绝地翻盘。comebackIds 为本轮开始筹码最低的所有在局座位 ID，仅绝地翻盘时非空。
+- cards 为本轮已翻 [{value:1..10,color:"red"|"black"}]，total 为总点数。每轮新洗 40 张，1–10 各两红两黑。牌堆、种子及未翻牌永不下发。swapCount 为本轮匿名换牌累计次数，换牌日志只写「有人换了牌」。pressures 为本轮已生效的 [{targetId,amount}]，只说明被追加的座位与筹码。
+- seats 为 [{playerId,chips,debt,net,bet,allIn,status,stopAt,bonus,badges,borrowed}]。chips 为当前可用余额，net 为筹码减债务，bet 为已揭晓总注，allIn 为是否押光，status 为 waiting / active / stopped / bust / ghost，stopAt 为真正收手点数或 null，bonus 为本轮红牌奖励，badges 为累计纪念徽章数，borrowed 为揭晓后本轮是否借款。收手收益轮末统一入账。ghost 仍保留座位、排名与重连资格，勿与平台 spectator 混同。
+- submittedCount 和 requiredCount 为当前秘密阶段的提交人数与所需人数，其他阶段均为 0。reveals 为本轮已揭晓的决策数组 [{total,choices:[{playerId,choice}]}]。不提供本次逐座提交状态、提交顺序、时间戳或具名日志。平台 handCount 始终 0。
+- self 中途观战为 null。本人对象含 chips、debt、borrowed、pending（BET 为已选金额数字或 "all"/"spectate"，DECIDE 为 "stop"/"continue"，未提交或已揭晓为 null）、tricks（剩余 [{id,type,name}]）、peek（下一张点数或 null）、insured、following、ghostTargetId（未猜为 null）。上述私密状态只发本人。偷看、保险、跟风、借贷、幽灵注仅推本人 room_state。换牌后所有旧偷看失效。
+- results 在 BREAK / GAME_OVER 为 [{playerId,bet,stopAt,paidAt,payout,bonus,profit,interest,ghostHit}]，其余为空数组。paidAt 为实际赔付点数或 null，payout 含本金，profit = payout + bonus − bet，interest 为本轮加息。ghostHit 布尔。standings 终局为 [{playerId,chips,debt,net,rank,badges,label}]，其他阶段为空数组。负资产 label 为「欠酒馆一屁股债」，其余为空串。winnerIds 为全部第 1 名 ID，终局复用 game_over，winnerTeam 为 champion、reason 为 net_assets、winnerId 仅唯一胜者非空。
+
+**流程与结算**
+
+1. BET 30 秒，命运事件已公开。全交或到时统一扣款，进入 BET_REVEAL 同时展示。DRAW 每次公开一张，起手连续两张。其后每次点数不足 21 时进入 DECIDE 15 秒，CHOICE_REVEAL 同时公开并锁定收手点数。若仍有继续者再翻一张。达到 21 自动收手，大于 21 只爆掉仍在继续者。每轮结算后 BREAK 12 秒可还款，第 8 轮直接 GAME_OVER。无人下注的轮次自动推进，不跳过计息。
+2. 从 ≤16 到 21 依次返还 1、1.3、1.6、2、3、5 倍，含本金，最终向下取整。双倍之夜乘 2，绝地翻盘符合者加 1 倍，均只作用成功收手。第 8 轮固定双倍之夜。红运当头每次翻红给翻牌前仍在场者即时加 5，含起手与爆牌。每轮末有债务加 5，借贷狂欢当轮借款者免该次加息，债务本金规则不变。
+3. peek 偷看只见点数，swap 换牌与剩余其他实体牌随机交换，可能同点。insurance 保险和保险之夜各使爆掉损失减半，两者叠加返还下注的 3/4，返还向下取整。follow 跟风按其他自然收手者中本轮原始收益最高者的点数，用自己下注和倍率结算，自己爆掉也有效。只计算一次，避免相互复制，收益相同时取较高点数，无人收手则维持原结果。pressure 逼宫指定另一名在场者追加 min(10,可用余额)，无可加筹码时拒绝且不耗牌。
+4. 破产拒借者本局持续观战，可每轮下幽灵注猜最终 profit 最高的参赌座位，猜中只得徽章。终局按 net 降序，同分共享名次，后续名次顺延（1、1、3）。重开全部重置。
