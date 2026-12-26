@@ -280,6 +280,58 @@
     ].join('');
   }
 
+  function lanternKeeper(paint) {
+    const gold = paint('gold');
+    const steel = paint('steel');
+    return [
+      // Dark cloak silhouette & little boots
+      path('#2a233d', 'M86 176Q148 158 214 176L234 256Q150 278 68 256Z', 6),
+      path('#483663', 'M102 184Q150 172 198 184L210 248Q150 262 92 248Z'),
+      // Burgundy scholar scarf with gold wax pin
+      path('#8f2334', 'M98 170Q150 192 202 170L192 198Q150 218 108 198Z', 5),
+      path('#b83446', 'M140 198L162 198L168 242L150 230L134 242Z', 4),
+      ellipse(150, 190, 14, 14, '#b82837', 3.5),
+      star(150, 190, 7, '#f7dd94'),
+      // Warm brass lantern held on the right
+      at(236, 178, 1, 8, [
+        stroke('M-18-48Q0-70 18-48', 5, gold),
+        path(gold, 'M-24-44H24L20-34H-20Z', 4),
+        path('#fff0a6', 'M-20-34H20L16 14H-16Z', 4),
+        path('#ff9d3b', 'M0-22Q11-8 0 6Q-11-8 0-22Z'),
+        path(gold, 'M-24 14H24L20 26H-20Z', 4),
+        stroke('M0-34V14', 3, '#54351c')
+      ].join('')),
+      // Little scroll tucked on the left
+      at(66, 206, 1, -18, [
+        path(cream, 'M-18-32H18V32H-18Z', 4.5),
+        ellipse(0, -32, 20, 7, '#e6cf9c', 3.5),
+        ellipse(0, 32, 20, 7, '#e6cf9c', 3.5),
+        ellipse(4, 2, 10, 10, '#a82231', 2.5)
+      ].join('')),
+      // Expressive nocturnal owl-detective head & Victorian peaked hat
+      at(150, 114, 1, -4, [
+        ellipse(0, 8, 72, 62, '#efe3c6', 6),
+        path('#c8b693', 'M-64 8Q-64-48 0-54Q64-48 64 8Q36-18 0-8Q-36-18-64 8Z'),
+        // Round brass spectacles
+        ellipse(-28, 6, 22, 22, '#fff9e6', 4.5, gold),
+        ellipse(28, 6, 22, 22, '#fff9e6', 4.5, gold),
+        stroke('M-6 6H6', 4.5, gold),
+        eye(-28, 6, 0.88, '#c97e2c'),
+        eye(28, 6, 0.88, '#c97e2c'),
+        cheek(-48, 25),
+        cheek(48, 25),
+        path('#d98829', 'M-9 18L0 32L9 18Z', 3.5),
+        // Detective deerstalker / midnight scholar hat
+        path('#362b4d', 'M-76-36Q0-58 76-36Q60-16 0-20Q-60-16-76-36Z', 5),
+        path('#493b66', 'M-56-38Q-46-96 0-98Q46-96 56-38Z', 5.5),
+        path(gold, 'M-57-46Q0-36 57-46L54-34Q0-24-54-34Z', 3.5),
+        ellipse(0, -38, 12, 12, steel, 3)
+      ].join('')),
+      star(72, 74, 10),
+      star(244, 72, 11)
+    ].join('');
+  }
+
   function mystery(paint) {
     return [
       path('#251d45','M44 215Q8 167 44 122L37 57L96 76Q161 28 206 81L264 62L253 129Q275 186 237 222Q214 262 136 246Q77 269 44 215Z',5,'#aa9eda'),
@@ -300,6 +352,7 @@
       freak_games: ['#118edd','#66f7ef','#e5ff9e'],
       banquet_bell: ['#672246','#c93b52','#ffb442'],
       sixth_barrel: ['#311514','#7d331d','#e8a349'],
+      midnight_testimony: ['#121622','#2a2339','#783948'],
       locked: ['#2b205b','#594ca3','#9580cd']
     };
     const sky = gradient('sky', palettes[id], 'y');
@@ -408,6 +461,27 @@
         )),
         repeat(22, i => sparkle(i, '#ffe599'))
       );
+    } else if (id==='midnight_testimony') {
+      pile.push(
+        rays('#f0c878', .14, 14),
+        // Gothic mortuary pointed arch window & full moon
+        ellipse(300, 122, 82, 82, '#f7ebbd'),
+        ellipse(328, 92, 14, 12, '#e3d095'),
+        ...[110, 490].map(x => at(x, 125, 1, 0,
+          path('#232736', 'M-64 210V-10Q-58-68 0-88Q58-68 64-10V210Z', 5, '#11141c') +
+          path('#363d54', 'M-44 190V0Q-40-44 0-60Q40-44 44 0V190Z')
+        )),
+        // Dark oak mortuary table foreground
+        path('#2d1e15', 'M0 282Q300 264 600 282V390H0Z', 4, '#140c08'),
+        // Floating parchment scene board cards with crimson wax seals
+        ...[[94, 165, -12], [506, 158, 14], [118, 294, 10], [486, 296, -11]].map(([x, y, a]) => at(x, y, 1, a,
+          path('#efe1c1', 'M-36-46H36V46H-36Z', 4, '#5e4326') +
+          stroke('M-24-22H24M-24-6H20M-24 10H16', 3, '#6e5235') +
+          ellipse(14, 22, 13, 13, '#9c1d2a', 3, '#4a0c12') +
+          star(14, 22, 6, '#f2d085')
+        )),
+        repeat(20, i => sparkle(i, '#f7df99'))
+      );
     } else {
       pile.push(rays('#ebceff',.15,14),cloud(74,374,1.65,'#4a357a'),cloud(522,380,1.8,'#4a357a'),
         repeat(39,i=>sparkle(i,'#c4dbff')));
@@ -417,7 +491,7 @@
     return pile.join('');
   }
 
-  const figures = { bomb_cat: kitten, avalon: knight, freak_games: rabbit, banquet_bell: bell, sixth_barrel: barrel, locked: mystery };
+  const figures = { bomb_cat: kitten, avalon: knight, freak_games: rabbit, banquet_bell: bell, sixth_barrel: barrel, midnight_testimony: lanternKeeper, locked: mystery };
   function art(id, prefix, full) {
     if (!Object.hasOwn(figures, id)) id = 'locked';
     const key = 'party_' + String(prefix).replace(/[^\w-]/g, '_') + '_';

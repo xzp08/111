@@ -193,6 +193,9 @@
     if (roomState.gameType === 'sixth_barrel') {
       return document.querySelector(`#barrel-game-root [data-player-id="${playerId}"]`);
     }
+    if (roomState.gameType === 'midnight_testimony') {
+      return document.querySelector(`#midnight-game-root [data-player-id="${playerId}"]`);
+    }
     if (roomState.me && roomState.me.id === playerId) return els.selfSeatBadge;
     return els.opponentsLayer.querySelector(`[data-player-id="${playerId}"]`);
   }
@@ -241,6 +244,21 @@
 
   // ==================== RULES CONTENT PER GAME ====================
   function getRulesContent(gameId) {
+    if (gameId === 'midnight_testimony') {
+      return {
+        title: '午夜证词 · 玩法说明',
+        html: `
+          <ul>
+            <li><strong>4–10 人验尸房推理：</strong>1 名验尸官、1 名凶手，其余为调查员；6 人及以上加入 1 名目击者（知晓凶手但不知凶器与线索），8 人及以上再加入 1 名共犯（知晓完整真相）。</li>
+            <li><strong>桌面证物陈列：</strong>每名非验尸官玩家面前明置 4 张凶器牌与 4 张线索牌；凶手在 60 秒内秘密从自己面前选定 1 张凶器与 1 张线索作为真相。</li>
+            <li><strong>验尸官蜡印提示：</strong>验尸官不可语音或打字提示，依次在 6 块场景板（死因、案发地点、尸体状态、天气、案发时间、凶手特征）落印；第 1 轮讨论后可更换 2 块板，第 2 轮讨论后可再更换 1 块板。</li>
+            <li><strong>讨论与正式指控：</strong>共 3 轮讨论，每名调查员与目击者整局仅限 <strong>1 次正式指控</strong>（选嫌疑人 + 其面前 1 凶器 + 1 线索），三要素全对立即破案；指控结果只公开对错，不披露单项对错。</li>
+            <li><strong>目击者翻盘与胜负：</strong>若有人破案且场上有目击者，凶手获得 1 次指认目击者的机会，指中则凶手阵营反败为胜；若所有指控用尽或 3 轮讨论耗尽仍未破案，则凶手阵营获胜。</li>
+          </ul>
+        `
+      };
+    }
+
     if (gameId === 'sixth_barrel') {
       return {
         title: '🛢️ 第六桶 · 玩法说明',
@@ -427,7 +445,9 @@
 
   async function handleLeaveRoom() {
     if (
-      (roomState?.gameType === 'avalon' || roomState?.gameType === 'sixth_barrel') &&
+      (roomState?.gameType === 'avalon' ||
+        roomState?.gameType === 'sixth_barrel' ||
+        roomState?.gameType === 'midnight_testimony') &&
       roomState.status === 'playing' &&
       !roomState.me?.spectator
     ) {
@@ -686,18 +706,22 @@
     const showBarrelDebug =
       IS_DEBUG_QUERY && state.supportsDebug && state.gameType === 'sixth_barrel' && isHost;
     const barrelDebugReady = Boolean(state.sixthBarrel?.debugReady);
+    const showMidnightCoroner = state.gameType === 'midnight_testimony';
     const settingsSig = JSON.stringify([
       isHost,
       schema,
       curSettings,
       showBarrelDebug,
       barrelDebugReady,
-      state.players.length
+      showMidnightCoroner ? (state.players || []).map((p) => [p.id, p.nickname]) : state.players.length
     ]);
     if (settingsSig !== lastLobbySettingsSig) {
       lastLobbySettingsSig = settingsSig;
       els.lobbySettingsBar.innerHTML = '';
-      els.lobbySettingsBar.classList.toggle('hidden', schema.length === 0 && !showBarrelDebug);
+      els.lobbySettingsBar.classList.toggle(
+        'hidden',
+        schema.length === 0 && !showBarrelDebug && !showMidnightCoroner
+      );
       schema.forEach((group) => {
         const wrap = document.createElement('div');
         wrap.className = 'setting-group';
@@ -723,6 +747,36 @@
         wrap.appendChild(seg);
         els.lobbySettingsBar.appendChild(wrap);
       });
+
+      if (showMidnightCoroner) {
+        const wrap = document.createElement('div');
+        wrap.className = 'setting-group';
+        const label = document.createElement('span');
+        label.className = 'setting-label';
+        label.textContent = '验尸官（仅下局）';
+        wrap.appendChild(label);
+
+        const seg = document.createElement('div');
+        seg.className = 'setting-seg';
+        const opts = [
+          { value: null, label: '随机分配' },
+          ...(state.players || []).map((p) => ({ value: p.id, label: p.nickname }))
+        ];
+        opts.forEach((opt) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `seg-btn${(curSettings.coronerId || null) === opt.value ? ' active' : ''}`;
+          btn.textContent = opt.label;
+          btn.disabled = !isHost;
+          btn.addEventListener('click', () => {
+            if (!isHost) return;
+            handleUpdateSettings({ coronerId: opt.value });
+          });
+          seg.appendChild(btn);
+        });
+        wrap.appendChild(seg);
+        els.lobbySettingsBar.appendChild(wrap);
+      }
 
       if (showBarrelDebug) {
         const dbg = document.createElement('div');
