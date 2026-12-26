@@ -27,11 +27,15 @@ function schedule(room, ctx, ms, run) {
   s.jobs.add(job);
 }
 
+function nextTurnId(room) {
+  return room.roundNumber + '-' + (++room.tavern.sequence);
+}
+
 function enter(room, ctx, phase, next) {
   const s = room.tavern;
   clearTimers(room);
   room.phase = phase;
-  s.turnId = room.roundNumber + '-' + (++s.sequence);
+  s.turnId = nextTurnId(room);
   s.pending.clear();
   const status = phase === 'BET' ? 'waiting' : phase === 'DECIDE' ? 'active' : null;
   s.eligible = status ? s.seats.filter(p => p.status === status) : [];
@@ -106,6 +110,8 @@ function finishRound(room, ctx) {
   s.results = settle(s);
   ctx.addLog('第 ' + s.round + ' 轮结算，桌面 ' + s.total + ' 点。');
   if (s.round === ROUNDS) {
+    // finishGame switches directly to GAME_OVER rather than calling enter.
+    s.turnId = nextTurnId(room);
     s.standings = rankings(s.seats);
     s.winnerIds = s.standings.filter(r => r.rank === 1).map(r => r.playerId);
     ctx.finishGame({

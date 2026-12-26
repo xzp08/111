@@ -369,7 +369,9 @@ test('30 / 15 second deadlines, last round bet floor, short stack, double and sh
     assert.equal(room.phase,'CHOICE_REVEAL');
     assert(s.reveals[0].choices.every(c => c.choice === 'stop'));
     assert.throws(() => choose(1,'continue'));
+    const revealId = s.turnId;
     advance();
+    assert.notEqual(s.turnId, revealId);
     if (n < 8) {
       assert.equal(room.phase,'BREAK');
       advance();
@@ -678,9 +680,12 @@ test('140 unrigged games across all room sizes: every settlement balances to the
       const { clock, room, s, seats, advance, bet, act, choose, view, events } =
         setup(n, { seed: 18053 * n + sample * 93, humans: 1, botStyle: style });
       const me = seats[0];
+      const turnIds = new Set();
       let settlements = 0;
       for (let step = 0; step < 500; step++) {
         const v = view(0);
+        assert(!turnIds.has(v.turnId), 'each phase including GAME_OVER requires a new turnId');
+        turnIds.add(v.turnId);
         assert.equal(v.submittedCount,0);
         assert.equal(s.deck.length + s.cards.length,40);
         if (room.phase === 'BET') {
