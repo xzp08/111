@@ -34,6 +34,8 @@ export class PlatformManager {
       addLog: (text, tone = 'info') => this.addLog(room, text, tone),
       broadcast: () => this.broadcastAndSchedule(room),
       broadcastOnly: () => this.onBroadcast(room),
+      refreshPlayer: (playerId) =>
+        this.onPrivateEvent(playerId, 'room_state', this.getViewForPlayer(room, playerId)),
       emitPrivate: (playerId, eventName, payload) =>
         this.onPrivateEvent(playerId, eventName, payload),
       emitRoom: (eventName, payload) => this.onRoomEvent(room, eventName, payload),
