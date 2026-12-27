@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { io } from 'socket.io-client';
 import { GameManager } from '../server/gameEngine.js';
 import { createGameServer } from '../server/index.js';
@@ -111,10 +113,16 @@ test('catalog, player limits, settings and 40 card deck with exactly two red per
 
 test('integer total return table, double, comeback and insurance stacking', () => {
   const totals = [2, 15, 16, 17, 18, 19, 20, 21, 22];
-  assert.deepEqual(totals.map(n => payout(10, n, 'calm')), [10,10,10,13,16,20,30,50,0]);
-  assert.deepEqual(totals.map(n => payout(10, n, 'double')), [20,20,20,26,32,40,60,100,0]);
+  assert.deepEqual(totals.map(n => payout(10, n, 'calm')), [6,6,6,13,16,20,30,50,0]);
+  assert.deepEqual(totals.map(n => payout(10, n, 'double')), [6,6,6,16,22,30,50,90,0]);
+  assert.deepEqual(totals.map(n => payout(10, n, 'comeback', true)), [6,6,6,23,26,30,40,60,0]);
+  assert.deepEqual(totals.map(n => payout(10, n, 'comeback', false)), [6,6,6,13,16,20,30,50,0]);
   assert.equal(payout(7, 17, 'calm'), 9);
-  assert.equal(payout(7, 18, 'double'), 22);
+  assert.equal(payout(7, 18, 'double'), 15);
+  assert.equal(payout(13, 17, 'double'), 20); // floor(13 × 1.6), not 13 + 2 × floor(13 × 0.3)
+  assert.equal(payout(20, 21, 'double'), 180);
+  assert.equal(payout(14, 16, 'double'), 8);
+  assert.equal(payout(14, 16, 'comeback', true), 8);
   assert.equal(payout(10, 19, 'comeback', true), 30);
   assert.equal(payout(10, 19, 'comeback', false), 20);
   assert.equal(payout(10, 22, 'comeback', true), 0);
@@ -157,8 +165,8 @@ test('red cards pay immediately and only while active, including a bust, with no
   assert.deepEqual(seats.map(p => p.chips), [85,85]);
   choose(0, 'stop'); choose(1, 'continue');
   until('BREAK');
-  assert.deepEqual(seats.map(p => p.chips), [105,90]);
-  assert.deepEqual(s.results.map(r => r.profit), [5,-10]);
+  assert.deepEqual(seats.map(p => p.chips), [97,90]);
+  assert.deepEqual(s.results.map(r => r.profit), [-3,-10]);
   assert.deepEqual(seats.map(p => p.status), ['stopped','bust']);
 });
 
@@ -378,7 +386,8 @@ test('30 / 15 second deadlines, last round bet floor, short stack, double and sh
     }
   }
   assert.equal(room.status,'finished');
-  assert.deepEqual(s.standings.map(r => r.net), [120,120,28,-35]);
+  assert.deepEqual(s.results.map(r => r.payout), [12,12,8,0]);
+  assert.deepEqual(s.standings.map(r => r.net), [64,64,8,-35]);
   assert.deepEqual(s.standings.map(r => r.rank), [1,1,3,4]);
   assert.equal(s.standings[3].label, '欠酒馆一屁股债');
   assert.equal(s.winnerIds.length,2);
@@ -441,7 +450,12 @@ test('bots use public remaining counts, thresholds, risk-adjusted stakes and pri
   assert.equal(botBet(v,id(0),'cautious',rng),10);
   const calm = botBet(v,id(0),'analyst',rng);
   v.event = fate('double');
-  assert(botBet(v,id(0),'analyst',rng) > calm);
+  assert.equal(calm,30);
+  assert.equal(botBet(v,id(0),'analyst',rng),50);
+  v.self.chips = 47;
+  assert.equal(botBet(v,id(0),'analyst',rng),20);
+  v.self.chips = 7;
+  assert.equal(botBet(v,id(0),'analyst',rng),'all');
 });
 
 for (const n of [2, 8]) test(n + ' seats, eight full rounds with bots, loan, trick, all-in and clean rematch', t => {
@@ -734,4 +748,87 @@ test('140 unrigged games across all room sizes: every settlement balances to the
   assert.equal(seen.size,6);
   assert(tiedLows && loans && decisions);
   t.diagnostic(rows + ' balanced ledgers, ' + decisions + ' decisions, ' + loans + ' loans, ' + tiedLows + ' tied comeback rounds');
+});
+
+test('all tiers and all event variants settle integer stakes once, including odd and short all-ins', () => {
+  const standard = [6,13,16,20,30,50];
+  const doubled = [6,16,22,30,50,90];
+  const lowest = [6,23,26,30,40,60];
+  for (const event of FATES) for (const eligible of [true,false]) {
+    const expected = event.id === 'double' ? doubled : event.id === 'comeback' && eligible ? lowest : standard;
+    for (let n = 2; n <= 21; n++) for (let bet = 1; bet <= 101; bet++) {
+      const numerator = BigInt(bet * expected[Math.max(0,n-16)]);
+      assert.equal(payout(bet,n,event.id,eligible,true), Number(numerator / 10n));
+    }
+  }
+});
+
+test('double night pays only gains and keeps the 16-point loss even with an automatic 21', () => {
+  const { s, deal, bet, until, choose, seats } = setup(4);
+  deal([10,6,1,3,1], 'double');
+  [10,20,30,50].forEach((amount,i) => bet(i,amount));
+  until('DECIDE');
+  for (let i = 0; i < 4; i++) choose(i,i === 0 ? 'stop':'continue');
+  until('DECIDE');
+  for (let i = 1; i < 4; i++) choose(i,i === 1 ? 'stop':'continue');
+  until('DECIDE');
+  choose(2,'stop'); choose(3,'continue');
+  until('BREAK');
+  assert.deepEqual(s.results.map(r => r.paidAt), [16,17,20,21]);
+  assert.deepEqual(s.results.map(r => r.payout), [6,32,150,450]);
+  assert.deepEqual(seats.map(p => p.chips), [96,112,220,500]);
+});
+
+test('comeback ties use the copied stop tier, never award an extra stake below 17', () => {
+  const { s, id, deal, bet, until, choose, seats, use, view } = setup(4);
+  deal([9,7,1,7],'comeback');
+  s.comebackIds = [id(0),id(1),id(2)];
+  seats[3].chips = seats[3].openingChips = 120;
+  seats[2].tricks = tricks('follow');
+  for (let i=0;i<4;i++) bet(i,10);
+  until('DECIDE');
+  use(2,'follow');
+  choose(0,'stop'); choose(1,'continue'); choose(2,'continue'); choose(3,'continue');
+  until('DECIDE');
+  choose(1,'stop'); choose(2,'continue'); choose(3,'stop');
+  until('BREAK');
+  assert.deepEqual(s.results.map(r => r.paidAt), [16,17,17,17]);
+  assert.deepEqual(s.results.map(r => r.payout), [6,23,23,13]);
+  assert.deepEqual(view(0).payouts,view(3).payouts);
+});
+
+test('shipped client renders the server rates in the ladder and stop button without multiplying twice', () => {
+  const icon = () => '';
+  const window = { AllInTavernArt:{renderChipIcon:icon,renderIouSvg:icon,renderUiIcon:icon} };
+  const file = new URL('../public/js/games/allInTavernClient.js',import.meta.url);
+  runInNewContext(readFileSync(file,'utf8'),{window});
+  const client = window.GameClients[gameType];
+  client.refs = { payoutBoard:{},selfStrip:{},actionsRow:{querySelector:()=>null,querySelectorAll:()=>[]},
+    gaugeStatus:{},gaugePointer:{style:{}},gaugeTotal:{} };
+  const { s, full, id, deal, bet, until } = setup(2);
+  deal([8,8]);
+  bet(0,20); bet(1,10); until('DECIDE');
+  for (const [event,player,rates] of [
+    ['calm',0,[0.6,1.3,1.6,2,3,5]], ['double',0,[0.6,1.6,2.2,3,5,9]],
+    ['comeback',0,[0.6,2.3,2.6,3,4,6]], ['comeback',1,[0.6,1.3,1.6,2,3,5]]
+  ]) {
+    s.event = fate(event);
+    s.comebackIds = event === 'comeback' ? [id(0)] : [];
+    const state = full(player), tv = state.tavern;
+    tv.self.tricks = [];
+    assert.deepEqual(tv.payouts.map(r => r.multiplier),[0.6,1.3,1.6,2,3,5]);
+    for (const points of [2,15,16,17,18,19,20,21]) {
+      const expected = rates[Math.max(0,points-16)].toFixed(1) + '×';
+      tv.total = points;
+      client.renderPointsGauge(tv,'DECIDE');
+      client.renderPayoutBoard(state,tv);
+      assert(!client.refs.gaugeStatus.textContent.includes('保本'));
+      const board = client.refs.payoutBoard.innerHTML;
+      assert.equal(board.match(/tv-payout-row is-current[\s\S]*?tv-pay-mult">([^<]+)/)?.[1],expected);
+      if (points < 21) {
+        client.renderBottomDock(state,tv,'DECIDE');
+        assert(client.refs.actionsRow.innerHTML.includes('收手 ('+expected+')'));
+      }
+    }
+  }
 });

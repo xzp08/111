@@ -41,8 +41,9 @@ export function botBet(t, id, style, rng) {
   if (style === 'wild') return rng() < 0.70 ? 'all' : options.at(-1);
   if (style === 'cautious') return t.minimum === 10 && chips >= 20 && rng() < 0.45 ? 20 : t.minimum;
   const chance = openingProspects(t, id);
-  const target = Math.floor(chips * (0.08 + 0.48 * chance) * (0.85 + 0.3 * rng()));
-  return options.filter(n => n <= target).at(-1) ?? t.minimum;
+  const target = chips * (0.08 + 0.48 * chance) * (0.85 + 0.3 * rng());
+  // Use the nearest affordable chip denomination, breaking ties downward.
+  return options.reduce((best, n) => Math.abs(n - target) < Math.abs(best - target) ? n : best);
 }
 
 export function botChoice(t, id, style) {
