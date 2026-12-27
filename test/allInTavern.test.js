@@ -797,14 +797,19 @@ test('comeback ties use the copied stop tier, never award an extra stake below 1
   assert.deepEqual(view(0).payouts,view(3).payouts);
 });
 
-test('shipped client renders the server rates in the ladder and stop button without multiplying twice', () => {
+function tavernClient() {
   const icon = () => '';
-  const window = { AllInTavernArt:{renderChipIcon:icon,renderIouSvg:icon,renderUiIcon:icon} };
+  const window = { AllInTavernArt:{renderChipIcon:icon,renderIouSvg:icon,renderUiIcon:icon,renderTrickIcon:icon} };
   const file = new URL('../public/js/games/allInTavernClient.js',import.meta.url);
   runInNewContext(readFileSync(file,'utf8'),{window});
   const client = window.GameClients[gameType];
   client.refs = { payoutBoard:{},selfStrip:{},actionsRow:{querySelector:()=>null,querySelectorAll:()=>[]},
     gaugeStatus:{},gaugePointer:{style:{}},gaugeTotal:{} };
+  return client;
+}
+
+test('shipped client renders the server rates in the ladder and stop button without multiplying twice', () => {
+  const client = tavernClient();
   const { s, full, id, deal, bet, until } = setup(2);
   deal([8,8]);
   bet(0,20); bet(1,10); until('DECIDE');
@@ -830,5 +835,36 @@ test('shipped client renders the server rates in the ladder and stop button with
         assert(client.refs.actionsRow.innerHTML.includes('收手 ('+expected+')'));
       }
     }
+  }
+});
+
+test('bust hints reflect only the viewer’s insurance and the resolved follow point', () => {
+  const client = tavernClient();
+  for (const event of ['calm', 'insurance']) {
+    const { full, seats, deal, bet, until, use, choose } = setup(3);
+    deal([10, 7, 6], event);
+    seats[0].tricks = tricks('insurance');
+    seats[1].tricks = tricks('follow');
+    for (let i = 0; i < 3; i++) bet(i, 10);
+    until('DECIDE');
+    const bustHint = i => {
+      const state = full(i);
+      client.renderPayoutBoard(state, state.tavern);
+      return client.refs.payoutBoard.innerHTML.match(/is-bust-row[\s\S]*?tv-pay-mult">([^<]+)/)[1];
+    };
+    use(0, 'insurance');
+    use(1, 'follow');
+    assert.equal(bustHint(0), event === 'insurance' ? '返75%' : '返50%');
+    assert.equal(bustHint(1), '跟风待定');
+    assert.equal(bustHint(2), event === 'insurance' ? '返50%' : '不返注');
+    const state = full(1);
+    client.renderBottomDock(state, state.tavern, 'DECIDE');
+    assert.match(client.refs.actionsRow.innerHTML, /收手（跟风）/);
+    client.renderPointsGauge(state.tavern, 'DECIDE');
+    assert.match(client.refs.gaugeStatus.textContent, /结算时确定倍率/);
+    choose(0, 'continue'); choose(1, 'continue'); choose(2, 'stop');
+    until('BREAK');
+    assert.equal(bustHint(1), '按17点');
+    assert.deepEqual(full(1).tavern.results.map(r => r.payout), [event === 'insurance' ? 7 : 5, 13, 13]);
   }
 });

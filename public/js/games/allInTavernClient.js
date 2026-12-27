@@ -126,6 +126,7 @@
           </div>
           <div class="tv-guide-box">
             <strong>五种老千牌（整局不补）</strong>
+            <p>爆掉时，保险牌或保险之夜可返还一半下注，两者叠加可返还 75%，向下取整。跟风会按本轮收益最高的收手者的点数结算，即使自己爆掉也有效。无人收手时按原结果结算。</p>
             <div class="tv-guide-tricks">
               ${tricks
                 .map(
@@ -647,6 +648,8 @@
 
       if (phase === 'BET' || phase === 'BET_REVEAL') {
         this.refs.gaugeStatus.textContent = `本轮最低下注 ${tv.minimum} 筹码`;
+      } else if (tv.self?.following && phase === 'DECIDE') {
+        this.refs.gaugeStatus.textContent = '跟风生效，结算时确定倍率';
       } else if (total > 21) {
         this.refs.gaugeStatus.textContent = '超过 21 点！仍在场者爆掉！';
       } else if (total === 21) {
@@ -808,6 +811,14 @@
       const isComebackMe =
         tv.event?.id === 'comeback' && (tv.comebackIds || []).includes(myId);
       const activeTier = total === 0 ? null : total > 21 ? 'bust' : Math.min(21, Math.max(16, total));
+      const insuredNight = tv.event?.id === 'insurance';
+      let bustHint = insuredNight || tv.self?.insured ? '返50%' : '不返注';
+      if (insuredNight && tv.self?.insured) bustHint = '返75%';
+      if (tv.self?.following) {
+        const result = tv.results?.find((r) => r.playerId === myId);
+        if (!result) bustHint = '跟风待定';
+        else if (result.stopAt == null && result.paidAt != null) bustHint = `按${result.paidAt}点`;
+      }
 
       const rows = (tv.payouts || []).map((row) => {
         const eff = this.effectiveMultiplier(row.points, tv, myId);
@@ -833,9 +844,7 @@
           ${rows.join('')}
           <div class="tv-payout-row is-bust-row ${activeTier === 'bust' ? 'is-current' : ''}">
             <span class="tv-pay-pts">&gt;21 点</span>
-            <strong class="tv-pay-mult">${
-              tv.event?.id === 'insurance' ? '保半注' : '爆掉全输'
-            }</strong>
+            <strong class="tv-pay-mult">${bustHint}</strong>
           </div>
         </div>
       `;
@@ -1007,7 +1016,7 @@
                   this.isBusy ? 'disabled' : ''
                 }>
                   ${Art.renderUiIcon('stop', 'tv-big-ic')}
-                  <span>收手${mult == null ? '' : ' (' + mult.toFixed(1) + '×)'}</span>
+                  <span>收手${self.following ? '（跟风）' : mult == null ? '' : ' (' + mult.toFixed(1) + '×)'}</span>
                 </button>
                 <button type="button" class="tv-decide-btn is-continue" id="tv-btn-continue" ${
                   this.isBusy ? 'disabled' : ''
