@@ -1,17 +1,34 @@
 export const NOTICE = '虚拟筹码，仅供娱乐';
 export const ROUNDS = 8;
 export const FATES = [
-  ['double', '双倍之夜', '成功收手的返还翻倍，爆掉照常结算。'],
+  ['double', '双倍之夜', '17–21 点只翻倍盈利，16 点及以下仍返 0.6 倍。'],
   ['insurance', '保险之夜', '爆掉只损失一半赌注，可叠加保险牌。'],
   ['red', '红运当头', '每翻出一张红牌，仍在场的每人立得 5 枚筹码。'],
   ['credit', '借贷狂欢', '本轮借款，免本轮末的 5 枚利息。'],
   ['calm', '冷静之夜', '壁炉静静燃烧，本轮照常结算。'],
-  ['comeback', '绝地翻盘', '本轮开局筹码最少的人，成功收手多返还一份本金。']
+  ['comeback', '绝地翻盘', '本轮开局筹码最少的人，17–21 点收手时倍率加 1。']
 ].map(([id, name, description]) => ({ id, name, description }));
 
 export const TRICKS = { peek: '偷看', swap: '换牌', insurance: '保险', follow: '跟风', pressure: '逼宫' };
-const rates = [10, 13, 16, 20, 30, 50];
-export const PAYOUTS = rates.map((value, i) => ({ points: i + 16, multiplier: value / 10 }));
+const rates = [6, 13, 16, 20, 30, 50];
+
+// A rate of 10 represents one stake. Keep fractions until the final credit.
+function rateTenths(points, eventId, comeback) {
+  const base = rates[Math.max(0, points - 16)];
+  if (points < 17) return base;
+  if (eventId === 'double') return 10 + (base - 10) * 2;
+  if (eventId === 'comeback' && comeback) return base + 10;
+  return base;
+}
+
+export function payoutTable(eventId) {
+  return rates.map((base, i) => ({
+    points: i + 16,
+    multiplier: base / 10,
+    roundMultiplier: rateTenths(i + 16, eventId, false) / 10,
+    comebackMultiplier: rateTenths(i + 16, eventId, true) / 10
+  }));
+}
 
 export function demand(ok, message = '当前不能执行此操作') {
   if (!ok) throw new Error(message);
@@ -140,9 +157,7 @@ export function payout(bet, points, eventId, comeback = false, insured = false) 
     const layers = Number(eventId === 'insurance') + Number(insured);
     return layers === 2 ? Math.floor(3 * bet / 4) : layers === 1 ? Math.floor(bet / 2) : 0;
   }
-  const rate = rates[Math.max(0, points - 16)] * (eventId === 'double' ? 2 : 1)
-    + (eventId === 'comeback' && comeback ? 10 : 0);
-  return Math.floor(bet * rate / 10);
+  return Math.floor(bet * rateTenths(points, eventId, comeback) / 10);
 }
 
 export function settle(state) {

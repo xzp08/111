@@ -229,8 +229,10 @@ export function createTavernModule(options = {}) {
     supportsBots: true, requiresSeatToken: true,
     rulesHtml: '<p>' + NOTICE + '</p><ul><li>每人 100 筹码和两张老千牌。每轮先看命运，再秘密下注。</li>' +
       '<li>起手两张，每次决定收手或继续。21 点自动结算，超过 21 只有继续者爆掉。</li>' +
+      '<li>16 点及以下只返 0.6 倍。17–21 点依次返 1.3、1.6、2、3、5 倍，含本金，向下取整。</li>' +
+      '<li>17 点起，双倍之夜只翻倍盈利，绝地翻盘给开局筹码最低者加 1 倍。</li>' +
       '<li>不足 10 可借 50 欠 60，轮末有债加息 5。破产拒借可猜幽灵注赢徽章。</li>' +
-      '<li>第八轮至少押 20，固定双倍。按筹码减债务排名。</li></ul>',
+      '<li>第八轮至少押 20，固定双倍之夜。按筹码减债务排名。</li></ul>',
     settingsSchema: [{
       key: 'botStyle', label: '电脑性格',
       options: ['mixed', ...STYLES].map((value, i) => ({ value, label: ['混合', '保守', '疯狗', '算计'][i] }))

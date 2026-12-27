@@ -1,4 +1,4 @@
-import { NOTICE, PAYOUTS, ROUNDS } from './rules.js';
+import { NOTICE, payoutTable, ROUNDS } from './rules.js';
 
 function publicSeat(p, betting) {
   // Borrowing while betting changes neither a visible balance nor a badge.
@@ -24,7 +24,7 @@ export function getViewForPlayer(room, playerId) {
     serverNow: s.clock.now(),
     tavern: {
       notice: NOTICE, round: s.round, totalRounds: ROUNDS, turnId: s.turnId, deadlineAt: s.deadlineAt,
-      minimum: s.betOptions[0], betOptions: s.betOptions, payouts: PAYOUTS,
+      minimum: s.betOptions[0], betOptions: s.betOptions, payouts: payoutTable(s.event.id),
       event: s.event, comebackIds: s.comebackIds, cards: [...s.cards], total: s.total,
       swapCount: s.swapCount, pressures: [...s.pressures],
       seats: s.seats.map(seat => publicSeat(seat, room.phase === 'BET')),

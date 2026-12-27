@@ -118,6 +118,7 @@
           <div class="tv-guide-box">
             <strong>核心流程（共 8 轮）</strong>
             <p>开局每人 100 筹码、0 债务与 2 张老千牌。每轮公开命运事件 → 30 秒秘密下注 → 连续翻出 2 张起手牌 → 每次 15 秒秘密选择「收手」或「继续」。总点数超 21 则仍在场者爆掉；达到 21 自动满额结算！</p>
+            <p>16 点及以下收手只返六成。17 点起，双倍之夜只翻倍盈利，绝地翻盘给本轮开局筹码最少者加 1 倍。返还含本金，向下取整。</p>
           </div>
           <div class="tv-guide-box">
             <strong>借贷与债务</strong>
@@ -125,6 +126,7 @@
           </div>
           <div class="tv-guide-box">
             <strong>五种老千牌（整局不补）</strong>
+            <p>爆掉时，保险牌或保险之夜可返还一半下注，两者叠加可返还 75%，向下取整。跟风会按本轮收益最高的收手者的点数结算，即使自己爆掉也有效。无人收手时按原结果结算。</p>
             <div class="tv-guide-tricks">
               ${tricks
                 .map(
@@ -184,7 +186,7 @@
                       <span class="tv-gauge-status" id="tv-gauge-status">等待翻牌</span>
                     </div>
                     <div class="tv-gauge-track">
-                      <div class="tv-zone tv-zone-safe"><span>≤16 保本</span></div>
+                      <div class="tv-zone tv-zone-safe"><span>≤16 返六成</span></div>
                       <div class="tv-zone tv-zone-warm"><span>17–20 递增</span></div>
                       <div class="tv-zone tv-zone-gold"><span>21</span></div>
                       <div class="tv-zone tv-zone-bust"><span>爆</span></div>
@@ -476,12 +478,8 @@
 
     effectiveMultiplier(points, tv, myId) {
       const clamped = Math.min(21, Math.max(16, points));
-      const row = (tv.payouts || []).find((r) => r.points === clamped) || { multiplier: 1 };
-      let mult = row.multiplier * (tv.event?.id === 'double' ? 2 : 1);
-      if (tv.event?.id === 'comeback' && (tv.comebackIds || []).includes(myId)) {
-        mult += 1;
-      }
-      return Math.round(mult * 10) / 10;
+      const row = tv.payouts?.find((r) => r.points === clamped);
+      return tv.comebackIds?.includes(myId) ? row?.comebackMultiplier : row?.roundMultiplier;
     },
 
     // ==================== MAIN RENDER ====================
@@ -650,14 +648,16 @@
 
       if (phase === 'BET' || phase === 'BET_REVEAL') {
         this.refs.gaugeStatus.textContent = `本轮最低下注 ${tv.minimum} 筹码`;
+      } else if (tv.self?.following && phase === 'DECIDE') {
+        this.refs.gaugeStatus.textContent = '跟风生效，结算时确定倍率';
       } else if (total > 21) {
         this.refs.gaugeStatus.textContent = '超过 21 点！仍在场者爆掉！';
       } else if (total === 21) {
         this.refs.gaugeStatus.textContent = '21 点完美满贯！自动最高赔付';
       } else if (total >= 17) {
-        this.refs.gaugeStatus.textContent = `安全可盈（距 21 还差 ${21 - total} 点）`;
+        this.refs.gaugeStatus.textContent = `收手有赚（距 21 还差 ${21 - total} 点）`;
       } else {
-        this.refs.gaugeStatus.textContent = `保本区（距 21 还差 ${21 - total} 点）`;
+        this.refs.gaugeStatus.textContent = `收手只返六成（距 17 还差 ${17 - total} 点）`;
       }
     },
 
@@ -781,7 +781,7 @@
                     ${isMe ? '<span class="tv-tag-me">我</span>' : ''}
                     ${p?.isBot ? '<span class="tv-tag-bot">电脑</span>' : ''}
                     ${p && !p.connected && !p.isBot ? '<span class="tv-tag-off">离线</span>' : ''}
-                    ${isComeback ? '<span class="tv-tag-comeback">绝地+1×</span>' : ''}
+                    ${isComeback ? '<span class="tv-tag-comeback">17点起+1×</span>' : ''}
                     ${seat.badges > 0 ? `<span class="tv-tag-badge">徽章×${seat.badges}</span>` : ''}
                   </div>
                 </div>
@@ -811,6 +811,14 @@
       const isComebackMe =
         tv.event?.id === 'comeback' && (tv.comebackIds || []).includes(myId);
       const activeTier = total === 0 ? null : total > 21 ? 'bust' : Math.min(21, Math.max(16, total));
+      const insuredNight = tv.event?.id === 'insurance';
+      let bustHint = insuredNight || tv.self?.insured ? '返50%' : '不返注';
+      if (insuredNight && tv.self?.insured) bustHint = '返75%';
+      if (tv.self?.following) {
+        const result = tv.results?.find((r) => r.playerId === myId);
+        if (!result) bustHint = '跟风待定';
+        else if (result.stopAt == null && result.paidAt != null) bustHint = `按${result.paidAt}点`;
+      }
 
       const rows = (tv.payouts || []).map((row) => {
         const eff = this.effectiveMultiplier(row.points, tv, myId);
@@ -821,7 +829,7 @@
             row.points === 21 ? 'is-jackpot-row' : ''
           }">
             <span class="tv-pay-pts">${label}</span>
-            <strong class="tv-pay-mult">${eff.toFixed(1)}×</strong>
+            <strong class="tv-pay-mult">${eff == null ? '—' : eff.toFixed(1) + '×'}</strong>
           </div>
         `;
       });
@@ -829,16 +837,14 @@
       this.refs.payoutBoard.innerHTML = `
         <div class="tv-payout-head">
           <strong>赔付倍率表</strong>
-          ${isDouble ? '<span class="tv-pay-mod is-double">双倍 ×2</span>' : ''}
-          ${isComebackMe ? '<span class="tv-pay-mod is-comeback">绝地 +1×</span>' : ''}
+          ${isDouble ? '<span class="tv-pay-mod is-double">盈利 ×2</span>' : ''}
+          ${isComebackMe ? '<span class="tv-pay-mod is-comeback">17点起 +1×</span>' : ''}
         </div>
         <div class="tv-payout-list">
           ${rows.join('')}
           <div class="tv-payout-row is-bust-row ${activeTier === 'bust' ? 'is-current' : ''}">
             <span class="tv-pay-pts">&gt;21 点</span>
-            <strong class="tv-pay-mult">${
-              tv.event?.id === 'insurance' ? '保半注' : '爆掉全输'
-            }</strong>
+            <strong class="tv-pay-mult">${bustHint}</strong>
           </div>
         </div>
       `;
@@ -989,7 +995,7 @@
         if (mySeat.status !== 'active') {
           panel.innerHTML = `<div class="tv-dock-wait">${
             mySeat.status === 'stopped'
-              ? `你已在 ${mySeat.stopAt} 点安全收手，等待其余玩家抉择…`
+              ? `你已在 ${mySeat.stopAt} 点收手，等待其余玩家抉择…`
               : '等待本轮结算…'
           }</div>`;
           return;
@@ -1010,7 +1016,7 @@
                   this.isBusy ? 'disabled' : ''
                 }>
                   ${Art.renderUiIcon('stop', 'tv-big-ic')}
-                  <span>收手 (${mult.toFixed(1)}×)</span>
+                  <span>收手${self.following ? '（跟风）' : mult == null ? '' : ' (' + mult.toFixed(1) + '×)'}</span>
                 </button>
                 <button type="button" class="tv-decide-btn is-continue" id="tv-btn-continue" ${
                   this.isBusy ? 'disabled' : ''

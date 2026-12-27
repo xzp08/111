@@ -446,7 +446,8 @@ room_state.midnight 等待室为 null，其余为以下对象。
 
 **S2C** 复用 `room_state`。顶层 serverNow 为服务器毫秒，phase 为阶段，roundNumber 为本房第几局。tavern 等候室为 null，在局对象如下。
 
-- notice 固定「虚拟筹码，仅供娱乐」，round 取 1–8，totalRounds 固定 8，turnId 每次阶段变化更新，deadlineAt 为截止毫秒（终局 null）。minimum 为最低下注，betOptions 为可选固定面额，另可梭哈。payouts 为 [{points,multiplier}]，16 表示 ≤16。
+- notice 固定「虚拟筹码，仅供娱乐」，round 取 1–8，totalRounds 固定 8，turnId 每次阶段变化更新，deadlineAt 为截止毫秒（终局 null）。minimum 为最低下注，betOptions 为可选固定面额，另可梭哈。
+- payouts 为 [{points,multiplier,roundMultiplier,comebackMultiplier}]，16 表示 ≤16。multiplier 是基础倍率，roundMultiplier 是本轮普通座位的最终倍率，comebackMultiplier 是本轮符合绝地翻盘资格者的最终倍率。全桌下发同一份表，本人 ID 在 comebackIds 内则显示 comebackMultiplier，其他人及观众显示 roundMultiplier。表格和收手按钮直接读对应字段，无需再加倍。实际入账以 results[].payout 为准。
 - event 为 {id,name,description}，取 double 双倍之夜、insurance 保险之夜、red 红运当头、credit 借贷狂欢、calm 冷静之夜、comeback 绝地翻盘。comebackIds 为本轮开始筹码最低的所有在局座位 ID，仅绝地翻盘时非空。
 - cards 为本轮已翻 [{value:1..10,color:"red"|"black"}]，total 为总点数。每轮新洗 40 张，1–10 各两红两黑。牌堆、种子及未翻牌永不下发。swapCount 为本轮匿名换牌累计次数，换牌日志只写「有人换了牌」。pressures 为本轮已生效的 [{targetId,amount}]，只说明被追加的座位与筹码。
 - seats 为 [{playerId,chips,debt,net,bet,allIn,status,stopAt,bonus,badges,borrowed}]。chips 为当前可用余额，net 为筹码减债务，bet 为已揭晓总注，allIn 为是否押光，status 为 waiting / active / stopped / bust / ghost，stopAt 为真正收手点数或 null，bonus 为本轮红牌奖励，badges 为累计纪念徽章数，borrowed 为揭晓后本轮是否借款。收手收益轮末统一入账。ghost 仍保留座位、排名与重连资格，勿与平台 spectator 混同。
@@ -457,6 +458,6 @@ room_state.midnight 等待室为 null，其余为以下对象。
 **流程与结算**
 
 1. BET 30 秒，命运事件已公开。全交或到时统一扣款，进入 BET_REVEAL 同时展示。DRAW 每次公开一张，起手连续两张。其后每次点数不足 21 时进入 DECIDE 15 秒，CHOICE_REVEAL 同时公开并锁定收手点数。若仍有继续者再翻一张。达到 21 自动收手，大于 21 只爆掉仍在继续者。每轮结算后 BREAK 12 秒可还款，第 8 轮直接 GAME_OVER。无人下注的轮次自动推进，不跳过计息。
-2. 从 ≤16 到 21 依次返还 1、1.3、1.6、2、3、5 倍，含本金，最终向下取整。双倍之夜乘 2，绝地翻盘符合者加 1 倍，均只作用成功收手。第 8 轮固定双倍之夜。红运当头每次翻红给翻牌前仍在场者即时加 5，含起手与爆牌。每轮末有债务加 5，借贷狂欢当轮借款者免该次加息，债务本金规则不变。
+2. 从 ≤16、17、18、19、20 到 21 点依次返还 0.6、1.3、1.6、2、3、5 倍，含本金。≤16 点在所有事件下都只返 0.6 倍。双倍之夜仅将 17–21 点的盈利翻倍，含本金倍率为 1 + (基础倍率 − 1) × 2，对应 1.6、2.2、3、5、9 倍。绝地翻盘仅在 17–21 点为开局筹码最少者加 1 倍，并列最低者均享受，对应 2.3、2.6、3、4、6 倍。先算完整倍率再乘下注额，最后仅向下取整一次。爆掉仍按第 3 条处理。第 8 轮固定双倍之夜。红运当头每次翻红给翻牌前仍在场者即时加 5，含起手与爆牌。每轮末有债务加 5，借贷狂欢当轮借款者免该次加息，债务本金规则不变。
 3. peek 偷看只见点数，swap 换牌与剩余其他实体牌随机交换，可能同点。insurance 保险和保险之夜各使爆掉损失减半，两者叠加返还下注的 3/4，返还向下取整。follow 跟风按所有自然收手者中本轮原始收益最高者的点数（含自己），用自己下注和倍率结算，自己爆掉也有效。只计算一次，避免相互复制，收益相同时取较高点数，无人收手则维持原结果。pressure 逼宫指定另一名在场者追加 min(10,可用余额)，无可加筹码时拒绝且不耗牌。
 4. 破产拒借者本局持续观战，可每轮下幽灵注猜最终 profit 最高的参赌座位，猜中只得徽章。终局按 net 降序，同分共享名次，后续名次顺延（1、1、3）。重开全部重置。
