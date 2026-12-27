@@ -97,7 +97,8 @@ const valuation = {
   cheerleader: 8, jinx_crow: 4, portal_cat: 6, goalkeeper: 5, benchwarmer: 9,
   snail_express: 8, rocket_duck: 6, sleepy_bear: 5, mirror_fox: 5, pogo_frog: 4,
   cactus_pal: 4, wind_kite: 7, bubble_crab: 4, disco_owl: 6, iron_dwarf: 5,
-  gold_piggy: 5, confetti_bee: 6
+  gold_piggy: 5, confetti_bee: 6,
+  cupid: 7, postman: 7, cheer_captain: 7, shadow_clone: 7, gardener: 6, courier: 6
 };
 const noise = { easy: [4, 7], normal: [2, 4], hard: [0.6, 1.5] };
 

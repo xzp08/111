@@ -482,18 +482,19 @@
 
 /* Split Main Area: Stadium Scene (Left/Top) + Animated Live Rankings (Right/Bottom) */
 .fg-arena-split {
-  flex: 1;
-  min-height: 310px;
+  flex: 1 1 220px;
+  min-height: 200px;
   display: flex;
   gap: 8px;
   position: relative;
+  overflow: hidden;
 }
 
 /* Camera Viewport */
 .fg-stadium-viewport {
   flex: 1;
   min-width: 0;
-  min-height: 310px;
+  min-height: 200px;
   position: relative;
   overflow: hidden;
   border-radius: 14px;
@@ -1677,7 +1678,7 @@ body.fg-scene-fullscreen .fg-hud-bar {
 /* ----- Central Sequential Event Stage Queue ----- */
 .fg-stage-overlay {
   position: fixed;
-  top: 72px;
+  top: 235px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 1200;
@@ -1833,15 +1834,22 @@ body.fg-scene-fullscreen .fg-hud-bar {
     margin-left: -10px;
     margin-top: -10px;
   }
+  .fg-race-shell {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
   .fg-arena-split {
+    flex: 0 0 auto;
     flex-direction: column;
-    min-height: 0;
+    min-height: auto;
+    overflow: visible;
     gap: 6px;
   }
   .fg-stadium-viewport {
     flex: 0 0 auto;
-    height: 255px;
-    min-height: 255px;
+    height: 225px;
+    min-height: 225px;
   }
   .fg-zoom-hud {
     right: 5px;
@@ -1877,8 +1885,8 @@ body.fg-scene-fullscreen .fg-hud-bar {
   }
   .fg-ranking-panel {
     width: 100%;
-    height: 146px;
-    max-height: 146px;
+    height: auto;
+    max-height: 122px;
     overflow: hidden;
     padding: 6px;
     flex-shrink: 0;
@@ -1890,8 +1898,15 @@ body.fg-scene-fullscreen .fg-hud-bar {
     overflow-x: hidden;
   }
   .fg-race-controls {
-    padding: 6px 8px;
+    position: sticky;
+    bottom: 0;
+    z-index: 26;
+    padding: 7px 9px;
     gap: 6px;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.55);
+  }
+  .fg-stage-overlay {
+    top: 120px;
   }
   .fg-turn-avatar { width: 34px; height: 34px; }
   .fg-dice-box { width: 100%; justify-content: space-between; }
@@ -2706,4 +2721,767 @@ body.fg-scene-fullscreen .fg-hud-bar {
     padding: 10px 12px;
     font-size: 14.5px;
   }
+}
+
+/* ==================== WEATHER, ITEMS, RELAY, ELIMINATION & SPECTATOR BETS ==================== */
+
+/* Self & Relay Leg Badges */
+.fg-me-pill {
+  display: inline-block;
+  font-style: normal;
+  font-size: 9.5px;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #0284c7;
+  color: #f0f9ff;
+  font-weight: 900;
+  border: 1px solid #7dd3fc;
+}
+
+.fg-actor-nameplate.is-me {
+  background: rgba(12, 42, 68, 0.95);
+  border-color: #38bdf8;
+}
+
+.fg-rank-row.is-me-row {
+  background: rgba(14, 116, 144, 0.24);
+  border-color: #38bdf8;
+}
+
+.fg-leg-chip {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #b45309;
+  color: #fef3c7;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.fg-leg-chip.is-leg2 {
+  background: #15803d;
+  color: #dcfce7;
+}
+
+.fg-actor-status-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fg-st-tag {
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 900;
+  color: #fff;
+}
+.fg-st-tag.warn { background: #b91c1c; }
+.fg-st-tag.good { background: #15803d; }
+.fg-st-tag.gold { background: #a16207; }
+
+.fg-relay-leg-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 5;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #b45309;
+  color: #fef3c7;
+  border: 1.5px solid #fef08a;
+  font-size: 10.5px;
+  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.fg-relay-leg-badge.is-leg2 {
+  background: #15803d;
+  border-color: #bbf7d0;
+}
+
+.fg-used-stamp.is-elim {
+  background: rgba(69, 26, 3, 0.72);
+  color: #fde68a;
+  font-size: 13px;
+}
+
+/* Weather Badge (Persistent in Race Topbar & Lineup Strip) */
+.fg-weather-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 2px solid var(--wf-accent, #f59e0b);
+  background: #23180f;
+  color: #fef3c7;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+  max-width: 280px;
+}
+.fg-weather-badge:hover { transform: translateY(-1px); }
+.fg-weather-badge.hidden { display: none !important; }
+.fg-weather-badge span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fg-lineup-weather {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(35, 25, 16, 0.94), rgba(45, 32, 20, 0.92));
+  border: 2px solid var(--wf-accent, #f59e0b);
+  color: #fef3c7;
+  flex-shrink: 0;
+}
+.fg-lineup-weather > div { flex: 1; min-width: 0; }
+.fg-lw-title { font-size: 13px; font-weight: 800; }
+.fg-lw-desc { font-size: 11.5px; color: #dcc9a5; margin-top: 1px; }
+
+.fg-lineup-items-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(24, 17, 11, 0.85);
+  border: 1.5px solid #9c7438;
+  flex-shrink: 0;
+}
+
+/* Weather Flip Card Central Stage演出 */
+.fg-weather-flip-card {
+  width: min(440px, 90vw);
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #faf1db 0%, #ead5a7 100%);
+  color: #23160c;
+  border: 4px solid var(--wf-accent, #d97706);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), inset 0 0 0 2px rgba(92, 67, 40, 0.35);
+  animation: fgWeatherCardFlip 0.52s cubic-bezier(0.2, 0.9, 0.25, 1.05);
+  transform-style: preserve-3d;
+}
+
+@keyframes fgWeatherCardFlip {
+  0% { opacity: 0; transform: perspective(900px) rotateY(155deg) scale(0.84); }
+  65% { opacity: 1; transform: perspective(900px) rotateY(-8deg) scale(1.03); }
+  100% { opacity: 1; transform: perspective(900px) rotateY(0deg) scale(1); }
+}
+
+.fg-wf-ribbon {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2b1d12;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 900;
+  margin-bottom: 10px;
+  border: 1.5px solid var(--wf-accent, #d97706);
+}
+
+.fg-wf-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.fg-wf-icon {
+  width: 78px;
+  height: 78px;
+  border-radius: 14px;
+  background: #1f1712;
+  border: 2.5px solid var(--wf-accent, #d97706);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fg-wf-name { font-size: 20px; font-weight: 900; color: #1c1006; }
+.fg-wf-short { font-size: 13px; font-weight: 800; color: #9a3412; margin: 2px 0 4px; }
+.fg-wf-desc { font-size: 12.5px; line-height: 1.4; color: #3f2b19; }
+.fg-wf-note {
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(107, 33, 168, 0.14);
+  border: 1px solid #9333ea;
+  color: #581c87;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* Track Scene Dynamic Weather Atmosphere Layer */
+.fg-weather-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  overflow: hidden;
+}
+
+.fg-weather-fx.weather-sunny {
+  background: linear-gradient(160deg, rgba(254, 240, 138, 0.12) 0%, transparent 45%);
+}
+
+.fg-weather-fx.weather-tailwind {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0 28px,
+    rgba(186, 230, 253, 0.24) 28px 30px,
+    transparent 30px 66px
+  );
+  background-size: 220px 100%;
+  animation: fgWindRight 1.1s linear infinite;
+}
+
+.fg-weather-fx.weather-headwind {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0 24px,
+    rgba(226, 232, 240, 0.22) 24px 26px,
+    transparent 26px 58px
+  );
+  background-size: 200px 100%;
+  animation: fgWindLeft 1.2s linear infinite;
+}
+
+.fg-weather-fx.weather-rain_mud {
+  background:
+    repeating-linear-gradient(
+      108deg,
+      transparent 0 18px,
+      rgba(191, 219, 254, 0.26) 18px 20px,
+      transparent 20px 38px
+    ),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.24) 0%, rgba(30, 41, 59, 0.18) 100%);
+  background-size: 140px 140px, 100% 100%;
+  animation: fgRainFall 0.65s linear infinite;
+}
+
+.fg-weather-fx.weather-icy_track {
+  background:
+    linear-gradient(180deg, transparent 28%, rgba(165, 243, 252, 0.2) 30%, rgba(224, 242, 254, 0.22) 100%),
+    repeating-linear-gradient(
+      -35deg,
+      transparent 0 54px,
+      rgba(255, 255, 255, 0.18) 54px 62px,
+      transparent 62px 130px
+    );
+}
+
+.fg-weather-fx.weather-magic_fog {
+  background:
+    radial-gradient(ellipse at 25% 65%, rgba(192, 132, 252, 0.22), transparent 55%),
+    radial-gradient(ellipse at 75% 55%, rgba(168, 85, 247, 0.2), transparent 55%),
+    linear-gradient(180deg, rgba(88, 28, 135, 0.14), rgba(59, 7, 100, 0.16));
+  animation: fgFogDrift 6s ease-in-out infinite alternate;
+}
+
+.fg-low-power .fg-weather-fx { animation: none !important; }
+
+@keyframes fgWindRight {
+  from { background-position: 0 0; }
+  to { background-position: 220px 0; }
+}
+@keyframes fgWindLeft {
+  from { background-position: 200px 0; }
+  to { background-position: 0 0; }
+}
+@keyframes fgRainFall {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: -36px 140px, 0 0; }
+}
+@keyframes fgFogDrift {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+/* Relay 15-Tile Handoff Arch & Gardener Flowers & Cupid SVG */
+.fg-relay-arch {
+  position: absolute;
+  top: 21%;
+  bottom: 0;
+  width: 10px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fg-relay-arch-tag {
+  background: linear-gradient(180deg, #fb923c, #c2410c);
+  color: #fffbeb;
+  border: 2.5px solid #2b1407;
+  border-radius: 10px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+}
+
+.fg-relay-arch-line {
+  flex: 1;
+  width: 6px;
+  background: repeating-linear-gradient(180deg, #facc15 0 10px, #ea580c 10px 20px);
+  border-left: 1.5px solid #2b1407;
+  border-right: 1.5px solid #2b1407;
+  opacity: 0.92;
+}
+
+.fg-flowers-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.fg-flower-marker {
+  position: absolute;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.fg-flower-tag {
+  background: rgba(20, 14, 9, 0.86);
+  color: #fbcfe8;
+  border: 1px solid #f472b6;
+  border-radius: 999px;
+  padding: 0 5px;
+  font-size: 9px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.fg-cupid-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+  overflow: visible;
+}
+
+/* Central Stage Item Arrow演出, Relay Handoff & Gambler Flip */
+.fg-item-stage-card,
+.fg-relay-stage-card,
+.fg-gambler-stage-card {
+  width: min(460px, 92vw);
+  padding: 12px 16px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #2d1e12, #1b120b);
+  border: 3px solid #f59e0b;
+  color: #fef3c7;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+  animation: fgStagePop 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.12);
+  text-align: center;
+}
+
+.fg-item-stage-card.is-blocked { border-color: #38bdf8; }
+.fg-relay-stage-card { border-color: #fb923c; }
+.fg-gambler-stage-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.fg-gambler-stage-card.is-win { border-color: #facc15; }
+.fg-gambler-stage-card.is-zero { border-color: #ef4444; background: linear-gradient(180deg, #450a0a, #1f0505); }
+
+.fg-gambler-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #facc15;
+  color: #1c1006;
+  font-size: 12px;
+  font-weight: 900;
+  margin-bottom: 4px;
+}
+.fg-gambler-stage-card.is-zero .fg-gambler-badge {
+  background: #ef4444;
+  color: #fff;
+}
+
+.fg-item-stage-top,
+.fg-relay-stage-top {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde68a;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+.fg-item-stage-flow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.fg-item-stage-who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fef3c7;
+  max-width: 130px;
+}
+
+.fg-item-stage-actor {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  border: 2.5px solid #facc15;
+  overflow: hidden;
+  background: #1e293b;
+}
+.fg-item-stage-actor.is-target { border-color: #f87171; }
+.fg-item-stage-actor.is-leg2 { border-color: #4ade80; }
+.fg-item-stage-actor svg { width: 100%; height: 100%; display: block; }
+
+.fg-item-stage-arrow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.fg-item-stage-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  background: #faf1db;
+  border: 2.5px solid #8a6430;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.fg-item-arrow-shaft {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fde047;
+  line-height: 1;
+}
+
+.fg-item-stage-stamp {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: #0284c7;
+  color: #f0f9ff;
+  border: 1.5px solid #bae6fd;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.fg-item-stage-title { font-size: 15px; font-weight: 900; margin-bottom: 3px; }
+.fg-item-stage-desc { font-size: 13px; color: #f3e4c3; font-weight: 700; }
+
+.fg-relay-baton-bridge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fdba74;
+}
+
+.fg-relay-baton-bar {
+  width: 58px;
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #facc15, #f97316, #ef4444);
+  border: 2px solid #2b1407;
+}
+
+/* Secret Item Selection Panel & Held Items Bar */
+.fg-item-phase-panel {
+  background: linear-gradient(180deg, rgba(48, 33, 19, 0.97), rgba(29, 20, 12, 0.98));
+  border: 2.5px solid #e5b24c;
+  border-radius: 12px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.45);
+}
+.fg-item-phase-panel.hidden { display: none !important; }
+
+.fg-ip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fg-ip-title { font-size: 13px; font-weight: 900; color: #fde68a; }
+.fg-ip-locked { font-size: 12.5px; color: #e2cfa9; font-weight: 700; }
+
+.fg-ip-cards-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fg-ip-card {
+  flex: 1 1 200px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 2px solid #8a6430;
+  background: #fbf3df;
+  color: #23160c;
+  text-align: left;
+  cursor: pointer;
+}
+.fg-ip-card.is-selected {
+  border-color: #16a34a;
+  box-shadow: 0 0 0 2.5px #4ade80;
+  background: #fefce8;
+}
+.fg-ip-card-svg { flex-shrink: 0; }
+.fg-ip-card-name { font-size: 14px; font-weight: 900; }
+.fg-ip-card-desc { font-size: 11.5px; color: #5a3e22; line-height: 1.3; }
+
+.fg-ip-targets { display: flex; flex-direction: column; gap: 5px; }
+.fg-ip-targets-lbl { font-size: 12px; font-weight: 800; color: #fde68a; }
+.fg-ip-targets-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.fg-ip-target-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 2px solid #8a6430;
+  background: #2b1d12;
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.fg-ip-target-btn.is-selected {
+  background: #d97706;
+  color: #1c1006;
+  border-color: #fef08a;
+}
+
+.fg-ip-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fg-ip-actions .btn { flex: 1 1 150px; }
+
+.fg-items-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fg-items-bar.hidden { display: none !important; }
+.fg-items-lbl { font-size: 11.5px; font-weight: 900; color: #fde68a; white-space: nowrap; }
+.fg-items-empty { font-size: 11.5px; color: #bca886; }
+
+.fg-held-item-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 9px;
+  background: #fbf3df;
+  color: #23160c;
+  border: 2px solid #8a6430;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.fg-held-item-chip.is-passive {
+  border-color: #0284c7;
+  background: #e0f2fe;
+}
+.fg-held-item-name { font-weight: 900; display: flex; align-items: center; gap: 4px; }
+.fg-held-item-name em {
+  font-style: normal;
+  font-size: 9px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #0284c7;
+  color: #fff;
+}
+.fg-held-item-short { font-size: 10px; color: #5a3e22; }
+
+/* Spectator & Finished-Player Secret Betting Bar */
+.fg-spectator-bet-bar {
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 2px solid #a16207;
+  background: linear-gradient(180deg, rgba(44, 30, 17, 0.94), rgba(28, 19, 11, 0.96));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.fg-spectator-bet-bar.hidden { display: none !important; }
+
+.fg-spec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde68a;
+}
+
+.fg-spec-pick-row,
+.fg-spec-amt-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fg-spec-btn,
+.fg-spec-amt {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #8a6430;
+  background: rgba(255, 248, 230, 0.08);
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.fg-spec-btn.is-selected,
+.fg-spec-amt.is-selected {
+  background: #d97706;
+  color: #1c1006;
+  border-color: #fef08a;
+}
+.fg-spec-locked,
+.fg-spec-revealed { font-size: 12px; color: #e2cfa9; font-weight: 700; }
+
+/* Elimination Farewell Modal & Podium Additions */
+.fg-elim-opt { justify-content: space-between; }
+.fg-elim-farewell-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #b45309;
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.fg-podium-farewell {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(180, 83, 9, 0.25);
+  border: 1.5px solid #fbbf24;
+  color: #fef3c7;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.fg-podium-spec {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid #94a3b8;
+  font-size: 11.5px;
+  color: #e2e8f0;
+}
+
+/* 42-Racer Full Catalog Modal */
+.fg-catalog-modal-box {
+  width: min(880px, 94vw) !important;
+  max-width: 880px !important;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fg-catalog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fg-catalog-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fg-cat-tab {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #8a6430;
+  background: #2b1d12;
+  color: #f3e4c3;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.fg-cat-tab.is-active {
+  background: #f59e0b;
+  color: #1c1006;
+  border-color: #fef08a;
+}
+.fg-catalog-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  gap: 10px;
+  padding: 4px 2px;
+}
+
+@media (max-width: 900px) {
+  .fg-weather-badge {
+    max-width: 190px;
+    font-size: 10px;
+    padding: 2px 7px;
+  }
+  .fg-items-bar { width: 100%; }
+  .fg-held-item-chip { flex: 1 1 130px; }
+  .fg-item-phase-panel {
+    position: sticky;
+    bottom: 0;
+    z-index: 30;
+    box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.65);
+  }
+  .fg-ip-card { flex: 1 1 100%; padding: 8px; }
+  .fg-ip-actions .btn { padding: 10px 12px; font-size: 14px; }
+  .fg-catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .fg-weather-flip-card { padding: 12px; }
+  .fg-wf-icon { width: 62px; height: 62px; }
+  .fg-wf-name { font-size: 17px; }
 }

@@ -27,6 +27,9 @@ function makeManager(opts = {}) {
   const mgr = new GameManager({
     rng: opts.rng ?? createSeededRng(101),
     fgPromptTimeoutMs: opts.promptTimeoutMs ?? 5000,
+    fgWeatherEnabled: opts.fgWeatherEnabled ?? false,
+    fgItemsEnabled: opts.fgItemsEnabled ?? false,
+    fgSpectatorBetEnabled: opts.fgSpectatorBetEnabled ?? false,
     botDelayMs: 5,
     fgAuctionRevealMs: 0,
     onRoomEvent: (_room, name, payload) => events.push({ name, payload }),
@@ -81,8 +84,8 @@ function forceLineupAndReveal(mgr, room, players, lineupByIndex) {
 }
 
 test('Four rounds yield exactly four distinct racers per seat for every table size', () => {
-  assert.equal(RACERS.length, 36);
-  assert.equal(new Set(RACERS.map(r => r.id)).size, 36);
+  assert.equal(RACERS.length, 42);
+  assert.equal(new Set(RACERS.map(r => r.id)).size, 42);
   for (let n = 2; n <= 6; n++) {
     const { mgr, events } = makeManager();
     const { room, players } = setupRoom(mgr, n);
@@ -123,7 +126,12 @@ test('Socket.IO: sealed bids, rebids and secret lineup expose only counts and ow
       const player = await connect();
       assert.ok((await player.send('join_room', { roomCode, nickname })).ok);
     }
-    assert.ok((await host.send('update_settings', { abilitiesEnabled: false })).ok);
+    assert.ok((await host.send('update_settings', {
+      abilitiesEnabled: false,
+      weatherEnabled: false,
+      itemsEnabled: false,
+      spectatorBetEnabled: false
+    })).ok);
     assert.ok((await host.send('start_game')).ok);
     const spectator = await connect();
     // Await delivery on every connection independently of sender acknowledgement.
@@ -468,11 +476,11 @@ test('Stage 2 (Core Abilities Sweep): turtle, spring, unlucky, sisyphus, gambler
     // Sisyphus got +4 pre-race
     assert.equal(room.fg.scores.get(players[3].id), 4);
 
-    // Turtle rolls 6 -> fixed 3, cheerleader gets +1 for roll 6
+    // Turtle rolls 6 -> upgraded fixed 2 (immune to slow/knockback), cheerleader gets +1 for roll 6
     room.fg.currentRunnerIdx = 0;
     mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 6 });
     mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
-    assert.equal(room.fg.runners[0].pos, 3);
+    assert.equal(room.fg.runners[0].pos, 2);
     assert.equal(room.fg.scores.get(players[4].id), 1);
 
     // Spring shoes rolls 2 (even) -> +2 = 4
@@ -532,7 +540,7 @@ test('Stage 2 (Core Abilities Sweep): turtle, spring, unlucky, sisyphus, gambler
     mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
     assert.equal(room.fg.runners[0].pos, 10);
     assert.equal(room.fg.runners[5].pos, 8, 'Bulldozer pushed benchwarmer back 2');
-    assert.equal(room.fg.runners[3].pos, 9, 'Shadow trailed 1 behind leader (10 -> 9)');
+    assert.equal(room.fg.runners[3].pos, 4, 'Nerfed Shadow chases max +3 per trigger (1 -> 4)');
 
     // Roadblock test: benchwarmer lands on roadblock at 12 -> bounces back to 11
     room.fg.runners[1].pos = 12; // roadblock
@@ -550,12 +558,13 @@ test('Stage 2 (Core Abilities Sweep): turtle, spring, unlucky, sisyphus, gambler
     mgr.dispatchGameAction(players[4].socketId, 'roll_dice');
     assert.equal(room.fg.runners[4].pos, 15, 'Giant baby pushed overtaker back 1');
 
-    // Goalkeeper test: runner at 28 rolls 2 -> blocked -1 -> ends at 29
-    room.fg.runners[0].pos = 28;
+    // Upgraded Goalkeeper test: goalkeeper at 28 blocks trailing runner at 27 from overtaking (stops at same tile 28)
+    room.fg.runners[4].pos = 28;
+    room.fg.runners[0].pos = 27;
     room.fg.currentRunnerIdx = 0;
-    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 2 });
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 4 });
     mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
-    assert.equal(room.fg.runners[0].pos, 29, 'Goalkeeper reduced movement by 1 in 27-29');
+    assert.equal(room.fg.runners[0].pos, 28, 'Upgraded Goalkeeper at 28 blocked trailing runner from overtaking');
 
     mgr.clearAllTimers(room);
   }
@@ -780,7 +789,7 @@ test('Tied highs draw by seat, only winners pay, repeated rebids keep the reserv
   assert.equal(view(0).maxBid, 1);
   assert.equal(view(3).maxBid, 1);
   assert.throws(() => bid(0, a.revealed[0], 2));
-  assert.equal(a.pool.length, 32);
+  assert.equal(a.pool.length, 38);
   assert.ok(a.pool.includes(unsold));
   for (const id of [racer, second, third, fourth]) assert.ok(!a.pool.includes(id));
   for (let round = 2; round <= 4; round++) {
@@ -870,17 +879,22 @@ test('Bot valuations favor strength, lower the target on rebid, spend earlier an
 });
 
 for (const count of [2, 6]) {
-  test(count + ' seats: host plus bots complete sealed auction and all four races with abilities', t => {
+  test(count + ' seats: host plus bots complete sealed auction and all four races with default weather, items & abilities', t => {
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     const { mgr, events } = makeManager({
-      rng: createSeededRng(123 + count), fgAuctionRevealMs: 20, botDelayMs: 5
+      rng: createSeededRng(123 + count),
+      fgAuctionRevealMs: 20,
+      fgWeatherEnabled: true,
+      fgItemsEnabled: true,
+      fgSpectatorBetEnabled: true,
+      botDelayMs: 5
     });
     const { room } = mgr.createRoom('host', '主持人', 'freak_games');
     for (let i = 1; i < count; i++) mgr.addBot('host');
     mgr.updateSettings('host', { botDifficulty: count === 6 ? 'hard' : 'easy' });
     mgr.startGame('host');
     const act = (name, payload) => mgr.dispatchGameAction('host', name, payload);
-    for (let steps = 0; room.status === 'playing' && steps < 1500; steps++) {
+    for (let steps = 0; room.status === 'playing' && steps < 2500; steps++) {
       const fg = room.fg;
       if (room.phase === 'AUCTION') {
         const auction = mgr.getViewForPlayer(room, room.hostId).freakGames.auction;
@@ -890,6 +904,8 @@ for (const count of [2, 6]) {
       } else if (room.phase === 'LINEUP' && !fg.lineupSubmissions.has(room.hostId)) {
         const pick = fg.rosters.get(room.hostId).find(r => !r.used);
         act('submit_lineup', { racerIds: [pick.racerId] });
+      } else if (room.phase === 'ITEM_PHASE' && fg.itemPhase?.eligibleOwnerIds.includes(room.hostId) && !fg.itemPhase.selections.has(room.hostId)) {
+        act('submit_item_action', { use: false });
       } else if (room.phase === 'RACE_TURN' && fg.runners[fg.currentRunnerIdx].ownerId === room.hostId) {
         act('roll_dice');
       } else if (room.phase === 'ABILITY_PROMPT' && fg.activePrompt.playerId === room.hostId) {
@@ -915,3 +931,559 @@ for (const count of [2, 6]) {
       scores: [...room.fg.scores.values()] }));
   });
 }
+
+// ==================== NEW SYSTEMS AUTOMATED TESTS ====================
+
+test('Weather settlement: tailwind, headwind, rain_mud (star off + 2-turn trip), icy_track (+1 slide), magic_fog', () => {
+  // 1. Tailwind (+1), Headwind (-1 min 0; grandpa_turtle immune)
+  {
+    const { mgr } = makeManager({ fgWeatherEnabled: true, fgItemsEnabled: false });
+    const { room, players } = setupRoom(mgr, 2, { abilitiesEnabled: true, weatherEnabled: true, itemsEnabled: false });
+    mgr.startGame(players[0].socketId);
+    finishAuction(mgr, room, players);
+    forceLineupAndReveal(mgr, room, players, [['pogo_frog'], ['grandpa_turtle']]);
+
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'set_weather', weatherId: 'tailwind' });
+    room.fg.currentRunnerIdx = 0;
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 2 });
+    mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[0].pos, 3, 'Tailwind adds +1 to move');
+
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'set_weather', weatherId: 'headwind' });
+    // Grandpa turtle is immune to headwind -> still moves fixed 2!
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 1 });
+    mgr.dispatchGameAction(players[1].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[1].pos, 2, 'Grandpa turtle immune to headwind');
+
+    // Normal runner rolls 1 in headwind -> min 0!
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 1 });
+    mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[0].pos, 3, 'Headwind reduces 1 to min 0');
+    mgr.clearAllTimers(room);
+  }
+
+  // 2. Rain & Mud: star disabled + trip lasts 2 turns
+  {
+    const { mgr } = makeManager({ fgWeatherEnabled: true, fgItemsEnabled: false });
+    const { room, players } = setupRoom(mgr, 2, { abilitiesEnabled: false, weatherEnabled: true, itemsEnabled: false });
+    mgr.startGame(players[0].socketId);
+    finishAuction(mgr, room, players);
+    forceLineupAndReveal(mgr, room, players, [['pogo_frog'], ['bubble_crab']]);
+
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'set_track', trackType: 'wild' });
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'set_weather', weatherId: 'rain_mud' });
+    room.fg.track.stars = [5];
+    room.fg.track.trips = [7];
+
+    // Land on star tile 5 -> 0 score because rain_mud disables stars
+    room.fg.runners[0].pos = 2;
+    room.fg.currentRunnerIdx = 0;
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 3 });
+    mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[0].pos, 5);
+    assert.equal(room.fg.scores.get(players[0].id), 0, 'rain_mud disables star tile');
+
+    // P1 lands on trip tile 7 -> tripTurns = 2!
+    room.fg.runners[1].pos = 4;
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 3 });
+    mgr.dispatchGameAction(players[1].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[1].tripped, true);
+    assert.equal(room.fg.runners[1].tripTurns, 2, 'rain_mud doubles trip to 2 turns');
+
+    // P0 rolls -> P1 skips turn 1 (tripTurns 2->1, still tripped) -> back to P0!
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 1 });
+    mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[1].tripTurns, 1);
+    assert.equal(room.fg.runners[1].tripped, true);
+    assert.equal(room.fg.runners[room.fg.currentRunnerIdx].ownerId, players[0].id);
+
+    // P0 rolls again -> P1 skips turn 2 (tripTurns 1->0, cleared) -> back to P0!
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 1 });
+    mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[1].tripTurns, 0);
+    assert.equal(room.fg.runners[1].tripped, false);
+    mgr.clearAllTimers(room);
+  }
+
+  // 3. Icy Track: slide +1 ignores tile effects, hitting tile 30 by slide finishes!
+  {
+    const { mgr } = makeManager({ fgWeatherEnabled: true, fgItemsEnabled: false });
+    const { room, players } = setupRoom(mgr, 2, { abilitiesEnabled: false, weatherEnabled: true, itemsEnabled: false });
+    mgr.startGame(players[0].socketId);
+    finishAuction(mgr, room, players);
+    forceLineupAndReveal(mgr, room, players, [['pogo_frog'], ['bubble_crab']]);
+
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'set_track', trackType: 'wild' });
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'set_weather', weatherId: 'icy_track' });
+    room.fg.track.stars = [6];
+    room.fg.track.trips = [6];
+    room.fg.runners[0].pos = 2;
+    room.fg.currentRunnerIdx = 0;
+
+    // Roll 3 -> lands on 5, slides to 6 -> star/trip on 6 MUST NOT trigger!
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 3 });
+    mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[0].pos, 6);
+    assert.equal(room.fg.scores.get(players[0].id), 0, 'Ice slide does not trigger star tile');
+    assert.equal(room.fg.runners[0].tripped, false, 'Ice slide does not trigger trip tile');
+
+    // Runner 1 at 26 rolls 3 -> lands 29 -> ice slides to 30 -> counts as finish!
+    room.fg.runners[1].pos = 26;
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 3 });
+    mgr.dispatchGameAction(players[1].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[1].pos, 30);
+    assert.equal(room.fg.runners[1].finished, true, 'Ice slide into 30 counts as finish');
+    mgr.clearAllTimers(room);
+  }
+
+  // 4. Magic Fog: gambler 1st gamble guaranteed double even with rng=0.99, then disabled for rest of race!
+  {
+    const { mgr } = makeManager({ rng: () => 0.99, fgWeatherEnabled: true, fgItemsEnabled: false });
+    const { room, players } = setupRoom(mgr, 2, { abilitiesEnabled: true, weatherEnabled: true, itemsEnabled: false });
+    mgr.startGame(players[0].socketId);
+    finishAuction(mgr, room, players);
+    forceLineupAndReveal(mgr, room, players, [['gambler'], ['pogo_frog']]);
+
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'set_weather', weatherId: 'magic_fog' });
+    assert.equal(mgr.getViewForPlayer(room, players[0].id).freakGames.magicFogHasTarget, true);
+    assert.equal(room.phase, 'ABILITY_PROMPT');
+    assert.equal(room.fg.activePrompt.kind, 'gambler_choice');
+    mgr.dispatchGameAction(players[0].socketId, 'respond_prompt', { choice: 'gamble' });
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 3 });
+    mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[0].pos, 6, 'Magic fog guarantees first gambler double (3 -> 6)');
+    assert.equal(room.fg.runners[0].probAbilityDisabled, true, 'Magic fog disables gambler after 1st trigger');
+    assert.equal(mgr.getViewForPlayer(room, players[0].id).freakGames.magicFogHasTarget, false);
+    mgr.clearAllTimers(room);
+  }
+});
+
+test('Items settlement: draw/carry/cap-2, seat-order resolve, Amulet auto-block, all 6 items', (t) => {
+  const { mgr, events } = makeManager({ fgWeatherEnabled: false, fgItemsEnabled: true });
+  const { room, players } = setupRoom(mgr, 3, { abilitiesEnabled: true, weatherEnabled: false, itemsEnabled: true });
+  t.after(() => mgr.clearAllTimers(room));
+  mgr.startGame(players[0].socketId);
+  finishAuction(mgr, room, players);
+
+  // Each seated player drew 1 item before race 1
+  for (const p of players) {
+    assert.equal(room.fg.itemHands.get(p.id).length, 1);
+  }
+
+  // Give controlled items (respecting max 2 cap!)
+  room.fg.itemHands.set(players[0].id, [
+    { uid: 'u_spring', id: 'spring_item', name: '弹簧鞋', desc: '', short: '', needsTarget: false, passive: false },
+    { uid: 'u_banana', id: 'banana_item', name: '香蕉皮', desc: '', short: '', needsTarget: true, passive: false }
+  ]);
+  room.fg.itemHands.set(players[1].id, [
+    { uid: 'u_amulet', id: 'amulet', name: '护身符', desc: '', short: '', needsTarget: false, passive: true },
+    { uid: 'u_soup', id: 'dizzy_soup', name: '迷魂汤', desc: '', short: '', needsTarget: true, passive: false }
+  ]);
+  room.fg.itemHands.set(players[2].id, [
+    { uid: 'u_lucky', id: 'lucky_dice', name: '幸运骰', desc: '', short: '', needsTarget: false, passive: false }
+  ]);
+
+  forceLineupAndReveal(mgr, room, players, [['swift_rabbit'], ['pogo_frog'], ['bubble_crab']]);
+  assert.equal(room.phase, 'ITEM_PHASE');
+
+  // Seat 0 uses banana on Seat 1 (who holds Amulet!)
+  // Seat 1 uses dizzy_soup on Seat 0 (silences swift_rabbit +1!)
+  // Seat 2 uses lucky_dice (rolls 2 & 5 -> picks 5!)
+  mgr.dispatchGameAction(players[0].socketId, 'submit_item_action', {
+    use: true,
+    itemUid: 'u_banana',
+    targetRunnerId: room.fg.runners[1].id
+  });
+  // Mid-phase privacy check: Seat 1 cannot see Seat 0's choice!
+  const p1Mid = mgr.getViewForPlayer(room, players[1].id).freakGames.itemPhase;
+  assert.equal(p1Mid.submittedCount, 1);
+  assert.equal(p1Mid.mySelection, null);
+
+  mgr.dispatchGameAction(players[1].socketId, 'submit_item_action', {
+    use: true,
+    itemUid: 'u_soup',
+    targetRunnerId: room.fg.runners[0].id
+  });
+  mgr.dispatchGameAction(players[2].socketId, 'submit_item_action', {
+    use: true,
+    itemUid: 'u_lucky'
+  });
+
+  // Resolved in seat order: Seat 0 banana blocked by Seat 1 Amulet; Seat 1 soup silenced Seat 0; Seat 2 lucky_dice active!
+  assert.equal(room.phase, 'RACE_TURN');
+  assert.equal(room.fg.runners[1].bananaHalfNext, false, 'Seat 1 Amulet blocked banana item!');
+  assert.equal(room.fg.itemHands.get(players[1].id).length, 0, 'Amulet & soup both consumed');
+  assert.equal(room.fg.runners[0].abilitySilenced, true, 'Dizzy soup silenced Seat 0 ability');
+  assert.equal(room.fg.runners[2].luckyDiceItem, true, 'Lucky dice armed on Seat 2');
+  assert.ok(events.some((e) => e.payload.kind === 'item_block' && e.payload.itemId === 'amulet'));
+
+  // Seat 0 rolls 3 -> swift_rabbit +1 is SILENCED -> moves only 3!
+  mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 3 });
+  mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+  assert.equal(room.fg.runners[0].pos, 3, 'Silenced swift_rabbit got no +1');
+  assert.equal(room.fg.runners[0].abilitySilenced, false, 'Silence expired after turn');
+
+  // Seat 1 rolls 2
+  mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 2 });
+  mgr.dispatchGameAction(players[1].socketId, 'roll_dice');
+
+  // Seat 2 has lucky_dice: force rolls 1 and 5 -> picks 5!
+  mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 1 });
+  mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 5 });
+  mgr.dispatchGameAction(players[2].socketId, 'roll_dice');
+  assert.equal(room.fg.runners[2].pos, 5, 'Lucky dice rolled 1 and 5 and picked higher 5');
+
+  // Now cycle 2 enters ITEM_PHASE because Seat 0 still has spring_item!
+  assert.equal(room.phase, 'ITEM_PHASE');
+  mgr.dispatchGameAction(players[0].socketId, 'submit_item_action', { use: true, itemUid: 'u_spring' });
+  mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 2 });
+  mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+  // Seat 0 was at 3, roll 2 + swift_rabbit 1 + spring_item 3 = +6 -> pos 9!
+  assert.equal(room.fg.runners[0].pos, 9, 'Spring item added +3 to movement');
+
+  // Verify swap_ticket rejects finished target and works on unfinished target
+  room.fg.runners[2].finished = true;
+  room.fg.itemHands.set(players[0].id, [
+    { uid: 'u_swap', id: 'swap_ticket', name: '交换门票', desc: '', short: '', needsTarget: true, passive: false }
+  ]);
+  room.fg.turnsTakenInCycle = 1; // 1 more turn finishes the 2-runner cycle and opens ITEM_PHASE
+  mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 1 });
+  mgr.dispatchGameAction(players[1].socketId, 'roll_dice');
+  assert.equal(room.phase, 'ITEM_PHASE');
+  assert.throws(() =>
+    mgr.dispatchGameAction(players[0].socketId, 'submit_item_action', {
+      use: true,
+      itemUid: 'u_swap',
+      targetRunnerId: room.fg.runners[2].id
+    })
+  );
+  const p0Before = room.fg.runners[0].pos;
+  const p1Before = room.fg.runners[1].pos;
+  mgr.dispatchGameAction(players[0].socketId, 'submit_item_action', {
+    use: true,
+    itemUid: 'u_swap',
+    targetRunnerId: room.fg.runners[1].id
+  });
+  assert.equal(room.fg.runners[0].pos, p1Before);
+  assert.equal(room.fg.runners[1].pos, p0Before);
+  mgr.clearAllTimers(room);
+});
+
+test('8 New Mechanism Racers + Cupid + Shadow Nerf + Caps', (t) => {
+  // 1. Postman (pass both +1, max 3/race) + Gardener (plant max 2 flowers, trips opponent)
+  {
+    const { mgr } = makeManager({ fgWeatherEnabled: false, fgItemsEnabled: false });
+    const { room, players } = setupRoom(mgr, 4, { abilitiesEnabled: true });
+    t.after(() => mgr.clearAllTimers(room));
+    mgr.startGame(players[0].socketId);
+    finishAuction(mgr, room, players);
+    forceLineupAndReveal(mgr, room, players, [['postman'], ['gardener'], ['pogo_frog'], ['bubble_crab']]);
+
+    room.fg.runners[0].pos = 2; // postman
+    room.fg.runners[1].pos = 4; // gardener
+    room.fg.runners[2].pos = 5;
+    room.fg.runners[3].pos = 6;
+    room.fg.currentRunnerIdx = 0;
+
+    // Postman rolls 5 (2->7), passes 3 runners -> hits max cap 3! Each passed +1, postman +3 -> 10
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 5 });
+    mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[0].postmanTriggers, 3);
+    assert.equal(room.fg.runners[0].pos, 10);
+    assert.equal(room.fg.runners[1].pos, 5);
+
+    // Gardener moves 5->8, plants flower at 7!
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 3 });
+    mgr.dispatchGameAction(players[1].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[1].pos, 8);
+    assert.equal(room.fg.runners[1].gardenerFlowersLeft, 1);
+    assert.ok(room.fg.flowers.some((f) => f.pos === 7));
+
+    // P2 at 6 rolls 2 -> passes/lands on flower at 7 -> tripped!
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 2 });
+    mgr.dispatchGameAction(players[2].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[2].tripped, true, 'Opponent stepping on gardener flower stops 1 turn');
+    assert.equal(room.fg.flowers.length, 0, 'Consumed flower removed');
+    mgr.clearAllTimers(room);
+  }
+
+  // 2. Shadow Clone + Cheer Captain + Courier + Cupid + Shadow Nerf cap
+  {
+    const { mgr } = makeManager({ rng: () => 0.0, fgWeatherEnabled: false, fgItemsEnabled: true });
+    const { room, players } = setupRoom(mgr, 4, { abilitiesEnabled: true, itemsEnabled: true });
+    t.after(() => mgr.clearAllTimers(room));
+    mgr.startGame(players[0].socketId);
+    finishAuction(mgr, room, players);
+    // Clear item hands initially except courier so we control ITEM_PHASE cleanly
+    for (const p of players) room.fg.itemHands.set(p.id, []);
+    room.fg.itemHands.set(players[2].id, [
+      { uid: 'u_gift', id: 'spring_item', name: '弹簧鞋', desc: '', short: '', needsTarget: false, passive: false }
+    ]);
+
+    forceLineupAndReveal(mgr, room, players, [['cupid'], ['shadow_clone'], ['courier'], ['cheer_captain']]);
+
+    // Pre-race prompt 1 (seat 0): Cupid picks runner 3 (cheer_captain)
+    assert.equal(room.phase, 'ABILITY_PROMPT');
+    assert.equal(room.fg.activePrompt.kind, 'cupid_pick');
+    mgr.dispatchGameAction(players[0].socketId, 'respond_prompt', { choice: room.fg.runners[3].id });
+    assert.ok(room.fg.cupidLink);
+
+    // Pre-race task 2 (seat 1): shadow_clone copied a copyable opponent (courier or cheer_captain)
+    assert.notEqual(room.fg.runners[1].effectiveAbility, 'shadow_clone', 'Shadow clone copied an opponent ability');
+
+    // Skip ITEM_PHASE for courier so we test courier's turn-start gift!
+    if (room.phase === 'ITEM_PHASE') {
+      mgr.dispatchGameAction(players[2].socketId, 'submit_item_action', { use: false });
+    }
+
+    // Cupid rolls 6 -> avgSteps = 3! Both Cupid and Cheer Captain move +3 synchronously!
+    room.fg.runners[0].pos = 0;
+    room.fg.runners[3].pos = 0;
+    room.fg.currentRunnerIdx = 0;
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 6 });
+    mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[0].pos, 3, 'Cupid moved average steps +3');
+    assert.equal(room.fg.runners[3].pos, 3, 'Cupid partner synced average steps +3');
+
+    // Advance runner 1 -> triggers runner 2 (Courier) turn-start courier_gift prompt!
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 1 });
+    mgr.dispatchGameAction(players[1].socketId, 'roll_dice');
+    assert.equal(room.phase, 'ABILITY_PROMPT');
+    assert.equal(room.fg.activePrompt.kind, 'courier_gift');
+    const opt = room.fg.activePrompt.options.find((o) => o.value.startsWith('u_gift|'));
+    mgr.dispatchGameAction(players[2].socketId, 'respond_prompt', { choice: opt.value });
+    assert.equal(room.fg.runners[2].courierUses, 1);
+    assert.equal(room.fg.itemHands.get(players[2].id).length, 1, 'Courier drew replacement item');
+
+    // Cheer Captain finishes -> queues nextRaceCheerOwners for P3!
+    room.fg.runners[3].pos = 28;
+    room.fg.currentRunnerIdx = 3;
+    mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 6 });
+    mgr.dispatchGameAction(players[3].socketId, 'roll_dice');
+    assert.equal(room.fg.runners[3].finished, true);
+    assert.ok(room.fg.nextRaceCheerOwners.has(players[3].id), 'Cheer captain empowers owner teammates!');
+    mgr.clearAllTimers(room);
+  }
+});
+
+test('Relay mode: 2 picks per race, 15-tile handoff to Leg 2, medals ranked by Leg 2 finish', () => {
+  const { mgr, events } = makeManager({ fgRaceMode: 'relay', fgWeatherEnabled: false, fgItemsEnabled: false });
+  const { room, players } = setupRoom(mgr, 3, { raceMode: 'relay', abilitiesEnabled: false, weatherEnabled: false, itemsEnabled: false });
+  mgr.startGame(players[0].socketId);
+  finishAuction(mgr, room, players);
+  assert.equal(room.fg.picksPerRace, 2);
+
+  for (let raceIdx = 0; raceIdx < 2; raceIdx++) {
+    assert.equal(room.phase, 'LINEUP');
+    for (const p of players) {
+      const picks = room.fg.rosters.get(p.id).filter((e) => !e.used).slice(0, 2).map((e) => e.racerId);
+      assert.equal(picks.length, 2);
+      mgr.dispatchGameAction(p.socketId, 'submit_lineup', { racerIds: picks });
+    }
+    assert.equal(room.phase, 'RACE_TURN');
+    assert.ok(room.fg.runners.every((r) => r.leg === 1 && r.relayPartnerRacerId));
+
+    // Verify Leg 1 hands off at tile 15 on first race!
+    if (raceIdx === 0) {
+      const r0 = room.fg.runners[0];
+      const leg2Id = r0.relayPartnerRacerId;
+      r0.pos = 13;
+      room.fg.currentRunnerIdx = 0;
+      mgr.dispatchGameAction(players[0].socketId, 'debug_action', { cmd: 'force_roll', value: 4 });
+      mgr.dispatchGameAction(players[0].socketId, 'roll_dice');
+      assert.equal(r0.leg, 2, 'Runner switched to Leg 2 at tile 15');
+      assert.equal(r0.pos, 15, 'Handoff lands cleanly at tile 15');
+      assert.equal(r0.racerId, leg2Id, 'Active racer swapped to Leg 2 partner');
+      assert.ok(events.some((e) => e.payload.kind === 'relay_handoff'));
+    }
+
+    const byId = Object.fromEntries(players.map((p) => [p.id, p]));
+    let guard = 0;
+    while (room.phase !== 'RACE_RESULT' && guard < 400) {
+      guard++;
+      const cur = room.fg.runners[room.fg.currentRunnerIdx];
+      mgr.dispatchGameAction(byId[cur.ownerId].socketId, 'roll_dice');
+    }
+    assert.equal(room.phase, 'RACE_RESULT');
+    assert.ok(room.fg.finishOrder.every((id) => room.fg.runners.find((r) => r.id === id).leg === 2));
+    mgr.dispatchGameAction(players[0].socketId, 'next_race');
+  }
+  assert.equal(room.status, 'finished');
+  mgr.clearAllTimers(room);
+});
+
+test('Elimination Grand Prix: 5 races, last-place owner picks farewell elimination, Race 5 crowns champion', () => {
+  const { mgr, events } = makeManager({ fgRaceMode: 'elimination', fgWeatherEnabled: false, fgItemsEnabled: false });
+  const { room, players } = setupRoom(mgr, 3, { raceMode: 'elimination', abilitiesEnabled: false, weatherEnabled: false, itemsEnabled: false });
+  const byId = Object.fromEntries(players.map((p) => [p.id, p]));
+  mgr.startGame(players[0].socketId);
+  finishAuction(mgr, room, players);
+
+  let elimCount = 0;
+  for (let raceIdx = 0; raceIdx < 5; raceIdx++) {
+    assert.equal(room.phase, 'LINEUP');
+    for (const p of players) {
+      const avail = room.fg.rosters.get(p.id).filter((e) => !e.eliminated);
+      assert.ok(avail.length >= 1);
+      mgr.dispatchGameAction(p.socketId, 'submit_lineup', { racerIds: [avail[0].racerId] });
+    }
+
+    let guard = 0;
+    while (room.phase === 'RACE_TURN' && guard < 300) {
+      guard++;
+      const cur = room.fg.runners[room.fg.currentRunnerIdx];
+      mgr.dispatchGameAction(byId[cur.ownerId].socketId, 'roll_dice');
+    }
+
+    if (room.phase === 'ELIMINATION_PICK') {
+      const ep = room.fg.eliminationPick;
+      assert.ok(raceIdx < 4, 'Elimination pick only occurs after races 1..4');
+      mgr.dispatchGameAction(byId[ep.playerId].socketId, 'eliminate_racer', { racerId: ep.options[0].racerId });
+      elimCount += 1;
+    }
+
+    assert.equal(room.phase, 'RACE_RESULT');
+    mgr.dispatchGameAction(players[0].socketId, 'next_race');
+  }
+
+  assert.equal(room.status, 'finished');
+  assert.equal(room.fg.raceHistory.length, 5);
+  assert.ok(elimCount >= 1);
+  assert.ok(events.some((e) => e.payload.kind === 'elimination_farewell'));
+  mgr.clearAllTimers(room);
+});
+
+test('Socket.IO Privacy: secret ITEM_PHASE & secret spectator bets leak zero per-seat info before simultaneous reveal', async () => {
+  const server = createGameServer();
+  const clients = [];
+  try {
+    server.httpServer.listen(0, '127.0.0.1');
+    await once(server.httpServer, 'listening');
+    const url = 'http://127.0.0.1:' + server.httpServer.address().port;
+
+    async function connect() {
+      const socket = io(url, { transports: ['websocket'], forceNew: true, reconnection: false });
+      const client = {
+        socket,
+        packets: [],
+        send: (event, payload = {}) => socket.timeout(3000).emitWithAck(event, payload)
+      };
+      clients.push(client);
+      socket.onAny((event, data) => client.packets.push({ event, data }));
+      socket.on('room_state', (state) => {
+        client.state = state;
+      });
+      await once(socket, 'connect');
+      return client;
+    }
+
+    const host = await connect();
+    const { roomCode } = await host.send('create_room', { gameType: 'freak_games', nickname: '甲选手' });
+    const p2 = await connect();
+    assert.ok((await p2.send('join_room', { roomCode, nickname: '乙选手' })).ok);
+    assert.ok(
+      (
+        await host.send('update_settings', {
+          abilitiesEnabled: false,
+          weatherEnabled: true,
+          itemsEnabled: true,
+          spectatorBetEnabled: true
+        })
+      ).ok
+    );
+    server.manager.options.fgAuctionRevealMs = 0;
+    assert.ok((await host.send('start_game')).ok);
+
+    // Join late as Spectator!
+    const spec = await connect();
+    assert.ok((await spec.send('join_room', { roomCode, nickname: '热心观众' })).ok);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(spec.state.me.spectator, true);
+
+    // Finish 4-round auction quickly
+    for (let r = 1; r <= 4; r++) {
+      const { auctionId, revealed } = host.state.freakGames.auction;
+      assert.ok((await host.send('game_action', { action: 'submit_bid', auctionId, racerId: revealed[0].id, amount: 10 })).ok);
+      assert.ok((await p2.send('game_action', { action: 'submit_bid', auctionId, racerId: revealed[1].id, amount: 10 })).ok);
+      await new Promise((r2) => setTimeout(r2, 40));
+    }
+    assert.equal(host.state.phase, 'LINEUP');
+
+    // Spectator submits SECRET champion bet during LINEUP -> ZERO leak to players!
+    const logsBeforeBet = host.state.logs.length;
+    const betRes = await spec.send('game_action', {
+      action: 'submit_spectator_bet',
+      targetPlayerId: host.state.me.id,
+      amount: 20
+    });
+    assert.equal(betRes.ok, true);
+    await new Promise((r) => setTimeout(r, 60));
+
+    assert.equal(spec.state.freakGames.spectatorBet.myBet.targetPlayerId, host.state.me.id);
+    assert.equal(spec.state.freakGames.spectatorBet.myCoins, 80);
+    // Players see ONLY submittedCount = 1, myBet = null, revealed = null, ZERO new log entries!
+    assert.equal(host.state.freakGames.spectatorBet.submittedCount, 1);
+    assert.equal(host.state.freakGames.spectatorBet.myBet, null);
+    assert.equal(host.state.freakGames.spectatorBet.revealed, null);
+    assert.equal(host.state.logs.length, logsBeforeBet, 'Spectator bet must NOT add named logs');
+    assert.equal(p2.state.freakGames.spectatorBet.myBet, null);
+
+    // Ensure both players hold an active item so ITEM_PHASE opens right after lineup reveal
+    const room = server.manager.rooms.get(roomCode);
+    room.fg.itemHands.set(host.state.me.id, [
+      { uid: 'wire_spring', id: 'spring_item', name: '弹簧鞋', desc: '', short: '', needsTarget: false, passive: false }
+    ]);
+    room.fg.itemHands.set(p2.state.me.id, [
+      { uid: 'wire_lucky', id: 'lucky_dice', name: '幸运骰', desc: '', short: '', needsTarget: false, passive: false }
+    ]);
+
+    // Both submit lineup -> simultaneous reveal of lineup & spectator bets -> enters ITEM_PHASE
+    assert.ok((await host.send('game_action', { action: 'submit_lineup', racerIds: [host.state.freakGames.myRoster[0].racerId] })).ok);
+    assert.ok((await p2.send('game_action', { action: 'submit_lineup', racerIds: [p2.state.freakGames.myRoster[0].racerId] })).ok);
+    await new Promise((r) => setTimeout(r, 80));
+
+    assert.equal(host.state.phase, 'ITEM_PHASE');
+    assert.ok(Array.isArray(host.state.freakGames.spectatorBet.revealed), 'Spectator bets revealed simultaneously at race start');
+
+    // Host submits secret item choice -> P2 and Spectator MUST NOT see who submitted or what item!
+    const logsBeforeItem = p2.state.logs.length;
+    assert.ok((await host.send('game_action', { action: 'submit_item_action', use: true, itemUid: 'wire_spring' })).ok);
+    await new Promise((r) => setTimeout(r, 60));
+
+    assert.equal(p2.state.freakGames.itemPhase.submittedCount, 1);
+    assert.equal(p2.state.freakGames.itemPhase.mySelection, null);
+    assert.equal(spec.state.freakGames.itemPhase.submittedCount, 1);
+    assert.equal(spec.state.freakGames.itemPhase.mySelection, null);
+    assert.equal(p2.state.logs.length, logsBeforeItem, 'Secret item submit must NOT add named logs');
+    assert.ok(!('selections' in p2.state.freakGames.itemPhase));
+
+    // P2 submits -> simultaneous reveal & enters RACE_TURN!
+    assert.ok((await p2.send('game_action', { action: 'submit_item_action', use: false })).ok);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(host.state.phase, 'RACE_TURN');
+
+    // Finish Race 1 with host winning Gold -> spectator gets 2x coins (80 + 40 = 120) & 1 badge, ZERO impact on game scores!
+    room.fg.runners[0].pos = 29;
+    room.fg.runners[1].pos = 29;
+    room.fg.currentRunnerIdx = 0;
+    assert.ok((await host.send('game_action', { action: 'debug_action', cmd: 'force_roll', value: 4 })).ok);
+    assert.ok((await host.send('game_action', { action: 'roll_dice' })).ok);
+    await new Promise((r) => setTimeout(r, 60));
+    // P2 still carries unused wire_lucky so a new cycle ITEM_PHASE may open for P2
+    if (p2.state.phase === 'ITEM_PHASE') {
+      assert.ok((await p2.send('game_action', { action: 'submit_item_action', use: false })).ok);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.ok((await host.send('game_action', { action: 'debug_action', cmd: 'force_roll', value: 4 })).ok);
+    assert.ok((await p2.send('game_action', { action: 'roll_dice' })).ok);
+    await new Promise((r) => setTimeout(r, 80));
+
+    assert.equal(host.state.phase, 'RACE_RESULT');
+    assert.equal(spec.state.freakGames.spectatorBet.myCoins, 120, 'Spectator won 2x commemorative coins');
+    assert.equal(spec.state.freakGames.spectatorBet.myBadges, 1, 'Spectator earned 1 commemorative badge');
+    assert.equal(host.state.freakGames.standings.find((s) => s.id === host.state.me.id).score, 3, 'Race scores unaffected by spectator bets');
+  } finally {
+    clients.forEach((c) => c.socket.close());
+    await server.close();
+  }
+});

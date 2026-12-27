@@ -1,5 +1,6 @@
-// 36 100% original racers for 《怪咖运动会》(Freak Games)
-// 24 core racers (user-specified abilities) + 12 original bonus racers for 6p draft variety
+// 42 100% original racers for 《怪咖运动会》(Freak Games)
+// Includes: classic core roster + nerfed Shadow + Cupid heart-link + 8 mechanism racers (Postman, upgraded Grandpa Turtle,
+// Cheer Captain, Shadow Clone, High-Stakes Gambler, Gardener, Courier, upgraded Goalkeeper).
 
 export const TRACK_LENGTH = 30; // 0 = Start, 1..29 = Track, >=30 = Finish
 export const TOTAL_RACES = 4;
@@ -47,7 +48,7 @@ export function getTrackDefinition(trackType) {
 // Categories: move | disrupt | dice | special
 // Rarities: common | rare | epic | legendary
 export const RACERS = [
-  // ===== 移动类 (4) =====
+  // ===== 移动类 =====
   {
     id: 'swift_rabbit',
     name: '疾风兔',
@@ -61,10 +62,10 @@ export const RACERS = [
     id: 'grandpa_turtle',
     name: '乌龟爷爷',
     category: 'move',
-    rarity: 'common',
-    timing: '移动前',
+    rarity: 'rare',
+    timing: '移动前 / 被动',
     color: '#16a34a',
-    desc: '无视骰子点数，每次移动距离固定为 3 格。'
+    desc: '步数恒为 2 格，但免疫一切后退、推拉与减速效果。'
   },
   {
     id: 'spring_shoes',
@@ -85,7 +86,7 @@ export const RACERS = [
     desc: '掷出 1 点时否极泰来，改为前进 6 格。'
   },
 
-  // ===== 干扰类 (4) =====
+  // ===== 干扰类 =====
   {
     id: 'banana_peel',
     name: '香蕉皮',
@@ -123,7 +124,7 @@ export const RACERS = [
     desc: '移动后可选择与场上随机 1 名其他选手交换位置。'
   },
 
-  // ===== 骰子类 (4) =====
+  // ===== 骰子类 =====
   {
     id: 'lucky_star',
     name: '幸运儿',
@@ -149,7 +150,7 @@ export const RACERS = [
     rarity: 'epic',
     timing: '回合开始',
     color: '#be123c',
-    desc: '掷骰前可猜奇偶：猜对本次移动 +2，猜错 -1。'
+    desc: '每回合可押注：50% 步数翻倍（单场额外上限 +6 格），50% 步数归零（归零 1 次后下次押注必翻倍）。'
   },
   {
     id: 'twins',
@@ -161,7 +162,7 @@ export const RACERS = [
     desc: '赛前自动复制本届上一位获得金牌选手的能力（首场无目标）。'
   },
 
-  // ===== 得分 / 特殊类 (12) =====
+  // ===== 得分 / 特殊类 =====
   {
     id: 'sisyphus',
     name: '西西弗斯',
@@ -205,7 +206,7 @@ export const RACERS = [
     rarity: 'epic',
     timing: '他人回合',
     color: '#334155',
-    desc: '每当他人移动结束，自动潜行跟在第一名身后 1 格（最高 29 格）。'
+    desc: '削弱平衡版：他人移动后若落后第一名超 2 格，最多追赶 +3 格（每场限 2 次，总收益封顶 6 格）。'
   },
   {
     id: 'rubber_band',
@@ -256,10 +257,10 @@ export const RACERS = [
     id: 'goalkeeper',
     name: '守门员',
     category: 'special',
-    rarity: 'rare',
+    rarity: 'epic',
     timing: '他人回合',
     color: '#0284c7',
-    desc: '终点前 3 格内（27–29 格）其他选手的移动距离 -1。'
+    desc: '当守门员位于终点前 3 格（27–29 格）内时，原本落后的对手无法超越他（最多停同格，每场限挡 3 次）。'
   },
   {
     id: 'benchwarmer',
@@ -271,7 +272,7 @@ export const RACERS = [
     desc: '若上一场比赛未被派出，本场出场时每次移动 +2 格。'
   },
 
-  // ===== 扩充原创选手 25–36（补齐 36 人选秀池） =====
+  // ===== 扩充原创选手 25–36 =====
   {
     id: 'snail_express',
     name: '快递蜗牛',
@@ -379,12 +380,68 @@ export const RACERS = [
     timing: '到达时',
     color: '#ca8a04',
     desc: '每场首次越过第 15 格（半程）时庆祝 +1 分。'
+  },
+
+  // ===== 新增补齐 + 机制型运动员 37–42 =====
+  {
+    id: 'cupid',
+    name: '丘比特',
+    category: 'special',
+    rarity: 'epic',
+    timing: '赛前 / 连心',
+    color: '#f43f5e',
+    desc: '赛前将自己与 1 名对手连心：任一方移动时，两人同步前进平均步数（向下取整，单场连带收益上限 6 格）。'
+  },
+  {
+    id: 'postman',
+    name: '邮差',
+    category: 'move',
+    rarity: 'rare',
+    timing: '移动后',
+    color: '#2563eb',
+    desc: '顺路送信！每经过 1 名未完赛选手，双方各额外 +1 格（每场最多触发 3 次）。'
+  },
+  {
+    id: 'cheer_captain',
+    name: '啦啦队长',
+    category: 'special',
+    rarity: 'epic',
+    timing: '完赛后',
+    color: '#ea580c',
+    desc: '自己完赛后持续呐喊：同主人队友（或下场出战的队友）每回合移动 +1 格（单场最多 +6 格）。'
+  },
+  {
+    id: 'shadow_clone',
+    name: '影分身',
+    category: 'special',
+    rarity: 'epic',
+    timing: '赛前',
+    color: '#4f46e5',
+    desc: '开赛复制 1 名随机对手的能力并本场生效（不直接复制完赛或无法复制的能力）。'
+  },
+  {
+    id: 'gardener',
+    name: '园丁',
+    category: 'disrupt',
+    rarity: 'rare',
+    timing: '移动后',
+    color: '#16a34a',
+    desc: '移动后可在自己身后 1 格种 1 朵迷香花（每场限 2 朵），踩到花朵的对手停 1 回合。'
+  },
+  {
+    id: 'courier',
+    name: '快递员',
+    category: 'special',
+    rarity: 'rare',
+    timing: '回合开始',
+    color: '#0891b2',
+    desc: '回合开始可将自己 1 张道具卡送给任意玩家，并立刻补抽 1 张新道具（每场限 2 次；无道具模式则首回合 +2）。'
   }
 ];
 
 export const RACER_MAP = Object.fromEntries(RACERS.map((r) => [r.id, r]));
 
-// Pool of clean copyable abilities for Egg (蛋) 3-choice & Twins (双胞胎)
+// Pool of clean copyable abilities for Egg (蛋), Twins (双胞胎) & Shadow Clone (影分身)
 export const EGG_ABILITY_POOL = [
   'swift_rabbit',
   'grandpa_turtle',
@@ -401,7 +458,9 @@ export const EGG_ABILITY_POOL = [
   'rocket_duck',
   'wind_kite',
   'disco_owl',
-  'confetti_bee'
+  'confetti_bee',
+  'postman',
+  'gardener'
 ];
 
 export function shuffleArray(arr, rng = Math.random) {

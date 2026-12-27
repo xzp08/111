@@ -288,8 +288,113 @@
       <ellipse cx="76" cy="40" rx="14" ry="10" fill="#e0f2fe" stroke="${INK}" stroke-width="2.5"/>
       <ellipse cx="60" cy="66" rx="28" ry="22" fill="#facc15" stroke="${INK}" stroke-width="3.5"/>
       <rect x="44" y="45" width="9" height="42" fill="${INK}"/><rect x="64" y="45" width="9" height="42" fill="${INK}"/>
-      <circle cx="38" cy="62" r="3.5" fill="${INK}"/>`]
+      <circle cx="38" cy="62" r="3.5" fill="${INK}"/>`],
+
+    cupid: ['#831843', '#f472b6', `
+      <path d="M26 56 C10 40 12 24 28 32 C22 42 26 48 36 52 Z" fill="#fff1f2" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M94 56 C110 40 108 24 92 32 C98 42 94 48 84 52 Z" fill="#fff1f2" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+      <ellipse cx="60" cy="21" rx="16" ry="5" fill="none" stroke="#fde047" stroke-width="3.5"/>
+      <circle cx="60" cy="56" r="24" fill="#ffe4e6" stroke="${INK}" stroke-width="3.5"/>
+      <path d="M38 48 C44 30 76 30 82 48 C72 40 48 40 38 48 Z" fill="#f59e0b" stroke="${INK}" stroke-width="2.8"/>
+      <circle cx="51" cy="56" r="3.5" fill="${INK}"/><circle cx="69" cy="56" r="3.5" fill="${INK}"/>
+      <circle cx="44" cy="63" r="4" fill="#fb7185" opacity="0.65"/><circle cx="76" cy="63" r="4" fill="#fb7185" opacity="0.65"/>
+      <path d="M54 66 Q60 72 66 66" stroke="${INK}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <path d="M26 84 Q60 108 94 84" fill="none" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/>
+      <line x1="26" y1="84" x2="94" y2="84" stroke="#fef3c7" stroke-width="2"/>
+      <line x1="60" y1="74" x2="60" y2="104" stroke="#f43f5e" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M60 71 C55 64 46 68 50 75 L60 84 L70 75 C74 68 65 64 60 71 Z" fill="#f43f5e" stroke="${INK}" stroke-width="2.2"/>`],
+
+    postman: ['#1e3a8a', '#60a5fa', `
+      <path d="M28 48 C30 24 90 24 92 48 Z" fill="#2563eb" stroke="${INK}" stroke-width="3.5"/>
+      <rect x="24" y="45" width="72" height="9" rx="4" fill="#1d4ed8" stroke="${INK}" stroke-width="3"/>
+      <circle cx="60" cy="36" r="6" fill="#fde047" stroke="${INK}" stroke-width="2"/>
+      <circle cx="60" cy="64" r="22" fill="#ffedd5" stroke="${INK}" stroke-width="3.5"/>
+      <circle cx="51" cy="63" r="3.5" fill="${INK}"/><circle cx="69" cy="63" r="3.5" fill="${INK}"/>
+      <path d="M54 72 Q60 77 66 72" stroke="${INK}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <rect x="28" y="80" width="64" height="28" rx="6" fill="#f8fafc" stroke="${INK}" stroke-width="3.2"/>
+      <path d="M30 82 L60 98 L90 82" fill="none" stroke="${INK}" stroke-width="2.8" stroke-linejoin="round"/>
+      <circle cx="60" cy="95" r="5.5" fill="#ef4444" stroke="${INK}" stroke-width="2"/>
+      <path d="M8 62 H22 M12 72 H24" stroke="#93c5fd" stroke-width="3.5" stroke-linecap="round"/>`],
+
+    cheer_captain: ['#7c2d12', '#fb923c', `
+      <circle cx="24" cy="78" r="14" fill="#facc15" stroke="${INK}" stroke-width="3"/>
+      <path d="M18 72 L30 84 M30 72 L18 84" stroke="#b45309" stroke-width="2.2"/>
+      <circle cx="54" cy="58" r="24" fill="#fed7aa" stroke="${INK}" stroke-width="3.5"/>
+      <path d="M31 49 Q54 37 77 49 L77 56 Q54 46 31 56 Z" fill="#ef4444" stroke="${INK}" stroke-width="2.6"/>
+      <circle cx="46" cy="59" r="3.5" fill="${INK}"/><circle cx="62" cy="59" r="3.5" fill="${INK}"/>
+      <path d="M47 69 Q54 76 61 69" stroke="${INK}" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+      <polygon points="68,66 102,48 102,88 68,74" fill="#f97316" stroke="${INK}" stroke-width="3.2" stroke-linejoin="round"/>
+      <rect x="64" y="64" width="8" height="14" rx="2" fill="#fef3c7" stroke="${INK}" stroke-width="2.4"/>
+      <path d="M107 56 Q113 68 107 80 M113 50 Q120 68 113 86" stroke="#fde047" stroke-width="3" fill="none" stroke-linecap="round"/>`],
+
+    shadow_clone: ['#1e1b4b', '#818cf8', `
+      <ellipse cx="44" cy="64" rx="22" ry="30" fill="#312e81" stroke="${INK}" stroke-width="3" opacity="0.72"/>
+      <ellipse cx="74" cy="64" rx="24" ry="32" fill="#1e293b" stroke="${INK}" stroke-width="3.5"/>
+      <path d="M52 50 C58 32 90 32 96 50 L94 64 H54 Z" fill="#4f46e5" stroke="${INK}" stroke-width="3"/>
+      <ellipse cx="64" cy="58" rx="4.5" ry="3" fill="#fde047"/>
+      <ellipse cx="82" cy="58" rx="4.5" ry="3" fill="#fde047"/>
+      <path d="M24 94 Q44 82 54 96 M56 96 Q74 84 96 96" stroke="#a5b4fc" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="34" cy="40" r="4" fill="#c7d2fe"/><circle cx="24" cy="56" r="3" fill="#c7d2fe"/>`],
+
+    gardener: ['#14532d', '#4ade80', `
+      <path d="M22 50 Q60 22 98 50 Q60 40 22 50 Z" fill="#eab308" stroke="${INK}" stroke-width="3.2"/>
+      <path d="M36 44 C40 24 80 24 84 44 Z" fill="#facc15" stroke="${INK}" stroke-width="3.2"/>
+      <circle cx="60" cy="66" r="22" fill="#fde68a" stroke="${INK}" stroke-width="3.5"/>
+      <circle cx="51" cy="64" r="3.4" fill="${INK}"/><circle cx="69" cy="64" r="3.4" fill="${INK}"/>
+      <path d="M53 74 Q60 80 67 74" stroke="${INK}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <rect x="34" y="84" width="52" height="24" rx="6" fill="#16a34a" stroke="${INK}" stroke-width="3"/>
+      <circle cx="90" cy="84" r="10" fill="#f472b6" stroke="${INK}" stroke-width="2.5"/>
+      <circle cx="90" cy="84" r="4.5" fill="#fde047" stroke="${INK}" stroke-width="1.8"/>`],
+
+    courier: ['#164e63', '#22d3ee', `
+      <path d="M30 46 C34 24 86 24 90 46 Z" fill="#0891b2" stroke="${INK}" stroke-width="3.5"/>
+      <path d="M26 46 H98 L90 54 H30 Z" fill="#0e7490" stroke="${INK}" stroke-width="2.8"/>
+      <circle cx="60" cy="62" r="21" fill="#ffedd5" stroke="${INK}" stroke-width="3.5"/>
+      <circle cx="52" cy="61" r="3.4" fill="${INK}"/><circle cx="68" cy="61" r="3.4" fill="${INK}"/>
+      <path d="M54 70 Q60 75 66 70" stroke="${INK}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      <rect x="28" y="76" width="64" height="32" rx="5" fill="#d97706" stroke="${INK}" stroke-width="3.2"/>
+      <path d="M28 88 H92 M60 76 V108" stroke="#fef3c7" stroke-width="4"/>
+      <path d="M10 64 H24 M6 74 H22" stroke="#67e8f9" stroke-width="3.5" stroke-linecap="round"/>`]
   };
+
+  const WEATHER_SVGS = {
+    sunny: `<circle cx="32" cy="32" r="12" fill="#facc15" stroke="${INK}" stroke-width="2.6"/><path d="M32 8V15M32 49V56M8 32H15M49 32H56M15 15L20 20M44 44L49 49M49 15L44 20M20 44L15 49" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round"/>`,
+    tailwind: `<path d="M10 24H42C48 24 50 16 44 14C40 13 38 17 39 19M10 34H50C55 34 56 42 50 44C46 45 44 41 45 39M14 44H34" stroke="#38bdf8" stroke-width="3.6" fill="none" stroke-linecap="round"/><path d="M48 28L56 34L48 40" stroke="#0284c7" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+    headwind: `<path d="M54 24H22C16 24 14 16 20 14C24 13 26 17 25 19M54 34H14C9 34 8 42 14 44C18 45 20 41 19 39M50 44H30" stroke="#94a3b8" stroke-width="3.6" fill="none" stroke-linecap="round"/><path d="M16 28L8 34L16 40" stroke="#475569" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+    rain_mud: `<path d="M16 32H47C52 32 54 24 48 21C47 14 39 11 33 15C28 11 19 14 18 21C12 22 12 32 16 32Z" fill="#475569" stroke="${INK}" stroke-width="2.4"/><path d="M22 39L19 48M32 39L29 50M42 39L39 48" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round"/><ellipse cx="32" cy="54" rx="18" ry="4" fill="#78350f"/>`,
+    icy_track: `<path d="M32 10V54M13 21L51 43M51 21L13 43" stroke="#38bdf8" stroke-width="3.4" stroke-linecap="round"/><path d="M26 15L32 20L38 15M26 49L32 44L38 49" stroke="#bae6fd" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,
+    magic_fog: `<path d="M12 24Q22 16 32 24T52 24M10 36Q22 28 34 36T54 36M16 48Q26 42 36 48T50 48" stroke="#c084fc" stroke-width="3.8" fill="none" stroke-linecap="round"/><circle cx="22" cy="14" r="3" fill="#fde047"/><circle cx="46" cy="16" r="2.5" fill="#f0abfc"/>`
+  };
+
+  const ITEM_SVGS = {
+    banana_item: `<path d="M32 12C22 26 11 36 10 50C20 46 27 42 32 38C37 42 44 46 54 50C53 36 42 26 32 12Z" fill="#facc15" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><rect x="29" y="8" width="6" height="7" rx="2" fill="#78350f" stroke="${INK}" stroke-width="2"/>`,
+    spring_item: `<path d="M22 54L36 48L22 42L36 36" stroke="#cbd5e1" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M16 34Q16 18 32 18H44Q52 18 52 34H16Z" fill="#f59e0b" stroke="${INK}" stroke-width="2.5"/><path d="M32 18L38 8L44 18" fill="#ef4444" stroke="${INK}" stroke-width="2"/>`,
+    swap_ticket: `<rect x="10" y="16" width="44" height="32" rx="6" fill="#c084fc" stroke="${INK}" stroke-width="2.5"/><path d="M20 27H42M37 22L43 27L37 32M44 37H22M27 32L21 37L27 42" stroke="#fff" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+    amulet: `<path d="M32 10L50 18V33C50 44 42 52 32 56C22 52 14 44 14 33V18Z" fill="#22c55e" stroke="${INK}" stroke-width="2.6"/><path d="M32 18L36 28L45 32L36 36L32 46L28 36L19 32L28 28Z" fill="#fde047" stroke="${INK}" stroke-width="1.6"/>`,
+    lucky_dice: `<rect x="10" y="20" width="24" height="24" rx="5" fill="#fef3c7" stroke="${INK}" stroke-width="2.4"/><rect x="30" y="14" width="24" height="24" rx="5" fill="#fde047" stroke="${INK}" stroke-width="2.4"/><circle cx="22" cy="32" r="2.8" fill="#dc2626"/><circle cx="37" cy="21" r="2.2" fill="${INK}"/><circle cx="47" cy="21" r="2.2" fill="${INK}"/><circle cx="42" cy="26" r="2.2" fill="${INK}"/><circle cx="37" cy="31" r="2.2" fill="${INK}"/><circle cx="47" cy="31" r="2.2" fill="${INK}"/>`,
+    dizzy_soup: `<path d="M14 32H50C49 45 42 52 32 52C22 52 15 45 14 32Z" fill="#7c3aed" stroke="${INK}" stroke-width="2.5"/><ellipse cx="32" cy="32" rx="18" ry="5" fill="#c084fc" stroke="${INK}" stroke-width="2.2"/><path d="M24 22Q21 15 26 11M36 20Q39 14 34 9" stroke="#e9d5ff" stroke-width="2.5" fill="none" stroke-linecap="round"/>`
+  };
+
+  function getWeatherSvg(weatherId, size = '32px') {
+    return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${WEATHER_SVGS[weatherId] || WEATHER_SVGS.sunny}</svg>`;
+  }
+
+  function getItemSvg(itemId, size = '32px') {
+    return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${ITEM_SVGS[itemId] || ITEM_SVGS.spring_item}</svg>`;
+  }
+
+  function getFlowerSvg(size = '26px') {
+    return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <line x1="32" y1="34" x2="32" y2="56" stroke="#16a34a" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cx="22" cy="48" rx="8" ry="4" transform="rotate(-25 22 48)" fill="#4ade80" stroke="${INK}" stroke-width="2"/>
+      <circle cx="32" cy="18" r="8" fill="#f472b6" stroke="${INK}" stroke-width="2"/>
+      <circle cx="21" cy="27" r="8" fill="#f472b6" stroke="${INK}" stroke-width="2"/>
+      <circle cx="43" cy="27" r="8" fill="#f472b6" stroke="${INK}" stroke-width="2"/>
+      <circle cx="25" cy="37" r="8" fill="#f472b6" stroke="${INK}" stroke-width="2"/>
+      <circle cx="39" cy="37" r="8" fill="#f472b6" stroke="${INK}" stroke-width="2"/>
+      <circle cx="32" cy="28" r="7" fill="#fde047" stroke="${INK}" stroke-width="2.2"/>
+    </svg>`;
+  }
 
   function getPortraitSvg(racerId, size = '100%') {
     const spec = ART_SPECS[racerId];
@@ -305,7 +410,13 @@
     const disabledClass = opts.disabled ? ' is-disabled' : '';
     const compactClass = opts.compact ? ' is-compact' : '';
     const satOutBadge = opts.satOutLastRace ? '<span class="fg-mini-pill bonus">⚡ 替补+2</span>' : '';
-    const usedBadge = opts.used ? '<span class="fg-used-stamp">已出战</span>' : '';
+    const usedBadge = opts.eliminated
+      ? '<span class="fg-used-stamp is-retired">💐 光荣谢幕</span>'
+      : opts.used
+        ? '<span class="fg-used-stamp">已出战</span>'
+        : opts.relayLeg
+          ? `<span class="fg-used-stamp is-relay">第 ${opts.relayLeg} 棒</span>`
+          : '';
 
     return `
       <div class="fg-racer-card rarity-${racer.rarity}${selectedClass}${usedClass}${disabledClass}${compactClass}" data-racer-id="${racer.id}">
@@ -330,6 +441,9 @@
 
   window.FreakPortraits = {
     getPortraitSvg,
+    getWeatherSvg,
+    getItemSvg,
+    getFlowerSvg,
     renderRacerCardHtml,
     RARITY_META,
     CATEGORY_META

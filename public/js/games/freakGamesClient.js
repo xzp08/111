@@ -156,6 +156,16 @@
       this.diceTimer = null;
       this.lastOffscreenSig = '';
 
+      // New Systems UI State (Weather / Secret Items / Spectator Bet / Catalog)
+      this.lastWeatherFlipKey = '';
+      this.selectedItemUid = null;
+      this.selectedItemTargetId = null;
+      this.isSubmittingItem = false;
+      this.activeItemPhaseId = null;
+      this.selectedSpecTargetId = null;
+      this.selectedSpecAmount = 10;
+      this.catalogFilter = 'new';
+
       this.bindFullscreenListener();
       this.mountModals();
     },
@@ -181,9 +191,34 @@
             <div id="fg-prompt-options" class="fg-prompt-options"></div>
           </div>
         </div>
+        <div id="modal-fg-elim" class="modal-backdrop hidden">
+          <div class="modal-box" style="max-width:540px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <h2 class="modal-title" style="margin:0;">💐 淘汰大奖赛 · 掌声欢送</h2>
+              <span id="fg-elim-timer" class="fg-timer-pill">30s</span>
+            </div>
+            <p id="fg-elim-desc" class="modal-subtitle" style="margin-top:6px;">
+              感谢每一位全力奔跑的选手！请选择 1 名在役选手光荣谢幕，其余选手将继续征战后续比赛：
+            </p>
+            <div id="fg-elim-options" class="fg-prompt-options"></div>
+          </div>
+        </div>
+        <div id="modal-fg-catalog" class="modal-backdrop hidden">
+          <div class="modal-box fg-catalog-modal-box">
+            <div class="fg-catalog-head">
+              <h2 class="modal-title" style="margin:0;">🏅 怪咖运动员图鉴（42 名原创选手）</h2>
+              <button id="btn-fg-catalog-close" type="button" class="btn btn-wood btn-xs">关闭 ✕</button>
+            </div>
+            <div id="fg-catalog-tabs" class="fg-catalog-tabs"></div>
+            <div id="fg-catalog-grid" class="fg-catalog-grid"></div>
+          </div>
+        </div>
       `;
       document.getElementById('btn-fg-inspect-close')?.addEventListener('click', () => {
         document.getElementById('modal-fg-inspect')?.classList.add('hidden');
+      });
+      document.getElementById('btn-fg-catalog-close')?.addEventListener('click', () => {
+        document.getElementById('modal-fg-catalog')?.classList.add('hidden');
       });
     },
 
@@ -199,6 +234,8 @@
     hideOverlays() {
       document.getElementById('modal-fg-inspect')?.classList.add('hidden');
       document.getElementById('modal-fg-prompt')?.classList.add('hidden');
+      document.getElementById('modal-fg-elim')?.classList.add('hidden');
+      document.getElementById('modal-fg-catalog')?.classList.add('hidden');
       if (this.stageOverlay) {
         this.stageOverlay.classList.add('hidden');
         this.stageOverlay.replaceChildren();
@@ -241,6 +278,13 @@
       this.lastAuctionCardsSig = '';
       this.lastAuctionRevealSig = '';
       this.lastAuctionBudget = null;
+      this.lastWeatherFlipKey = '';
+      this.selectedItemUid = null;
+      this.selectedItemTargetId = null;
+      this.isSubmittingItem = false;
+      this.activeItemPhaseId = null;
+      this.selectedSpecTargetId = null;
+      this.selectedSpecAmount = 10;
       this.visualPos.clear();
       this.runnerEls.clear();
       this.minimapDotEls.clear();
@@ -301,7 +345,7 @@
       const fg = state.freakGames;
       if (!fg) return;
 
-      const timerSource = fg.activePrompt || fg.phaseTimer;
+      const timerSource = fg.activePrompt || fg.eliminationPick || fg.itemPhase || fg.phaseTimer;
       const sec = this.getRemainSec(timerSource?.expiresAt);
       if (sec === null) {
         if (this.topCountdownPill) this.topCountdownPill.classList.add('hidden');
@@ -320,6 +364,12 @@
         inlineTimer.classList.toggle('is-urgent', sec <= 10);
       }
 
+      const itemTimer = this.root?.querySelector('#fg-item-phase-timer');
+      if (itemTimer) {
+        itemTimer.textContent = `⏱️ ${sec}s`;
+        itemTimer.classList.toggle('is-urgent', sec <= 10);
+      }
+
       const auctionTimer = this.auctionRefs?.timerPill;
       if (auctionTimer) {
         auctionTimer.textContent = `⏱️ ${sec}s`;
@@ -332,11 +382,19 @@
         promptTimer.classList.toggle('is-urgent', sec <= 10);
       }
 
+      const elimTimer = document.getElementById('fg-elim-timer');
+      if (elimTimer && fg.eliminationPick) {
+        elimTimer.textContent = `⏱️ ${sec}s`;
+        elimTimer.classList.toggle('is-urgent', sec <= 10);
+      }
+
       if (sec <= 10 && sec > 0 && sec !== this.lastTickSec) {
         this.lastTickSec = sec;
         const isMyTurn =
           (state.phase === 'AUCTION' && Boolean(fg.auction?.canBid)) ||
           (state.phase === 'LINEUP' && !fg.myLineup) ||
+          (state.phase === 'ITEM_PHASE' && Boolean(fg.itemPhase?.canSubmit)) ||
+          (state.phase === 'ELIMINATION_PICK' && Boolean(fg.eliminationPick?.isMine)) ||
           (state.phase === 'RACE_TURN' && fg.runners.some((r) => r.isCurrent && r.ownerId === state.me?.id)) ||
           (state.phase === 'ABILITY_PROMPT' && fg.activePrompt?.isMine);
         if (isMyTurn) SFX.tick?.(sec <= 3);
@@ -429,6 +487,151 @@
         <div class="fg-stage-card tone-${ev.tone || 'info'}">
           ${artHtml}
           <div>
+            <div class="fg-stage-title">${UI.escapeHtml(ev.title || '')}</div>
+            <div class="fg-stage-desc">${UI.escapeHtml(ev.desc || '')}</div>
+          </div>
+        </div>
+      `;
+      this.stageOverlay.classList.remove('hidden');
+      this.bannerTimer = setTimeout(() => {
+        if (this.stageOverlay) this.stageOverlay.classList.add('hidden');
+        this.bannerTimer = null;
+      }, durationMs);
+    },
+
+    showWeatherFlipStage(weather, raceNumber, durationMs = 2400, fogNoTarget = false) {
+      if (!this.stageOverlay || !weather) return;
+      if (this.bannerTimer) clearTimeout(this.bannerTimer);
+      SFX.cardFlip?.();
+      const svg = P.getWeatherSvg ? P.getWeatherSvg(weather.id, '74px') : '';
+      const fogNote =
+        weather.id === 'magic_fog' && fogNoTarget
+          ? '<div class="fg-wf-note">本场无概率类能力选手，迷雾不产生效果</div>'
+          : '';
+      this.stageOverlay.innerHTML = `
+        <div class="fg-weather-flip-card" style="--wf-accent:${weather.color || '#f59e0b'};">
+          <div class="fg-wf-ribbon">第 ${raceNumber || 1} 场 · 天气与赛道事件翻牌</div>
+          <div class="fg-wf-body">
+            <div class="fg-wf-icon">${svg}</div>
+            <div class="fg-wf-text">
+              <div class="fg-wf-name">${UI.escapeHtml(weather.name)}</div>
+              <div class="fg-wf-short">${UI.escapeHtml(weather.short || '')}</div>
+              <div class="fg-wf-desc">${UI.escapeHtml(weather.desc || '')}</div>
+              ${fogNote}
+            </div>
+          </div>
+        </div>
+      `;
+      this.stageOverlay.classList.remove('hidden');
+      this.bannerTimer = setTimeout(() => {
+        if (this.stageOverlay) this.stageOverlay.classList.add('hidden');
+        this.bannerTimer = null;
+      }, durationMs);
+    },
+
+    showItemStage(ev, durationMs = 2200) {
+      if (!this.stageOverlay) return;
+      if (this.bannerTimer) clearTimeout(this.bannerTimer);
+      const itemSvg = P.getItemSvg ? P.getItemSvg(ev.itemId, '62px') : '';
+      const isTargeted = Boolean(ev.targetRunnerId && ev.actorRunnerId && ev.targetRunnerId !== ev.actorRunnerId);
+      const actorSvg = ev.actorRacerId ? P.getPortraitSvg(ev.actorRacerId, '50px') : '';
+      const targetSvg = ev.targetRacerId ? P.getPortraitSvg(ev.targetRacerId, '50px') : '';
+      const blockBadge = ev.blocked
+        ? `<div class="fg-item-stage-stamp">护身符 / 免疫挡下！</div>`
+        : '';
+
+      if (ev.kind === 'item_block') {
+        SFX.shieldBlock?.();
+        this.stageOverlay.innerHTML = `
+          <div class="fg-item-stage-card is-blocked">
+            <div class="fg-item-stage-top">护身符自动触发</div>
+            <div class="fg-item-stage-flow">
+              <div class="fg-item-stage-icon">${P.getItemSvg ? P.getItemSvg('amulet', '64px') : ''}</div>
+              ${ev.racerId ? `<div class="fg-item-stage-actor">${P.getPortraitSvg(ev.racerId, '52px')}</div>` : ''}
+            </div>
+            <div class="fg-item-stage-title">${UI.escapeHtml(ev.title || '护身符自动抵挡！')}</div>
+            <div class="fg-item-stage-desc">${UI.escapeHtml(ev.desc || '')}</div>
+          </div>
+        `;
+      } else {
+        if (ev.blocked) SFX.shieldBlock?.();
+        else SFX.abilityPop?.();
+        this.stageOverlay.innerHTML = `
+          <div class="fg-item-stage-card${ev.blocked ? ' is-blocked' : ''}">
+            <div class="fg-item-stage-top">道具结算演出 · ${UI.escapeHtml(ev.itemName || '道具')}</div>
+            <div class="fg-item-stage-flow">
+              <div class="fg-item-stage-who">
+                ${actorSvg ? `<div class="fg-item-stage-actor">${actorSvg}</div>` : ''}
+                <span>${UI.escapeHtml(ev.actorName || '')}</span>
+              </div>
+              <div class="fg-item-stage-arrow">
+                <div class="fg-item-stage-icon">${itemSvg}</div>
+                <span class="fg-item-arrow-shaft">${isTargeted ? '━━▶' : '✦'}</span>
+              </div>
+              ${
+                isTargeted
+                  ? `<div class="fg-item-stage-who">
+                      ${targetSvg ? `<div class="fg-item-stage-actor is-target">${targetSvg}</div>` : ''}
+                      <span>${UI.escapeHtml(ev.targetName || '')}</span>
+                    </div>`
+                  : ''
+              }
+            </div>
+            ${blockBadge}
+            <div class="fg-item-stage-desc">${UI.escapeHtml(ev.desc || '')}</div>
+          </div>
+        `;
+      }
+
+      this.stageOverlay.classList.remove('hidden');
+      this.bannerTimer = setTimeout(() => {
+        if (this.stageOverlay) this.stageOverlay.classList.add('hidden');
+        this.bannerTimer = null;
+      }, durationMs);
+    },
+
+    showRelayHandoffStage(ev, durationMs = 2300) {
+      if (!this.stageOverlay) return;
+      if (this.bannerTimer) clearTimeout(this.bannerTimer);
+      SFX.crowdCheer?.();
+      const fromSvg = ev.fromRacerId ? P.getPortraitSvg(ev.fromRacerId, '54px') : '';
+      const toSvg = ev.toRacerId ? P.getPortraitSvg(ev.toRacerId, '54px') : '';
+      this.stageOverlay.innerHTML = `
+        <div class="fg-relay-stage-card">
+          <div class="fg-relay-stage-top">第 15 格 · 接力交棒！</div>
+          <div class="fg-item-stage-flow">
+            <div class="fg-item-stage-who">
+              <div class="fg-item-stage-actor">${fromSvg}</div>
+              <span>第一棒 · ${UI.escapeHtml(ev.fromRacerName || '')}</span>
+            </div>
+            <div class="fg-relay-baton-bridge">
+              <div class="fg-relay-baton-bar"></div>
+              <span>交棒 ▶</span>
+            </div>
+            <div class="fg-item-stage-who">
+              <div class="fg-item-stage-actor is-leg2">${toSvg}</div>
+              <span>第二棒 · ${UI.escapeHtml(ev.toRacerName || '')}</span>
+            </div>
+          </div>
+          <div class="fg-item-stage-desc">${UI.escapeHtml(ev.desc || '')}</div>
+        </div>
+      `;
+      this.stageOverlay.classList.remove('hidden');
+      this.bannerTimer = setTimeout(() => {
+        if (this.stageOverlay) this.stageOverlay.classList.add('hidden');
+        this.bannerTimer = null;
+      }, durationMs);
+    },
+
+    showGamblerStage(ev, durationMs = 1900) {
+      if (!this.stageOverlay) return;
+      if (this.bannerTimer) clearTimeout(this.bannerTimer);
+      SFX.coinFlip?.();
+      this.stageOverlay.innerHTML = `
+        <div class="fg-gambler-stage-card ${ev.hit ? 'is-win' : 'is-zero'}">
+          <div class="fg-stage-art">${P.getPortraitSvg(ev.racerId || 'gambler')}</div>
+          <div>
+            <div class="fg-gambler-badge">${ev.hit ? '×2 翻倍成功！' : '0 步归零（下次保底）'}</div>
             <div class="fg-stage-title">${UI.escapeHtml(ev.title || '')}</div>
             <div class="fg-stage-desc">${UI.escapeHtml(ev.desc || '')}</div>
           </div>
@@ -565,7 +768,94 @@
     async playSingleAnimEvent(ev, state) {
       const speed = this.getEffectiveSpeed(state);
       const fastAnim = this.isFastAnimEnabled(state);
-      const bannerMs = Math.round((ev.kind === 'finish' ? 1600 : 1050) / speed);
+      const bannerMs = Math.round((ev.kind === 'finish' ? 1600 : 1150) / speed);
+
+      if (ev.kind === 'weather' && ev.weather) {
+        const fogNoTarget = state?.freakGames?.magicFogHasTarget === false;
+        this.showWeatherFlipStage(ev.weather, ev.raceNumber || state?.freakGames?.raceNumber, Math.round(2400 / speed), fogNoTarget);
+        await this.waitMs(Math.round(950 / speed));
+        return;
+      }
+
+      if (ev.kind === 'item_use' || ev.kind === 'item_block') {
+        this.activeAnimRunnerId = ev.actorRunnerId || ev.runnerId || null;
+        this.showItemStage(ev, Math.round(2100 / speed));
+        if (ev.anim === 'swap' && !ev.blocked && ev.actorRunnerId && ev.targetRunnerId) {
+          const aEl = this.runnerEls.get(ev.actorRunnerId)?.actor;
+          const bEl = this.runnerEls.get(ev.targetRunnerId)?.actor;
+          if (!fastAnim && aEl && bEl) {
+            aEl.classList.add('is-warp-in');
+            bEl.classList.add('is-warp-in');
+            await this.waitMs(Math.round(260 / speed));
+            this.visualPos.set(ev.actorRunnerId, ev.toPos);
+            this.visualPos.set(ev.targetRunnerId, ev.fromPos);
+            aEl.classList.remove('is-warp-in');
+            bEl.classList.remove('is-warp-in');
+            aEl.classList.add('is-warp-out');
+            bEl.classList.add('is-warp-out');
+            await this.waitMs(Math.round(320 / speed));
+            aEl.classList.remove('is-warp-out');
+            bEl.classList.remove('is-warp-out');
+          } else {
+            this.visualPos.set(ev.actorRunnerId, ev.toPos);
+            this.visualPos.set(ev.targetRunnerId, ev.fromPos);
+          }
+        }
+        if (ev.targetRunnerId && ev.blocked) {
+          this.spawnActorPop(ev.targetRunnerId, '护身符抵挡!', 'good');
+        } else if (ev.actorRunnerId) {
+          this.spawnActorPop(ev.actorRunnerId, `${ev.itemName || '道具'}!`, 'good');
+        }
+        await this.waitMs(Math.round(1050 / speed));
+        return;
+      }
+
+      if (ev.kind === 'relay_handoff') {
+        this.activeAnimRunnerId = ev.runnerId || null;
+        this.visualPos.set(ev.runnerId, ev.pos ?? 15);
+        this.showRelayHandoffStage(ev, Math.round(2200 / speed));
+        if (ev.runnerId) {
+          this.spawnActorPop(ev.runnerId, `交棒→${ev.toRacerName || '二棒'}!`, 'good');
+        }
+        await this.waitMs(Math.round(1100 / speed));
+        return;
+      }
+
+      if (ev.kind === 'gambler_result') {
+        this.activeAnimRunnerId = ev.runnerId || null;
+        this.showGamblerStage(ev, Math.round(1800 / speed));
+        if (ev.runnerId) {
+          this.spawnActorPop(ev.runnerId, ev.hit ? '×2 翻倍!' : '0 步归零!', ev.hit ? 'good' : 'warn');
+        }
+        await this.waitMs(Math.round(820 / speed));
+        return;
+      }
+
+      if (ev.kind === 'elimination_farewell') {
+        SFX.crowdCheer?.();
+        this.showStageBanner({ ...ev, tone: 'gold' }, Math.round(2200 / speed));
+        await this.waitMs(Math.round(900 / speed));
+        return;
+      }
+
+      if (ev.anim === 'cupid_sync') {
+        const partnerId = ev.targetRunnerId;
+        this.activeAnimRunnerId = ev.runnerId || partnerId;
+        SFX.abilityPop?.();
+        this.showStageBanner(ev, bannerMs);
+        if (ev.runnerId) this.spawnActorPop(ev.runnerId, `❤ 平均步数 +${ev.steps || 1}`, 'good');
+        if (partnerId) {
+          this.spawnActorPop(partnerId, `❤ 平均步数 +${ev.steps || 1}`, 'good');
+          if (typeof ev.fromPos === 'number' && typeof ev.toPos === 'number') {
+            if (this.mountedMode === 'race' && this.runnerEls.has(partnerId)) {
+              await this.animateRunnerStepByStep(partnerId, ev.fromPos, ev.toPos, speed, fastAnim);
+            } else {
+              this.visualPos.set(partnerId, ev.toPos);
+            }
+          }
+        }
+        return;
+      }
 
       if (ev.kind === 'dice') {
         this.activeAnimRunnerId = ev.runnerId || null;
@@ -1181,6 +1471,40 @@
         }
       }
 
+      // 1b. Update Cupid heart-chain SVG connecting the two linked runners (never obscures track!)
+      const cupidSvg = this.stageRefs?.cupidSvg;
+      if (cupidSvg) {
+        if (fg.cupidLink) {
+          const idxA = fg.runners.findIndex((r) => r.id === fg.cupidLink.aId);
+          const idxB = fg.runners.findIndex((r) => r.id === fg.cupidLink.bId);
+          if (idxA !== -1 && idxB !== -1) {
+            const rA = fg.runners[idxA];
+            const rB = fg.runners[idxB];
+            const laneCount = Math.max(1, fg.runners.length);
+            const trackH = Math.max(120, vpH * 0.7);
+            const x1 = tileToX(this.visualPos.has(rA.id) ? this.visualPos.get(rA.id) : rA.pos);
+            const x2 = tileToX(this.visualPos.has(rB.id) ? this.visualPos.get(rB.id) : rB.pos);
+            const y1 = ((7 + ((idxA + 0.5) / laneCount) * 86) / 100) * trackH;
+            const y2 = ((7 + ((idxB + 0.5) / laneCount) * 86) / 100) * trackH;
+            const mx = (x1 + x2) / 2;
+            const my = (y1 + y2) / 2 - 14;
+            cupidSvg.setAttribute('viewBox', `0 0 ${WORLD_W} ${Math.round(trackH)}`);
+            cupidSvg.innerHTML = `
+              <path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}"
+                fill="none" stroke="#fb7185" stroke-width="3.2" stroke-dasharray="7 5" opacity="0.82" />
+              <g transform="translate(${(mx - 10).toFixed(1)}, ${(my - 10).toFixed(1)})">
+                <circle cx="10" cy="10" r="10" fill="#be123c" stroke="#fef08a" stroke-width="1.8" opacity="0.92"/>
+                <path d="M10 15.2 C10 15.2 4.5 11.4 4.5 7.9 C4.5 6.1 5.9 4.8 7.5 4.8 C8.6 4.8 9.5 5.4 10 6.3 C10.5 5.4 11.4 4.8 12.5 4.8 C14.1 4.8 15.5 6.1 15.5 7.9 C15.5 11.4 10 15.2 10 15.2 Z" fill="#fef08a"/>
+              </g>
+            `;
+          } else {
+            cupidSvg.innerHTML = '';
+          }
+        } else if (cupidSvg.childElementCount > 0) {
+          cupidSvg.innerHTML = '';
+        }
+      }
+
       // 2. Determine focus runner, target zoom & camera position
       const now = Date.now();
       let focusId = null;
@@ -1337,12 +1661,84 @@
       modal.classList.remove('hidden');
     },
 
+    openCatalogModal(catalog, initialFilter = null) {
+      const list = catalog || this.host?.getState?.()?.freakGames?.racersCatalog || [];
+      if (!list.length) return;
+      if (initialFilter) this.catalogFilter = initialFilter;
+      const modal = document.getElementById('modal-fg-catalog');
+      const tabsEl = document.getElementById('fg-catalog-tabs');
+      const gridEl = document.getElementById('fg-catalog-grid');
+      if (!modal || !tabsEl || !gridEl) return;
+
+      const NEW_IDS = new Set([
+        'postman',
+        'grandpa_turtle',
+        'cheer_captain',
+        'shadow_clone',
+        'gambler',
+        'gardener',
+        'courier',
+        'goalkeeper',
+        'cupid',
+        'shadow'
+      ]);
+      const filters = [
+        { id: 'new', label: `✨ 新机制/升级 (${list.filter((r) => NEW_IDS.has(r.id)).length})` },
+        { id: 'all', label: `全部 (${list.length})` },
+        { id: 'move', label: '🏃 移动' },
+        { id: 'disrupt', label: '💥 干扰' },
+        { id: 'dice', label: '🎲 骰子' },
+        { id: 'special', label: '⭐ 得分/特殊' }
+      ];
+
+      const renderCatalogContent = () => {
+        tabsEl.innerHTML = filters
+          .map(
+            (f) =>
+              `<button type="button" class="fg-cat-tab${this.catalogFilter === f.id ? ' is-active' : ''}" data-cat-filter="${f.id}">${f.label}</button>`
+          )
+          .join('');
+        tabsEl.querySelectorAll('[data-cat-filter]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.catalogFilter = btn.dataset.catFilter;
+            renderCatalogContent();
+          });
+        });
+
+        const filtered =
+          this.catalogFilter === 'all'
+            ? list
+            : this.catalogFilter === 'new'
+              ? list.filter((r) => NEW_IDS.has(r.id))
+              : list.filter((r) => r.category === this.catalogFilter);
+
+        gridEl.innerHTML = filtered
+          .map((r) => P.renderRacerCardHtml(r, { disabled: false }))
+          .join('');
+        gridEl.querySelectorAll('.fg-racer-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            const found = list.find((x) => x.id === card.dataset.racerId);
+            if (found) this.openInspectModal(found);
+          });
+        });
+      };
+
+      renderCatalogContent();
+      modal.classList.remove('hidden');
+    },
+
     renderGuide(catalog) {
       if (!this.cardGuideList || !Array.isArray(catalog)) return;
-      if (this.guideRendered && this.cardGuideList.dataset.game === 'freak_games') return;
-      this.cardGuideList.dataset.game = 'freak_games';
+      const sig = `freak_games_${catalog.length}`;
+      if (this.guideRendered && this.cardGuideList.dataset.game === sig) return;
+      this.cardGuideList.dataset.game = sig;
       this.guideRendered = true;
       this.cardGuideList.innerHTML = `
+        <div style="padding:4px 4px 6px;">
+          <button id="btn-fg-open-full-catalog" type="button" class="btn btn-amber btn-xs" style="width:100%;">
+            🏅 打开 42 名运动员大图图鉴
+          </button>
+        </div>
         <div style="display:grid;grid-template-columns:1fr;gap:8px;padding:4px;">
           ${catalog
             .map(
@@ -1359,6 +1755,9 @@
             .join('')}
         </div>
       `;
+      this.cardGuideList.querySelector('#btn-fg-open-full-catalog')?.addEventListener('click', () => {
+        this.openCatalogModal(catalog, 'new');
+      });
       this.cardGuideList.querySelectorAll('[data-guide-racer]').forEach((el) => {
         el.addEventListener('click', () => {
           const found = catalog.find((x) => x.id === el.dataset.guideRacer);
@@ -1409,7 +1808,11 @@
 
     renderDebugBarHtml(state, fg) {
       const isWild = fg.track?.type === 'wild';
-      const inRace = state.phase === 'RACE_TURN' || state.phase === 'PRE_RACE' || state.phase === 'ABILITY_PROMPT';
+      const inRace =
+        state.phase === 'RACE_TURN' ||
+        state.phase === 'PRE_RACE' ||
+        state.phase === 'ITEM_PHASE' ||
+        state.phase === 'ABILITY_PROMPT';
       return `
         <div class="fg-debug-bar">
           <strong>🛠️ 调试</strong>
@@ -1417,6 +1820,13 @@
             .map((n) => `<button type="button" class="btn btn-debug btn-xs" data-fg-debug-roll="${n}">骰=${n}</button>`)
             .join('')}
           ${fg.forcedRollsCount > 0 ? `<span style="color:#fde047;">队列:${fg.forcedRollsCount}</span>` : ''}
+          <button type="button" class="btn btn-debug btn-xs" data-fg-debug-weather="rain_mud">🌧️暴雨</button>
+          <button type="button" class="btn btn-debug btn-xs" data-fg-debug-weather="icy_track">❄️冰面</button>
+          <button type="button" class="btn btn-debug btn-xs" data-fg-debug-weather="tailwind">💨顺风</button>
+          <button type="button" class="btn btn-debug btn-xs" data-fg-debug-weather="magic_fog">🌫️迷雾</button>
+          <button type="button" class="btn btn-debug btn-xs" data-fg-debug-item="spring_item">🎁弹簧鞋</button>
+          <button type="button" class="btn btn-debug btn-xs" data-fg-debug-item="banana_item">🎁香蕉皮</button>
+          <button type="button" class="btn btn-debug btn-xs" data-fg-debug-item="amulet">🎁护身符</button>
           ${inRace ? `<button type="button" class="btn btn-debug btn-xs" data-fg-debug-track="${isWild ? 'calm' : 'wild'}">${isWild ? '🌿 切平稳' : '🔥 切狂野'}</button>` : ''}
           ${inRace ? `<button type="button" class="btn btn-debug btn-xs" data-fg-debug-cmd="spread_demo">📏 拉开差距</button>` : ''}
           ${inRace ? `<button type="button" class="btn btn-debug btn-xs" data-fg-debug-cmd="finish_demo">🏁 近终点</button>` : ''}
@@ -1438,7 +1848,8 @@
           const a = fg.auction;
           this.gameAliveBadge.textContent = `🔨 密封竞拍 · 第 ${a.round}/${a.totalRounds} 轮${a.attempt > 1 ? ` · 补选 #${a.attempt - 1}` : ''}`;
         } else {
-          this.gameAliveBadge.textContent = `第 ${fg.raceNumber}/${fg.totalRaces} 场 · ${fg.track?.name || ''}`;
+          const modeLabel = fg.raceMode === 'relay' ? '接力赛 · ' : fg.raceMode === 'elimination' ? '淘汰大奖赛 · ' : '';
+          this.gameAliveBadge.textContent = `${modeLabel}第 ${fg.raceNumber}/${fg.totalRaces} 场 · ${fg.track?.name || ''}`;
         }
       }
 
@@ -1452,13 +1863,23 @@
         this.selectedLineupIds = [];
       }
 
+      // Reset local item selection whenever a new ITEM_PHASE starts
+      if (state.phase === 'ITEM_PHASE' && fg.itemPhase && this.activeItemPhaseId !== fg.itemPhase.id) {
+        this.activeItemPhaseId = fg.itemPhase.id;
+        this.selectedItemUid = null;
+        this.selectedItemTargetId = null;
+        this.isSubmittingItem = false;
+      }
+
       const isAuctionPhase =
         (state.phase === 'AUCTION' || state.phase === 'AUCTION_REVEAL') && Boolean(fg.auction);
 
       const isRaceScene =
         (state.phase === 'PRE_RACE' ||
+          state.phase === 'ITEM_PHASE' ||
           state.phase === 'RACE_TURN' ||
           state.phase === 'ABILITY_PROMPT' ||
+          state.phase === 'ELIMINATION_PICK' ||
           state.phase === 'RACE_RESULT' ||
           state.status === 'finished') &&
         Array.isArray(fg.runners) &&
@@ -1494,6 +1915,7 @@
       }
 
       this.renderPromptModal(state, fg);
+      this.renderEliminationModal(state, fg);
       this.updateCountdowns();
     },
 
@@ -1603,18 +2025,23 @@
           const lanePct = 7 + ((idx + 0.5) / laneCount) * 86;
           const color = OWNER_COLORS[(r.ownerSeatIndex ?? idx) % OWNER_COLORS.length];
           const initPos = this.visualPos.has(r.id) ? this.visualPos.get(r.id) : r.pos;
+          const isMeRunner = r.ownerId === meId;
+          const legTag = fg.raceMode === 'relay' ? `<span class="fg-leg-chip">${r.leg === 2 ? '2棒' : '1棒'}</span>` : '';
           return `
             <div
-              class="fg-runner-actor is-idle"
+              class="fg-runner-actor is-idle${isMeRunner ? ' is-me-runner' : ''}"
               data-runner-id="${r.id}"
               style="left:${tileToX(initPos)}px;top:${lanePct.toFixed(1)}%;--owner-color:${color};--lane-scale:${laneScale};z-index:${10 + idx};"
               title="点击查看 ${UI.escapeHtml(r.name)} 能力卡"
             >
               <div class="fg-actor-turn-arrow">▼</div>
               <div class="fg-actor-medal"></div>
-              <div class="fg-actor-nameplate">
+              <div class="fg-actor-nameplate${isMeRunner ? ' is-me' : ''}">
                 <span class="fg-actor-owner-dot"></span>
-                <span>${UI.escapeHtml(r.name)}·${UI.escapeHtml(r.ownerName)}</span>
+                ${isMeRunner ? '<span class="fg-me-pill">我</span>' : ''}
+                ${legTag}
+                <span class="fg-actor-name-text">${UI.escapeHtml(r.name)}·${UI.escapeHtml(r.ownerName)}</span>
+                <span class="fg-actor-status-icons"></span>
               </div>
               <div class="fg-dizzy-stars">⭐💫⭐</div>
               <div class="fg-actor-jinx">🐦</div>
@@ -1642,7 +2069,7 @@
           return `
             <button
               type="button"
-              class="fg-minimap-dot"
+              class="fg-minimap-dot${r.ownerId === meId ? ' is-me' : ''}"
               data-minimap-runner="${r.id}"
               style="left:${(initPos / TRACK_TILES) * 100}%;border-color:${color};"
               title="跳转查看 ${UI.escapeHtml(r.name)}（${UI.escapeHtml(r.ownerName)}）"
@@ -1655,17 +2082,18 @@
       const rankRowsHtml = fg.runners
         .map((r, idx) => {
           const color = OWNER_COLORS[(r.ownerSeatIndex ?? idx) % OWNER_COLORS.length];
+          const isMeRunner = r.ownerId === meId;
           return `
             <div
-              class="fg-rank-row"
+              class="fg-rank-row${isMeRunner ? ' is-me-row' : ''}"
               data-rank-runner="${r.id}"
               style="--owner-color:${color};transform:translateY(${(r.liveRank - 1) * RANK_ROW_H}px);"
             >
               <span class="fg-rank-num">#${r.liveRank}</span>
               <span class="fg-rank-avatar">${P.getPortraitSvg(r.racerId)}</span>
               <div class="fg-rank-meta">
-                <div class="fg-rank-name">${UI.escapeHtml(r.name)}</div>
-                <div class="fg-rank-owner">${UI.escapeHtml(r.ownerName)}</div>
+                <div class="fg-rank-name">${UI.escapeHtml(r.name)}${isMeRunner ? ' <em class="fg-me-pill">我</em>' : ''}</div>
+                <div class="fg-rank-owner">${UI.escapeHtml(r.ownerName)}${fg.raceMode === 'relay' ? ` · 第${r.leg || 1}棒` : ''}</div>
               </div>
               <span class="fg-rank-pos">${r.pos}/30</span>
             </div>
@@ -1673,15 +2101,27 @@
         })
         .join('');
 
+      const relayArchHtml =
+        fg.raceMode === 'relay'
+          ? `
+            <div class="fg-relay-arch" style="left:${tileToX(15)}px;">
+              <div class="fg-relay-arch-tag">🏃 15 格交棒区</div>
+              <div class="fg-relay-arch-line"></div>
+            </div>
+          `
+          : '';
+
       this.root.innerHTML = `
         <div id="fg-hud-mount" class="fg-hud-bar">${this.buildHudHtml(state, fg, meId)}</div>
         <div id="fg-debug-mount">${showDebug ? this.renderDebugBarHtml(state, fg) : ''}</div>
         <div class="fg-phase-banner">
-          <div>
+          <div class="fg-phase-left">
             <div id="fg-phase-title" class="fg-phase-title"></div>
             <div id="fg-phase-sub" class="fg-phase-sub"></div>
           </div>
           <div class="fg-phase-tools">
+            <button id="fg-weather-badge" type="button" class="fg-weather-badge hidden" title="点击查看当前天气效果"></button>
+            <button id="btn-fg-open-catalog" type="button" class="fg-tool-btn" title="查看全部 42 名怪咖运动员图鉴">🏅 图鉴</button>
             <button id="btn-fg-speed" type="button" class="fg-tool-btn" title="切换演出速度 1x / 2x">⚡ 1x</button>
             <button id="btn-fg-lowpower" type="button" class="fg-tool-btn" title="关闭观众动画和尘土特效，适配低端机">🎨 特效开</button>
             ${isHost ? `<button id="btn-fg-fastanim" type="button" class="fg-tool-btn" title="房主开关：跳过跑动动画直接到位，保留能力播报">🎬 快速:关</button>` : ''}
@@ -1717,9 +2157,12 @@
                   ${lanesHtml}
                   ${gridHtml}
                   ${wildHtml}
+                  <div id="fg-flowers-layer" class="fg-flowers-layer"></div>
                   <div class="fg-start-line" style="left:${tileToX(0)}px;"></div>
                   <div class="fg-finish-line" style="left:${tileToX(TRACK_TILES)}px;"></div>
                 </div>
+
+                ${relayArchHtml}
 
                 <div class="fg-finish-arch" style="left:${tileToX(TRACK_TILES)}px;">
                   <div class="fg-arch-header">🏆 终点拱门</div>
@@ -1731,8 +2174,14 @@
                 </div>
 
                 <div id="fg-dust-layer" class="fg-dust-layer"></div>
-                <div class="fg-runners-layer">${runnersHtml}</div>
+                <div class="fg-runners-layer">
+                  <svg id="fg-cupid-svg" class="fg-cupid-svg" aria-hidden="true"></svg>
+                  ${runnersHtml}
+                </div>
               </div>
+
+              <!-- Dynamic Track Weather Atmosphere Layer -->
+              <div id="fg-weather-fx" class="fg-weather-fx" aria-hidden="true"></div>
 
               <!-- Central Tumbling Dice Overlay -->
               <div id="fg-center-dice-wrap" class="fg-center-dice-wrap hidden">
@@ -1786,7 +2235,13 @@
             </aside>
           </div>
 
-          <!-- Bottom Turn Info & Dice Action Bar -->
+          <!-- Secret Item Selection Panel (Visible ONLY during ITEM_PHASE) -->
+          <div id="fg-item-phase-panel" class="fg-item-phase-panel hidden"></div>
+
+          <!-- Spectator / Finished Player Secret Betting Bar -->
+          <div id="fg-spectator-bet-bar" class="fg-spectator-bet-bar hidden"></div>
+
+          <!-- Bottom Turn Info, Held Items & Dice Action Bar -->
           <div class="fg-race-controls">
             <div class="fg-turn-info">
               <div id="fg-turn-avatar" class="fg-turn-avatar"></div>
@@ -1795,6 +2250,7 @@
                 <div id="fg-turn-desc" style="font-size:11.5px;color:#d6cbb3;max-width:440px;"></div>
               </div>
             </div>
+            <div id="fg-items-bar" class="fg-items-bar hidden"></div>
             <div class="fg-dice-box">
               <div id="fg-dice-face" class="fg-dice-face">?</div>
               <button id="btn-fg-roll-dice" type="button" class="fg-roll-btn" disabled>等待行动...</button>
@@ -1809,6 +2265,14 @@
         debugMount: this.root.querySelector('#fg-debug-mount'),
         phaseTitle: this.root.querySelector('#fg-phase-title'),
         phaseSub: this.root.querySelector('#fg-phase-sub'),
+        weatherBadge: this.root.querySelector('#fg-weather-badge'),
+        weatherFx: this.root.querySelector('#fg-weather-fx'),
+        catalogBtn: this.root.querySelector('#btn-fg-open-catalog'),
+        flowersLayer: this.root.querySelector('#fg-flowers-layer'),
+        cupidSvg: this.root.querySelector('#fg-cupid-svg'),
+        itemPhasePanel: this.root.querySelector('#fg-item-phase-panel'),
+        itemsBar: this.root.querySelector('#fg-items-bar'),
+        spectatorBetBar: this.root.querySelector('#fg-spectator-bet-bar'),
         viewport: this.root.querySelector('#fg-stadium-viewport'),
         world: this.root.querySelector('#fg-stadium-world'),
         dustLayer: this.root.querySelector('#fg-dust-layer'),
@@ -1834,14 +2298,23 @@
         rollBtn: this.root.querySelector('#btn-fg-roll-dice'),
         speedBtn: this.root.querySelector('#btn-fg-speed'),
         lowPowerBtn: this.root.querySelector('#btn-fg-lowpower'),
-        fastAnimBtn: this.root.querySelector('#btn-fg-fastanim')
+        fastAnimBtn: this.root.querySelector('#btn-fg-fastanim'),
+        lastFlowersSig: '',
+        lastItemPanelSig: '',
+        lastSpecBetSig: ''
       };
 
       this.runnerEls.clear();
       this.root.querySelectorAll('.fg-runner-actor').forEach((actor) => {
         const rid = actor.dataset.runnerId;
+        const rObj = fg.runners.find((x) => x.id === rid);
         this.runnerEls.set(rid, {
           actor,
+          racerId: rObj?.racerId || '',
+          head: actor.querySelector('.fg-actor-head'),
+          nameText: actor.querySelector('.fg-actor-name-text'),
+          legChip: actor.querySelector('.fg-leg-chip'),
+          statusIcons: actor.querySelector('.fg-actor-status-icons'),
           medal: actor.querySelector('.fg-actor-medal')
         });
         actor.addEventListener('click', () => {
@@ -1863,9 +2336,25 @@
         this.rankRowEls.set(rid, {
           row,
           num: row.querySelector('.fg-rank-num'),
+          avatar: row.querySelector('.fg-rank-avatar'),
+          name: row.querySelector('.fg-rank-name'),
+          owner: row.querySelector('.fg-rank-owner'),
           pos: row.querySelector('.fg-rank-pos')
         });
         row.addEventListener('click', () => this.focusRunner(rid, true));
+      });
+
+      this.stageRefs.weatherBadge?.addEventListener('click', () => {
+        const st = this.host?.getState?.();
+        const w = st?.freakGames?.weather;
+        if (w) {
+          this.showWeatherFlipStage(w, st.freakGames.raceNumber, 2800, st.freakGames.magicFogHasTarget === false);
+        }
+      });
+
+      this.stageRefs.catalogBtn?.addEventListener('click', () => {
+        const st = this.host?.getState?.();
+        this.openCatalogModal(st?.freakGames?.racersCatalog, 'new');
       });
 
       // Bind persistent stadium controls
@@ -1977,6 +2466,40 @@
       const curRunner = fg.runners.find((r) => r.id === fg.currentRunnerId) || fg.runners[0];
       const isMyTurn = state.phase === 'RACE_TURN' && curRunner && curRunner.ownerId === meId;
 
+      // Persistent Top Weather Badge & Track Weather Atmosphere FX
+      if (refs.weatherBadge) {
+        if (fg.weather) {
+          const fogNote =
+            fg.weather.id === 'magic_fog' && fg.magicFogHasTarget === false ? ' · 无目标' : '';
+          refs.weatherBadge.classList.remove('hidden');
+          refs.weatherBadge.style.setProperty('--wf-accent', fg.weather.color || '#f59e0b');
+          refs.weatherBadge.innerHTML = `${P.getWeatherSvg ? P.getWeatherSvg(fg.weather.id, '20px') : ''}<span><strong>${UI.escapeHtml(fg.weather.name)}</strong> · ${UI.escapeHtml(fg.weather.short || '')}${fogNote}</span>`;
+        } else {
+          refs.weatherBadge.classList.add('hidden');
+        }
+      }
+      if (refs.weatherFx) {
+        refs.weatherFx.className = fg.weather ? `fg-weather-fx weather-${fg.weather.id}` : 'fg-weather-fx';
+      }
+
+      // Render Gardener Flowers reactively on track ground
+      if (refs.flowersLayer) {
+        const flowersSig = (fg.flowers || []).map((f) => `${f.id}:${f.pos}`).join(',');
+        if (refs.lastFlowersSig !== flowersSig) {
+          refs.lastFlowersSig = flowersSig;
+          refs.flowersLayer.innerHTML = (fg.flowers || [])
+            .map(
+              (f) => `
+              <div class="fg-flower-marker" style="left:${tileToX(f.pos)}px;" title="${UI.escapeHtml(f.ownerName)} 种下的迷香花（踩中停 1 回合）">
+                ${P.getFlowerSvg ? P.getFlowerSvg('28px') : '🌸'}
+                <span class="fg-flower-tag">迷香花</span>
+              </div>
+            `
+            )
+            .join('');
+        }
+      }
+
       // Resume auto-follow automatically when local player's turn starts after free panning
       if (!this.wasMyTurn && isMyTurn && this.viewMode === 'free') {
         this.viewMode = 'follow';
@@ -1994,21 +2517,56 @@
         .filter(Boolean)
         .join(' · ');
 
-      refs.phaseTitle.textContent = `${isWild ? '🔥' : '🌿'} 第 ${fg.raceNumber}/${fg.totalRaces} 场 · ${track.name}（🥇+${fg.medals.gold} / 🥈+${fg.medals.silver}）`;
+      const modeTag =
+        fg.raceMode === 'relay' ? '【接力赛】' : fg.raceMode === 'elimination' ? '【淘汰大奖赛】' : '';
+      refs.phaseTitle.textContent = `${isWild ? '🔥' : '🌿'} 第 ${fg.raceNumber}/${fg.totalRaces} 场${modeTag} · ${track.name}（🥇+${fg.medals.gold} / 🥈+${fg.medals.silver}）`;
       refs.phaseSub.textContent =
         state.phase === 'RACE_RESULT'
           ? '🏁 本场冲线完成！查看颁奖结算面板'
+          : state.phase === 'ELIMINATION_PICK' && fg.eliminationPick
+          ? `💐 淘汰大奖赛欢送环节：等待 ${fg.eliminationPick.playerName} 选择光荣谢幕的选手...`
+          : state.phase === 'ITEM_PHASE' && fg.itemPhase
+          ? `🎒 秘密道具阶段：已提交 ${fg.itemPhase.submittedCount}/${fg.itemPhase.requiredCount} 人（全员选完后同时揭晓）`
           : state.phase === 'ABILITY_PROMPT' && fg.activePrompt
           ? `⏳ 等待 ${fg.activePrompt.playerName} 响应【${fg.activePrompt.title}】...`
           : isMyTurn
           ? `👉 轮到你的【${curRunner.name}】！点击下方掷骰前进！${myOracleNotes ? ` · ${myOracleNotes}` : ''}`
           : `⏳ 当前行动：${curRunner?.name || ''}（${curRunner?.ownerName || ''}）${myOracleNotes ? ` · ${myOracleNotes}` : ''}`;
 
-      // Update each runner actor state, minimap dot highlight, and animated rank row translateY
+      // Update each runner actor state, Relay Leg 2 hot-swap, minimap dot highlight, and animated rank row
       for (const r of fg.runners) {
         const entry = this.runnerEls.get(r.id);
+        const dot = this.minimapDotEls.get(r.id);
+        const rankEntry = this.rankRowEls.get(r.id);
+        const isMeRunner = r.ownerId === meId;
+
         if (entry) {
-          entry.actor.classList.toggle('is-current', Boolean(r.isCurrent));
+          // Relay Leg 1 -> Leg 2 hot-swap portrait & name cleanly!
+          if (entry.racerId !== r.racerId) {
+            entry.racerId = r.racerId;
+            if (entry.head) entry.head.innerHTML = P.getPortraitSvg(r.racerId);
+            if (entry.nameText) entry.nameText.textContent = `${r.name}·${r.ownerName}`;
+            if (dot) dot.innerHTML = P.getPortraitSvg(r.racerId);
+            if (rankEntry?.avatar) rankEntry.avatar.innerHTML = P.getPortraitSvg(r.racerId);
+            if (rankEntry?.name) {
+              rankEntry.name.innerHTML = `${UI.escapeHtml(r.name)}${isMeRunner ? ' <em class="fg-me-pill">我</em>' : ''}`;
+            }
+          }
+          if (entry.legChip && fg.raceMode === 'relay') {
+            entry.legChip.textContent = r.leg === 2 ? '2棒' : '1棒';
+            entry.legChip.classList.toggle('is-leg2', r.leg === 2);
+          }
+          if (entry.statusIcons) {
+            const tags = [];
+            if (r.bananaHalfNext) tags.push('<span class="fg-st-tag warn" title="香蕉皮：下回合移动减半">减半</span>');
+            if (r.springItemBoost > 0) tags.push('<span class="fg-st-tag good" title="弹簧鞋：本回合移动 +3">+3</span>');
+            if (r.luckyDiceItem) tags.push('<span class="fg-st-tag good" title="幸运骰：本回合双骰取高">双骰</span>');
+            if (r.abilitySilenced) tags.push('<span class="fg-st-tag warn" title="迷魂汤：本回合能力失效">沉默</span>');
+            if (r.cheerBoostActive) tags.push('<span class="fg-st-tag gold" title="啦啦队长鼓舞：每回合 +1">鼓舞+1</span>');
+            entry.statusIcons.innerHTML = tags.join('');
+          }
+          // During ITEM_PHASE, all seats stay uniform (no active turn highlight leakage)
+          entry.actor.classList.toggle('is-current', state.phase !== 'ITEM_PHASE' && Boolean(r.isCurrent));
           entry.actor.classList.toggle('is-tripped', Boolean(r.tripped));
           entry.actor.classList.toggle('is-jinxed', Boolean(r.jinxed));
           if (!entry.actor.classList.contains('is-running')) {
@@ -2017,26 +2575,34 @@
           entry.medal.textContent = r.finishRank === 1 ? '🥇' : r.finishRank === 2 ? '🥈' : '';
         }
 
-        const dot = this.minimapDotEls.get(r.id);
         if (dot) {
-          dot.classList.toggle('is-current', Boolean(r.isCurrent));
+          dot.classList.toggle('is-current', state.phase !== 'ITEM_PHASE' && Boolean(r.isCurrent));
         }
 
-        const rankEntry = this.rankRowEls.get(r.id);
         if (rankEntry) {
           rankEntry.row.style.transform = `translateY(${(r.liveRank - 1) * RANK_ROW_H}px)`;
-          rankEntry.row.classList.toggle('is-active', Boolean(r.isCurrent));
+          rankEntry.row.classList.toggle('is-active', state.phase !== 'ITEM_PHASE' && Boolean(r.isCurrent));
           rankEntry.row.classList.toggle('is-finished', Boolean(r.finished));
           rankEntry.num.textContent = r.finishRank === 1 ? '🥇' : r.finishRank === 2 ? '🥈' : `#${r.liveRank}`;
-          const stIcon = r.tripped ? '💫' : r.jinxed ? '🐦' : '';
+          if (rankEntry.owner) {
+            rankEntry.owner.textContent = `${r.ownerName}${fg.raceMode === 'relay' ? ` · 第${r.leg || 1}棒` : ''}`;
+          }
+          const stIcon = r.tripped ? '💫' : r.jinxed ? '🐦' : r.bananaHalfNext ? '🍌' : r.abilitySilenced ? '🌀' : '';
           rankEntry.pos.textContent = r.finished ? '终点' : `${r.pos}/30${stIcon}`;
         }
       }
 
+      // Render Secret Item Selection Panel, Held Items Bar, and Spectator Betting Bar
+      this.renderItemPhasePanel(state, fg);
+      this.renderHeldItemsBar(state, fg);
+      this.renderSpectatorBetBar(refs.spectatorBetBar, state, fg);
+
       // Bottom turn card & dice button
       if (curRunner) {
         refs.turnAvatar.innerHTML = P.getPortraitSvg(curRunner.racerId);
-        refs.turnName.innerHTML = `${UI.escapeHtml(curRunner.name)} <span style="font-size:12px;color:#fde68a;">(${UI.escapeHtml(curRunner.ownerName)})</span> ${
+        refs.turnName.innerHTML = `${UI.escapeHtml(curRunner.name)} <span style="font-size:12px;color:#fde68a;">(${UI.escapeHtml(curRunner.ownerName)})</span>${
+          curRunner.ownerId === meId ? ' <span class="fg-me-pill">我</span>' : ''
+        } ${
           curRunner.copiedFromName
             ? `<span class="fg-mini-pill bonus">复制:${UI.escapeHtml(curRunner.copiedFromName)}</span>`
             : ''
@@ -2045,7 +2611,12 @@
       }
       refs.diceFace.textContent = fg.lastDice ? String(fg.lastDice.value) : '?';
       refs.rollBtn.disabled = !isMyTurn;
-      refs.rollBtn.textContent = isMyTurn ? '🎲 掷骰前进！' : '等待行动...';
+      refs.rollBtn.textContent =
+        state.phase === 'ITEM_PHASE'
+          ? '秘密道具选择中...'
+          : isMyTurn
+          ? '🎲 掷骰前进！'
+          : '等待行动...';
 
       // Slide-out Race Podium Panel on RACE_RESULT
       if (state.phase === 'RACE_RESULT' && fg.lastRaceSummary) {
@@ -2053,6 +2624,22 @@
         const bonusHtml = (s.bonusNotes || []).length
           ? `<div style="margin:6px 0;padding:7px 10px;background:rgba(250,204,21,0.14);border-radius:8px;border:1px solid #facc15;font-size:12px;">
               ${s.bonusNotes.map((n) => `<div>${UI.escapeHtml(n)}</div>`).join('')}
+            </div>`
+          : '';
+        const farewellHtml = s.eliminatedFarewell
+          ? `<div class="fg-podium-farewell">💐 掌声欢送：感谢 <strong>${UI.escapeHtml(s.eliminatedFarewell.ownerName)}</strong> 的【<strong>${UI.escapeHtml(s.eliminatedFarewell.racerName)}</strong>】精彩拼搏，光荣谢幕！</div>`
+          : '';
+        const specHtml = (s.spectatorResults || []).length
+          ? `<div class="fg-podium-spec">
+              <div style="font-weight:900;color:#fde68a;margin-bottom:3px;">🎭 观众竞猜结算（纯纪念币，不影响排名）</div>
+              ${s.spectatorResults
+                .map(
+                  (sr) =>
+                    `<div>${UI.escapeHtml(sr.bettorName)} 猜 ${UI.escapeHtml(sr.targetName)}（${sr.amount}币）→ ${
+                      sr.hit ? `<strong style="color:#86efac;">猜中！+${sr.payout} 纪念币 +1 徽章</strong>` : '遗憾落空'
+                    }</div>`
+                )
+                .join('')}
             </div>`
           : '';
         refs.podium.innerHTML = `
@@ -2083,6 +2670,8 @@
               }
             </div>
             ${bonusHtml}
+            ${farewellHtml}
+            ${specHtml}
           </div>
           <div style="text-align:center;margin-top:8px;">
             ${
@@ -2104,6 +2693,345 @@
       } else {
         refs.podium.classList.add('hidden');
       }
+    },
+
+    renderHeldItemsBar(state, fg) {
+      const bar = this.stageRefs?.itemsBar;
+      if (!bar) return;
+      if (state.settings?.itemsEnabled === false || state.me?.spectator) {
+        bar.classList.add('hidden');
+        return;
+      }
+      const items = fg.myItems || [];
+      bar.classList.remove('hidden');
+      if (items.length === 0) {
+        bar.innerHTML = '<span class="fg-items-empty">🎒 我的道具：空（下场开赛前补 1 张）</span>';
+        return;
+      }
+      bar.innerHTML = `
+        <span class="fg-items-lbl">🎒 道具(${items.length}/2)</span>
+        ${items
+          .map(
+            (it) => `
+            <div class="fg-held-item-chip${it.passive ? ' is-passive' : ''}" title="${UI.escapeHtml(it.desc)}">
+              ${P.getItemSvg ? P.getItemSvg(it.id, '24px') : ''}
+              <div>
+                <div class="fg-held-item-name">${UI.escapeHtml(it.name)}${it.passive ? '<em>自动护体</em>' : ''}</div>
+                <div class="fg-held-item-short">${UI.escapeHtml(it.short || '')}</div>
+              </div>
+            </div>
+          `
+          )
+          .join('')}
+      `;
+    },
+
+    renderItemPhasePanel(state, fg) {
+      const panel = this.stageRefs?.itemPhasePanel;
+      if (!panel) return;
+      const ip = fg.itemPhase;
+      if (state.phase !== 'ITEM_PHASE' || !ip) {
+        panel.classList.add('hidden');
+        if (this.stageRefs) this.stageRefs.lastItemPanelSig = '';
+        return;
+      }
+      panel.classList.remove('hidden');
+
+      const usableItems = (fg.myItems || []).filter((it) => !it.passive);
+      const activeItem = usableItems.find((it) => it.uid === this.selectedItemUid) || null;
+      const meId = state.me?.id;
+      const myRunner = (fg.runners || []).find((r) => r.ownerId === meId && !r.finished);
+      const validTargets = (fg.runners || []).filter((r) => !r.finished && r.id !== myRunner?.id);
+
+      const sig = JSON.stringify([
+        ip.id,
+        ip.submittedCount,
+        ip.requiredCount,
+        ip.canSubmit,
+        ip.mySelection,
+        this.selectedItemUid,
+        this.selectedItemTargetId,
+        this.isSubmittingItem,
+        usableItems.map((i) => i.uid),
+        validTargets.map((t) => `${t.id}:${t.pos}`)
+      ]);
+      if (this.stageRefs.lastItemPanelSig === sig) return;
+      this.stageRefs.lastItemPanelSig = sig;
+
+      if (!ip.canSubmit) {
+        const msg = ip.mySelection
+          ? ip.mySelection.use
+            ? `✅ 已秘密选择使用道具，等待其余玩家（已提交 ${ip.submittedCount}/${ip.requiredCount} 人，全员选完同时揭晓）`
+            : `✅ 已选择本回合不使用道具，等待其余玩家（已提交 ${ip.submittedCount}/${ip.requiredCount} 人）`
+          : `🔒 秘密道具阶段进行中：已提交 ${ip.submittedCount}/${ip.requiredCount} 人（全员同时揭晓）`;
+        panel.innerHTML = `
+          <div class="fg-ip-head">
+            <span class="fg-ip-title">🎒 秘密道具阶段 · 已提交 ${ip.submittedCount}/${ip.requiredCount} 人</span>
+            <span id="fg-item-phase-timer" class="fg-timer-pill">⏱️ 15s</span>
+          </div>
+          <div class="fg-ip-locked">${UI.escapeHtml(msg)}</div>
+        `;
+        return;
+      }
+
+      const cardsHtml = usableItems
+        .map((it) => {
+          const isSel = it.uid === this.selectedItemUid;
+          return `
+            <button type="button" class="fg-ip-card${isSel ? ' is-selected' : ''}" data-pick-item="${it.uid}">
+              <div class="fg-ip-card-svg">${P.getItemSvg ? P.getItemSvg(it.id, '40px') : ''}</div>
+              <div class="fg-ip-card-info">
+                <div class="fg-ip-card-name">${UI.escapeHtml(it.name)}</div>
+                <div class="fg-ip-card-desc">${UI.escapeHtml(it.desc)}</div>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+
+      const targetPickerHtml =
+        activeItem && activeItem.needsTarget
+          ? `
+            <div class="fg-ip-targets">
+              <span class="fg-ip-targets-lbl">🎯 选择目标选手：</span>
+              <div class="fg-ip-targets-row">
+                ${validTargets
+                  .map(
+                    (t) => `
+                    <button type="button" class="fg-ip-target-btn${this.selectedItemTargetId === t.id ? ' is-selected' : ''}" data-pick-item-target="${t.id}">
+                      ${P.getPortraitSvg(t.racerId, '26px')}
+                      <span>${UI.escapeHtml(t.name)}（${UI.escapeHtml(t.ownerName)} · ${t.pos}格）</span>
+                    </button>
+                  `
+                  )
+                  .join('')}
+              </div>
+            </div>
+          `
+          : '';
+
+      const canConfirm =
+        Boolean(activeItem) && (!activeItem.needsTarget || Boolean(this.selectedItemTargetId)) && !this.isSubmittingItem;
+
+      panel.innerHTML = `
+        <div class="fg-ip-head">
+          <span class="fg-ip-title">🎒 秘密选择是否使用道具（已提交 ${ip.submittedCount}/${ip.requiredCount} 人，全员同时揭晓）</span>
+          <span id="fg-item-phase-timer" class="fg-timer-pill">⏱️ 15s</span>
+        </div>
+        <div class="fg-ip-cards-row">${cardsHtml}</div>
+        ${targetPickerHtml}
+        <div class="fg-ip-actions">
+          <button id="btn-fg-item-confirm" type="button" class="btn btn-primary" ${canConfirm ? '' : 'disabled'}>
+            ${activeItem ? `✨ 确认秘密使用【${UI.escapeHtml(activeItem.name)}】` : '👆 请点选上方道具'}
+          </button>
+          <button id="btn-fg-item-skip" type="button" class="btn btn-wood" ${this.isSubmittingItem ? 'disabled' : ''}>
+            保留道具 · 本回合不用
+          </button>
+        </div>
+      `;
+
+      panel.querySelectorAll('[data-pick-item]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const uid = btn.dataset.pickItem;
+          this.selectedItemUid = this.selectedItemUid === uid ? null : uid;
+          const found = usableItems.find((i) => i.uid === this.selectedItemUid);
+          if (found?.needsTarget) {
+            if (!validTargets.some((t) => t.id === this.selectedItemTargetId)) {
+              this.selectedItemTargetId = validTargets[0]?.id || null;
+            }
+          } else {
+            this.selectedItemTargetId = null;
+          }
+          SFX.voteCast?.();
+          this.renderItemPhasePanel(this.host.getState(), this.host.getState().freakGames);
+        });
+      });
+
+      panel.querySelectorAll('[data-pick-item-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.selectedItemTargetId = btn.dataset.pickItemTarget;
+          SFX.voteCast?.();
+          this.renderItemPhasePanel(this.host.getState(), this.host.getState().freakGames);
+        });
+      });
+
+      panel.querySelector('#btn-fg-item-confirm')?.addEventListener('click', async () => {
+        if (!activeItem || this.isSubmittingItem) return;
+        this.isSubmittingItem = true;
+        const res = await this.host.emitGameAction('submit_item_action', {
+          use: true,
+          itemUid: activeItem.uid,
+          targetRunnerId: activeItem.needsTarget ? this.selectedItemTargetId : null
+        });
+        this.isSubmittingItem = false;
+        if (!res.ok) {
+          UI.showToast(res.error || '提交道具失败', 'danger');
+          this.renderItemPhasePanel(this.host.getState(), this.host.getState().freakGames);
+        } else {
+          SFX.bidLock?.();
+        }
+      });
+
+      panel.querySelector('#btn-fg-item-skip')?.addEventListener('click', async () => {
+        if (this.isSubmittingItem) return;
+        this.isSubmittingItem = true;
+        const res = await this.host.emitGameAction('submit_item_action', { use: false });
+        this.isSubmittingItem = false;
+        if (!res.ok) {
+          UI.showToast(res.error || '跳过失败', 'danger');
+          this.renderItemPhasePanel(this.host.getState(), this.host.getState().freakGames);
+        }
+      });
+    },
+
+    renderSpectatorBetBar(container, state, fg) {
+      if (!container) return;
+      const sb = fg.spectatorBet;
+      if (!sb || !sb.enabled) {
+        container.classList.add('hidden');
+        return;
+      }
+      const shouldShow = sb.canBet || Boolean(sb.myBet) || (Array.isArray(sb.revealed) && sb.revealed.length > 0);
+      if (!shouldShow) {
+        container.classList.add('hidden');
+        return;
+      }
+      container.classList.remove('hidden');
+
+      const targets = sb.targets || [];
+      if (!this.selectedSpecTargetId || !targets.some((t) => t.id === this.selectedSpecTargetId)) {
+        this.selectedSpecTargetId = targets[0]?.id || null;
+      }
+
+      const sig = JSON.stringify([
+        sb.submittedCount,
+        sb.canBet,
+        sb.myBet,
+        sb.myCoins,
+        sb.myBadges,
+        sb.revealed,
+        this.selectedSpecTargetId,
+        this.selectedSpecAmount
+      ]);
+      if (container === this.stageRefs?.spectatorBetBar && this.stageRefs.lastSpecBetSig === sig) return;
+      if (container === this.stageRefs?.spectatorBetBar) this.stageRefs.lastSpecBetSig = sig;
+
+      let bodyHtml = '';
+      if (sb.canBet) {
+        bodyHtml = `
+          <div class="fg-spec-pick-row">
+            ${targets
+              .map(
+                (t) => `
+                <button type="button" class="fg-spec-btn${this.selectedSpecTargetId === t.id ? ' is-selected' : ''}" data-spec-target="${t.id}">
+                  ${t.avatar} ${UI.escapeHtml(t.nickname)}
+                </button>
+              `
+              )
+              .join('')}
+          </div>
+          <div class="fg-spec-amt-row">
+            ${(sb.betAmounts || [10, 20, 50])
+              .map(
+                (amt) => `
+                <button type="button" class="fg-spec-amt${this.selectedSpecAmount === amt ? ' is-selected' : ''}" data-spec-amt="${amt}" ${sb.myCoins < amt ? 'disabled' : ''}>
+                  ${amt} 币
+                </button>
+              `
+              )
+              .join('')}
+            <button id="btn-fg-spec-submit" type="button" class="btn btn-amber btn-xs" ${!this.selectedSpecTargetId || sb.myCoins < this.selectedSpecAmount ? 'disabled' : ''}>
+              🔒 秘密竞猜冠军
+            </button>
+          </div>
+        `;
+      } else if (sb.myBet) {
+        const t = targets.find((x) => x.id === sb.myBet.targetPlayerId);
+        bodyHtml = `<div class="fg-spec-locked">✅ 已秘密押注 <strong>${UI.escapeHtml(t?.nickname || '选手')}</strong>（${sb.myBet.amount} 纪念币），全员开赛同时揭晓！</div>`;
+      }
+
+      const revealedHtml =
+        Array.isArray(sb.revealed) && sb.revealed.length > 0
+          ? `<div class="fg-spec-revealed">📣 已揭晓竞猜：${sb.revealed
+              .map((r) => `${UI.escapeHtml(r.bettorName)}→${UI.escapeHtml(r.targetName)}(${r.amount}币)`)
+              .join(' · ')}</div>`
+          : '';
+
+      container.innerHTML = `
+        <div class="fg-spec-head">
+          <span>🎭 观众竞猜（纯纪念币，不影响比赛排名）· 秘密已提交 ${sb.submittedCount} 人</span>
+          <span>🪙 ${sb.myCoins} 纪念币 · 🏅 ${sb.myBadges} 徽章</span>
+        </div>
+        ${bodyHtml}
+        ${revealedHtml}
+      `;
+
+      container.querySelectorAll('[data-spec-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.selectedSpecTargetId = btn.dataset.specTarget;
+          this.renderSpectatorBetBar(container, this.host.getState(), this.host.getState().freakGames);
+        });
+      });
+      container.querySelectorAll('[data-spec-amt]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.selectedSpecAmount = Number(btn.dataset.specAmt);
+          this.renderSpectatorBetBar(container, this.host.getState(), this.host.getState().freakGames);
+        });
+      });
+      container.querySelector('#btn-fg-spec-submit')?.addEventListener('click', async (e) => {
+        e.currentTarget.disabled = true;
+        const res = await this.host.emitGameAction('submit_spectator_bet', {
+          targetPlayerId: this.selectedSpecTargetId,
+          amount: this.selectedSpecAmount
+        });
+        if (!res.ok) {
+          UI.showToast(res.error || '竞猜提交失败', 'danger');
+          e.currentTarget.disabled = false;
+        } else {
+          SFX.bidLock?.();
+          UI.showToast('🔒 秘密竞猜已锁定！', 'success', 1800);
+        }
+      });
+    },
+
+    renderEliminationModal(state, fg) {
+      const modal = document.getElementById('modal-fg-elim');
+      if (!modal) return;
+      const ep = fg.eliminationPick;
+      if (state.phase !== 'ELIMINATION_PICK' || !ep || !ep.isMine) {
+        modal.classList.add('hidden');
+        return;
+      }
+      const optsEl = document.getElementById('fg-elim-options');
+      if (optsEl) {
+        optsEl.innerHTML = (ep.options || [])
+          .map(
+            (opt) => `
+            <button type="button" class="fg-prompt-opt fg-elim-opt" data-elim-racer="${UI.escapeHtml(opt.racerId)}">
+              <div class="fg-prompt-opt-art">${P.getPortraitSvg(opt.racerId)}</div>
+              <div style="flex:1;">
+                <div class="fg-prompt-opt-title">${UI.escapeHtml(opt.name)}</div>
+                <div class="fg-prompt-opt-desc">${UI.escapeHtml(opt.desc || '')}</div>
+              </div>
+              <span class="fg-elim-farewell-btn">💐 掌声欢送</span>
+            </button>
+          `
+          )
+          .join('');
+        optsEl.querySelectorAll('[data-elim-racer]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            const res = await this.host.emitGameAction('eliminate_racer', {
+              racerId: btn.dataset.elimRacer
+            });
+            if (!res.ok) {
+              UI.showToast(res.error || '操作失败', 'danger');
+              btn.disabled = false;
+            }
+          });
+        });
+      }
+      modal.classList.remove('hidden');
     },
 
     // ==================== SEALED RACER AUCTION (PERSISTENT SHELL) ====================
@@ -2703,56 +3631,116 @@
 
     getDisplayLogs(state) {
       const logs = state.logs || [];
-      if (state.phase !== 'LINEUP') return logs;
-      // Legacy rooms can still carry named submission entries. Never render
-      // those rows or their timestamps, even briefly, in either log drawer.
-      const visible = logs.filter(({ text }) =>
-        !/已(?:经)?\s*(?:秘密\s*)?提交|提交了(?:本场)?(?:出战名单|阵容)/.test(text)
-      );
-      visible.push({ time: '', tone: 'info', text: this.lineupProgress(state) });
-      return visible;
+      if (state.phase === 'LINEUP') {
+        const visible = logs.filter(({ text }) =>
+          !/已(?:经)?\s*(?:秘密\s*)?提交|提交了(?:本场)?(?:出战名单|阵容)/.test(text)
+        );
+        visible.push({ time: '', tone: 'info', text: this.lineupProgress(state) });
+        return visible;
+      }
+      if (state.phase === 'ITEM_PHASE' && state.freakGames?.itemPhase) {
+        const ip = state.freakGames.itemPhase;
+        return [
+          ...logs,
+          { time: '', tone: 'info', text: `秘密道具选择进度：已提交 ${ip.submittedCount} / ${ip.requiredCount} 人` }
+        ];
+      }
+      return logs;
     },
 
     renderLineupHtml(state, fg, meId) {
       const submitted = Boolean(fg.myLineup);
       const selected = submitted ? fg.myLineup : this.selectedLineupIds;
+      const isElimMode = fg.raceMode === 'elimination';
+      const isRelay = fg.raceMode === 'relay';
 
       const cardsHtml = (fg.myRoster || [])
-        .map((r) =>
-          P.renderRacerCardHtml(r, {
-            used: r.used,
-            selected: selected.includes(r.racerId),
-            disabled: submitted || r.used,
-            satOutLastRace: !r.used && r.racerId === 'benchwarmer' && r.satOutLastRace,
+        .map((r) => {
+          const isLockedOut = Boolean(r.eliminated) || (!isElimMode && Boolean(r.used));
+          const selIdx = selected.indexOf(r.racerId);
+          return P.renderRacerCardHtml(r, {
+            used: !isElimMode && r.used,
+            eliminated: Boolean(r.eliminated),
+            relayLeg: isRelay && selIdx !== -1 ? selIdx + 1 : 0,
+            selected: selIdx !== -1,
+            disabled: submitted || isLockedOut,
+            satOutLastRace: !isLockedOut && r.racerId === 'benchwarmer' && r.satOutLastRace,
             showInspect: true
-          })
-        )
+          });
+        })
         .join('');
 
       const statusHtml = `<span class="fg-sub-tag">🔒 ${UI.escapeHtml(this.lineupProgress(state))}</span>`;
+      const weatherStripHtml = fg.weather
+        ? `
+          <div class="fg-lineup-weather" style="--wf-accent:${fg.weather.color || '#f59e0b'};">
+            ${P.getWeatherSvg ? P.getWeatherSvg(fg.weather.id, '32px') : ''}
+            <div>
+              <div class="fg-lw-title">本场天气事件：<strong>${UI.escapeHtml(fg.weather.name)}</strong>（${UI.escapeHtml(fg.weather.short || '')}）</div>
+              <div class="fg-lw-desc">${UI.escapeHtml(fg.weather.desc || '')}</div>
+            </div>
+            <button id="btn-fg-lineup-weather-flip" type="button" class="fg-tool-btn">🃏 看天气卡</button>
+          </div>
+        `
+        : '';
+
+      const myItemsHtml =
+        state.settings?.itemsEnabled !== false && !state.me?.spectator && (fg.myItems || []).length > 0
+          ? `
+            <div class="fg-lineup-items-strip">
+              <span class="fg-items-lbl">🎒 本场手头道具（${fg.myItems.length}/2）：</span>
+              ${fg.myItems
+                .map(
+                  (it) => `
+                  <span class="fg-held-item-chip${it.passive ? ' is-passive' : ''}" title="${UI.escapeHtml(it.desc)}">
+                    ${P.getItemSvg ? P.getItemSvg(it.id, '22px') : ''}
+                    <strong>${UI.escapeHtml(it.name)}</strong> · ${UI.escapeHtml(it.short || '')}
+                  </span>
+                `
+                )
+                .join('')}
+            </div>
+          `
+          : '';
+
+      const modeHint = isRelay
+        ? '接力赛模式：按先后点选 <strong>2 名</strong>选手（第 1 棒跑 0→15 格交棒，第 2 棒冲刺 15→30 格）'
+        : isElimMode
+          ? '淘汰大奖赛（共 5 场）：所有在役选手均可重复派战！请秘密选择 <strong>1 名</strong>出战'
+          : `请秘密选择 <strong>${fg.picksPerRace} 名</strong>未出战选手`;
 
       return `
         <div class="fg-phase-banner">
           <div>
             <div class="fg-phase-title">🔒 秘密派人 · 第 ${fg.raceNumber}/${fg.totalRaces} 场【${fg.track.name}】</div>
             <div class="fg-phase-sub">
-              本场奖牌：🥇 +${fg.medals.gold} 分 / 🥈 +${fg.medals.silver} 分 · 请秘密选择 <strong>${fg.picksPerRace} 名</strong>未出战选手
+              本场奖牌：🥇 +${fg.medals.gold} 分 / 🥈 +${fg.medals.silver} 分 · ${modeHint}
               ${fg.lastGoldRacerName ? ` · 上场金牌能力：<strong>${UI.escapeHtml(fg.lastGoldRacerName)}</strong>` : ''}
             </div>
           </div>
-          <span id="fg-inline-timer" class="fg-timer-pill">⏱️ 30s</span>
+          <div class="fg-phase-tools">
+            <button id="btn-fg-lineup-catalog" type="button" class="fg-tool-btn">🏅 图鉴</button>
+            <span id="fg-inline-timer" class="fg-timer-pill">⏱️ 30s</span>
+          </div>
         </div>
+        ${weatherStripHtml}
+        ${myItemsHtml}
+        <div id="fg-lineup-spec-bet" class="fg-spectator-bet-bar hidden"></div>
         <div class="fg-cards-grid">${cardsHtml}</div>
         <div class="fg-lineup-footer">
           <div class="fg-submit-status">${statusHtml}</div>
-          <button
-            id="btn-fg-submit-lineup"
-            type="button"
-            class="btn btn-primary btn-lg"
-            ${submitted || selected.length !== fg.picksPerRace ? 'disabled' : ''}
-          >
-            ${submitted ? '✅ 已秘密提交，等待其他玩家...' : `🚀 确认派出（${selected.length}/${fg.picksPerRace}）`}
-          </button>
+          ${
+            state.me?.spectator
+              ? '<span class="fg-sub-tag is-ready">👀 观战席 · 可在上方秘密参与冠军竞猜</span>'
+              : `<button
+                  id="btn-fg-submit-lineup"
+                  type="button"
+                  class="btn btn-primary btn-lg"
+                  ${submitted || selected.length !== fg.picksPerRace ? 'disabled' : ''}
+                >
+                  ${submitted ? '✅ 已秘密提交，等待其他玩家...' : `🚀 确认派出（${selected.length}/${fg.picksPerRace}）`}
+                </button>`
+          }
         </div>
       `;
     },
@@ -2823,10 +3811,40 @@
           if (!res.ok) UI.showToast(res.error, 'danger');
         });
       });
+      container.querySelectorAll('[data-fg-debug-weather]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const weatherId = btn.dataset.fgDebugWeather;
+          const res = await this.host.emitGameAction('debug_action', { cmd: 'set_weather', weatherId });
+          if (!res.ok) UI.showToast(res.error, 'danger');
+        });
+      });
+      container.querySelectorAll('[data-fg-debug-item]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const itemId = btn.dataset.fgDebugItem;
+          const res = await this.host.emitGameAction('debug_action', { cmd: 'give_item', itemId });
+          if (!res.ok) UI.showToast(res.error, 'danger');
+          else UI.showToast(`🛠️ 已发放道具`, 'info', 1400);
+        });
+      });
     },
 
     bindNonRaceEvents(state, fg) {
       const catalog = fg.racersCatalog || [];
+
+      this.root.querySelector('#btn-fg-lineup-catalog')?.addEventListener('click', () => {
+        this.openCatalogModal(catalog, 'new');
+      });
+
+      this.root.querySelector('#btn-fg-lineup-weather-flip')?.addEventListener('click', () => {
+        if (fg.weather) {
+          this.showWeatherFlipStage(fg.weather, fg.raceNumber, 2800, fg.magicFogHasTarget === false);
+        }
+      });
+
+      const specContainer = this.root.querySelector('#fg-lineup-spec-bet');
+      if (specContainer) {
+        this.renderSpectatorBetBar(specContainer, state, fg);
+      }
 
       this.root.querySelectorAll('[data-inspect-racer]').forEach((el) => {
         el.addEventListener('click', (e) => {
@@ -2837,7 +3855,7 @@
       });
 
       if (state.phase === 'LINEUP' && !fg.myLineup) {
-        this.root.querySelectorAll('.fg-racer-card:not(.is-used)').forEach((card) => {
+        this.root.querySelectorAll('.fg-racer-card:not(.is-used):not(.is-disabled)').forEach((card) => {
           card.addEventListener('click', () => {
             const rid = card.dataset.racerId;
             if (!rid) return;
@@ -2871,15 +3889,22 @@
     },
 
     renderGameOverStandings(state) {
-      const standings = state.freakGames?.standings || [];
+      const fg = state.freakGames || {};
+      const standings = fg.standings || [];
       const champ = standings[0];
+      const modeName =
+        fg.raceMode === 'relay'
+          ? '接力赛（双棒）'
+          : fg.raceMode === 'elimination'
+            ? '淘汰大奖赛（5 场）'
+            : '经典四场大乱斗';
       const rowsHtml = standings
         .map(
           (s, idx) => `
           <div class="standing-row${idx === 0 ? ' is-winner' : ''}">
             <span class="standing-rank">${idx === 0 ? '👑' : `#${idx + 1}`}</span>
             <span class="standing-name">${s.avatar} ${UI.escapeHtml(s.nickname)}</span>
-            <span class="standing-stat">🥇${s.gold} 🥈${s.silver}</span>
+            <span class="standing-stat">🥇${s.gold} 🥈${s.silver}${s.spectatorBadges ? ` · 🎭×${s.spectatorBadges}` : ''}</span>
             <span class="standing-score"><strong>${s.score} 分</strong></span>
           </div>
         `
@@ -2888,7 +3913,7 @@
       return {
         avatar: champ?.avatar || '🏆',
         title: `${champ ? `${champ.nickname} ` : ''}荣膺怪咖总冠军！`,
-        subtitle: `四场平稳/狂野赛道落幕 · 总分 ${champ?.score || 0} 分（🥇${champ?.gold || 0} 🥈${champ?.silver || 0}）`,
+        subtitle: `${modeName}落幕 · 总分 ${champ?.score || 0} 分（🥇${champ?.gold || 0} 🥈${champ?.silver || 0}）`,
         rowsHtml
       };
     }
