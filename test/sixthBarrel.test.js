@@ -194,7 +194,7 @@ test('30s deadline randomly fills only missing submissions, including disconnect
   start(tied);
   submit(0, 3);
   mgr.handleDisconnect('s1');
-  assert.throws(() => mgr.kickPlayer('s0', room.players[1].id));
+  assert.throws(() => mgr.kickPlayer('s0', room.players[0].id), /自己/);
   clock.tick(29999);
   assert.equal(view().submittedCount, 1);
   assert.equal(view().revealed.length, 0);

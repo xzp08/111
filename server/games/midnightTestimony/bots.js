@@ -1,13 +1,41 @@
 import { associations } from './cards.js';
+import { isInvestigator } from './roles.js';
 
 const pick = (cards, rng) => cards[Math.floor(rng() * cards.length)];
 
-// All decisions use exactly one seat's serialized game view. No room, roles map
-// or shuffled deck is available to this module.
+// Strategies only receive the same view as the player. In particular there is
+// no hidden role map, drawer, known solution or other player's badge state.
+export function botAccusation(view, rng) {
+  const { self, table, boards, boardHistory } = view.midnight;
+  if (!self?.canAccuse) return null;
+  if (!isInvestigator(self.role)) {
+    return view.phase === 'FINAL_ACCUSE' ? { action: 'pass_accusation' } : null;
+  }
+  const evidence = [...boards, ...boardHistory];
+  const candidates = [];
+  for (const seat of table) {
+    if (seat.playerId === view.me.id || self.accompliceId === seat.playerId) continue;
+    if (self.role === 'witness' && self.killerId !== seat.playerId) continue;
+    for (const w of seat.weapons) for (const c of seat.clues) {
+      const tags = associations(w.id, c.id);
+      const weight = evidence.reduce((score, board) => {
+        if (board.optionIndex !== tags[board.id]) return score;
+        return score * (['cause', 'place'].includes(board.id) || board.name === self.clueCategory ? 5 : 2);
+      }, 1);
+      candidates.push({ weight, suspectId: seat.playerId, weaponId: w.id, clueId: c.id });
+    }
+  }
+  let ticket = rng() * candidates.reduce((sum, c) => sum + c.weight, 0);
+  for (const { weight, ...guess } of candidates) {
+    ticket -= weight;
+    if (ticket < 0) return { action: 'accuse', ...guess };
+  }
+  return null;
+}
+
 export function botAction(view, rng) {
-  const { self, table, boards, changedBoardIds } = view.midnight;
+  const { self, table, boards, changedBoardIds, round } = view.midnight;
   if (!self) return null;
-  const others = table.filter(t => t.playerId !== view.me.id);
   switch (view.phase) {
     case 'TRUTH': {
       if (self.role !== 'killer') return null;
@@ -18,40 +46,34 @@ export function botAction(view, rng) {
     case 'REVISE': {
       if (self.role !== 'coroner') return null;
       const best = associations(self.truth.weaponId, self.truth.clueId);
-      const idx = view.phase === 'HINT'
-        ? boards.findIndex(b => b.optionIndex === null)
-        : boards.findIndex((b, i) => b.optionIndex !== best[i] && !changedBoardIds.includes(b.id));
-      if (idx < 0) return { action: 'finish_revision' };
-      return { action: 'mark_board', boardId: boards[idx].id, optionIndex: best[idx] };
-    }
-    case 'WITNESS':
-      return self.role === 'killer' ? { action: 'guess_witness', targetId: pick(others, rng).playerId } : null;
-    case 'DISCUSS': {
-      if (!self.canAccuse) return null;
-      // Weighted sampling among plausible combinations. A witness knows
-      // which seat to consider but still infers both cards from the boards.
-      const candidates = [];
-      for (const seat of others) {
-        if (self.role === 'witness' && self.killerId !== seat.playerId) continue;
-        for (const w of seat.weapons) for (const c of seat.clues) {
-          const tags = associations(w.id, c.id);
-          const weight = tags.reduce((v, t, i) => v * (boards[i].optionIndex === t ? (i < 2 ? 5 : 2) : 1), 1);
-          candidates.push({ weight, suspectId: seat.playerId, weaponId: w.id, clueId: c.id });
-        }
+      if (view.phase === 'HINT') {
+        const next = boards.find(b => b.optionIndex === null);
+        return { action: 'mark_board', boardId: next.id, optionIndex: best[next.id] };
       }
-      let ticket = rng() * candidates.reduce((sum, c) => sum + c.weight, 0);
-      for (const { weight, ...guess } of candidates) {
-        ticket -= weight;
-        if (ticket < 0) return { action: 'accuse', ...guess };
-      }
+      const choices = boards.filter(b => b.id !== 'cause' && !changedBoardIds.includes(b.id));
+      const old = choices.find(b => b.optionIndex !== best[b.id]) ?? pick(choices, rng);
+      const replacementId = self.nextBoard.id;
+      return { action: 'mark_board', boardId: old.id, replacementId, optionIndex: best[replacementId] };
     }
+    case 'WITNESS': {
+      if (self.role !== 'killer') return null;
+      const others = table.filter(t => t.playerId !== view.me.id);
+      return { action: 'guess_witness', targetId: pick(others, rng).playerId };
+    }
+    case 'DISCUSS':
+      if (round < 3) return null;
+      return botAccusation(view, rng);
+    case 'FINAL_ACCUSE':
+      return botAccusation(view, rng);
+    default:
+      return null;
   }
-  return null;
 }
 
-// Share the phrase pool across roles so a particular line cannot identify a killer.
+// Share generic lines across roles. No names, cards or combinations appear.
 export function botPhrase(view, rng) {
   const { self, phrases } = view.midnight;
+  if (view.phase !== 'DISCUSS' || !self || self.role === 'coroner') return null;
   const misleading = ['killer', 'accomplice'].includes(self.role);
   const pool = misleading && rng() < 0.7 ? [0, 1, 2] : phrases.map((_, i) => i);
   return { action: 'discuss', phraseIndex: pick(pool, rng) };

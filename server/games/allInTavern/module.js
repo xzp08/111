@@ -43,13 +43,29 @@ function enter(room, ctx, phase, next) {
   s.deadlineAt = s.clock.now() + duration;
   schedule(room, ctx, duration, () => next(room, ctx));
   // Schedule exactly once per phase. Public broadcasts must not reset clocks.
-  for (const p of s.eligible) {
-    if (!s.styles.has(p.playerId)) continue;
-    const wait = Math.min(duration - 1, Math.max(1, Math.round(s.botDelay * (1 + ctx.rng() * 3))));
-    schedule(room, ctx, wait, () => {
-      if (s.clock.now() < s.deadlineAt) botMove(room, ctx, p);
-    });
-  }
+  for (const p of s.eligible) if (s.styles.has(p.playerId)) scheduleBot(room, ctx, p);
+}
+
+function scheduleBot(room, ctx, p) {
+  const s = room.tavern;
+  if (!s.eligible.includes(p) || s.pending.has(p.playerId)) return;
+  const remaining = s.deadlineAt - s.clock.now();
+  if (remaining <= 1) return; // Keep the existing timeout.
+  const wait = Math.min(remaining - 1, Math.max(1, Math.round(s.botDelay * (1 + ctx.rng() * 3))));
+  schedule(room, ctx, wait, () => {
+    if (s.clock.now() < s.deadlineAt && !s.pending.has(p.playerId)) botMove(room, ctx, p);
+  });
+}
+
+function assignStyle(room, styles, id) {
+  const style = room.settings.botStyle;
+  styles.set(id, style === 'mixed' ? STYLES[styles.size % STYLES.length] : style);
+}
+
+function onBotTakeover(room, player, ctx) {
+  const s = room.tavern;
+  assignStyle(room, s.styles, player.id);
+  scheduleBot(room, ctx, s.seats.find(p => p.playerId === player.id));
 }
 
 function newRound(room, ctx) {
@@ -155,7 +171,8 @@ function botMove(room, ctx, p) {
   const style = s.styles.get(id);
   const view = () => getViewForPlayer(room, id).tavern;
   if (room.phase === 'BET') {
-    if (p.chips < 10 && (style === 'wild' || !p.chips || style === 'analyst')) borrow(p);
+    const { chips } = view().self;
+    if (chips < 10 && (style === 'wild' || !chips || style === 'analyst')) borrow(p);
     submit(room, ctx, p, botBet(view(), id, style, ctx.rng));
     return;
   }
@@ -212,7 +229,7 @@ function handleAction(room, player, action, args, ctx) {
 function startGame(room, ctx, clock) {
   const styles = new Map();
   for (const p of room.players.filter(p => p.isBot)) {
-    styles.set(p.id, room.settings.botStyle === 'mixed' ? STYLES[styles.size % STYLES.length] : room.settings.botStyle);
+    assignStyle(room, styles, p.id);
   }
   room.tavern = {
     seats: room.players.map(p => newSeat(p.id, ctx.rng)), styles,
@@ -228,6 +245,7 @@ export function createTavernModule(options = {}) {
     badge: '欢乐', icon: '押', themeClass: 'theme-all-in-tavern', minPlayers: 2, maxPlayers: 8,
     supportsBots: true, requiresSeatToken: true,
     rulesHtml: '<p>' + NOTICE + '</p><ul><li>每人 100 筹码和两张老千牌。每轮先看命运，再秘密下注。</li>' +
+      '<li>可按快捷面额或自定义整数下注，最低 10，最后一轮 20。不能超过余额，余额不够最低额只能梭哈剩余筹码。</li>' +
       '<li>起手两张，每次决定收手或继续。21 点自动结算，超过 21 只有继续者爆掉。</li>' +
       '<li>16 点及以下只返 0.6 倍。17–21 点依次返 1.3、1.6、2、3、5 倍，含本金，向下取整。</li>' +
       '<li>17 点起，双倍之夜只翻倍盈利，绝地翻盘给开局筹码最低者加 1 倍。</li>' +
@@ -247,6 +265,6 @@ export function createTavernModule(options = {}) {
     clearTimers, handleAction, getViewForPlayer,
     validateRematch(room, player) { demand(room.status === 'finished' && !player.spectator); },
     resetToLobby(room) { room.tavern = null; },
-    onPlayerKickedMidGame() { throw new Error('对局中保留离线座位，超时自动处理'); }
+    onBotTakeover
   };
 }

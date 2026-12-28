@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,18 @@ export function createGameServer(options = {}) {
     };
   }
   const io = new Server(httpServer, ioOptions);
+
+  // A socket id changes on refresh. Use a session-only browser identifier
+  // instead of treating every player on a shared network as the same person.
+  io.engine.on('initial_headers', (headers, request) => {
+    const existing = /(?:^|;\s*)party_session=([0-9a-f-]{36})(?:;|$)/.exec(request.headers.cookie || '');
+    request.partySession = existing?.[1] ?? randomUUID();
+    if (!existing) {
+      const secure = request.socket.encrypted || request.headers['x-forwarded-proto'] === 'https';
+      headers['Set-Cookie'] = 'party_session=' + request.partySession +
+        '; Path=/socket.io/; HttpOnly; SameSite=Lax' + (secure ? '; Secure' : '');
+    }
+  });
 
   const registry = options.registry || createDefaultRegistry(options);
 
@@ -172,6 +185,7 @@ export function createGameServer(options = {}) {
   });
 
   const safeHandler = (fn) => (payload, ack) => {
+    if (typeof payload === 'function') { ack = payload; payload = {}; }
     const reply = typeof ack === 'function' ? ack : () => {};
     try {
       const result = fn(payload || {});
@@ -197,7 +211,8 @@ export function createGameServer(options = {}) {
         const { room, player } = manager.createRoom(
           socket.id,
           nickname,
-          gameType || 'bomb_cat'
+          gameType || 'bomb_cat',
+          socket.request.partySession
         );
         return {
           roomCode: room.code,
@@ -216,7 +231,8 @@ export function createGameServer(options = {}) {
           socket.id,
           roomCode,
           nickname,
-          token
+          token,
+          socket.request.partySession
         );
         return {
           roomCode: room.code,
@@ -293,6 +309,14 @@ export function createGameServer(options = {}) {
         manager.sendEmote(socket.id, emoji);
       })
     );
+
+    // No free-form chat transport exists. Reject attempted sends with an
+    // explicit acknowledgement and never forward the supplied text.
+    for (const event of ['send_chat', 'chat_message', 'chat']) {
+      socket.on(event, safeHandler(() => {
+        throw new Error('未开放自由聊天');
+      }));
+    }
 
     // ===== UNIFIED GENERIC GAME ACTION ROUTER =====
     socket.on(

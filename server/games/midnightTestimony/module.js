@@ -1,5 +1,6 @@
-import { boards, deal, shuffle } from './cards.js';
-import { botAction, botPhrase } from './bots.js';
+import { clueCategory, deal, drawBoards } from './cards.js';
+import { isInvestigator, isWitness, prepareStart, privateKnowledge } from './roles.js';
+import { botAction, botPhrase, botAccusation } from './bots.js';
 
 const clock = { now: Date.now, setTimeout, clearTimeout };
 const phrases = [
@@ -24,8 +25,20 @@ function updateSettings(room, patch) {
   return next;
 }
 
-function canAccuse(s, id) {
-  return ['investigator', 'witness'].includes(s.roles.get(id)) && !s.used.has(id);
+function hasBadge(s, id) {
+  return s.roles.has(id) && id !== s.coronerId && !s.used.has(id) && !s.passed.has(id);
+}
+
+const isAccusation = phase => phase === 'DISCUSS' || phase === 'FINAL_ACCUSE';
+const isHint = phase => phase === 'HINT' || phase === 'REVISE';
+const seat = (room, id) => room.players.find(p => p.id === id);
+
+function progress(s, phase) {
+  if (phase === 'TRUTH' || phase === 'WITNESS') return [0, 1];
+  if (phase === 'HINT') return [s.boards.filter(b => b.optionIndex !== null).length, s.boards.length];
+  if (phase === 'REVISE') return [s.changed.size, s.limit];
+  if (isAccusation(phase)) return [s.used.size + s.passed.size, s.roles.size - 1];
+  return [0, 0];
 }
 
 function getViewForPlayer(room, id) {
@@ -33,19 +46,18 @@ function getViewForPlayer(room, id) {
   if (!s || room.status === 'lobby') return { midnight: null, serverNow: Date.now() };
   const role = s.roles.get(id);
   const self = role ? {
-    role, accused: s.used.has(id), canAccuse: room.phase === 'DISCUSS' && canAccuse(s, id)
+    role, accused: s.used.has(id), passed: s.passed.has(id),
+    canAccuse: isAccusation(room.phase) && hasBadge(s, id),
+    ...privateKnowledge(s, role)
   } : null;
-  if (['coroner', 'killer', 'accomplice', 'witness'].includes(role)) {
-    self.killerId = s.killerId;
-    if (role !== 'witness' && s.truth) self.truth = { ...s.truth };
-  }
-  // Deliberate allowlist. No role or selection dependent seat decoration.
+  if (role === 'coroner' && room.phase === 'REVISE') self.nextBoard = { ...s.reserve[0] };
+  const [submittedCount, requiredCount] = progress(s, room.phase);
   return {
     serverNow: s.clock.now(),
     midnight: {
       self, turnId: s.turnId, deadlineAt: s.deadlineAt, round: s.round, coronerId: s.coronerId,
-      table: s.table, boards: s.boards.map(b => ({ ...b })), phrases,
-      changedBoardIds: [...s.changed], revisionLimit: s.limit, submittedCount: Number(!!s.truth),
+      table: s.table, boards: s.boards.map(b => ({ ...b })), boardHistory: s.history.map(b => ({ ...b })), phrases,
+      changedBoardIds: [...s.changed], revisionLimit: s.limit, submittedCount, requiredCount,
       accusations: s.accusations.map(correct => ({ correct })),
       reveal: room.status === 'finished' ? {
         roles: Object.fromEntries(s.roles), killerId: s.killerId, truth: { ...s.truth },
@@ -62,6 +74,7 @@ function clearTimers(room) {
   s.jobs.clear();
   s.offlineJob = null;
   s.deadlineAt = null;
+  s.botDecisions.clear();
 }
 
 function later(room, ctx, delay, action) {
@@ -79,6 +92,7 @@ function later(room, ctx, delay, action) {
 function finish(room, ctx, reason) {
   const s = room.midnight;
   s.reason = reason;
+  s.turnId = room.roundNumber + '-' + (++s.sequence);
   const solved = ['solved', 'witness_missed'].includes(reason);
   ctx.finishGame({
     winnerTeam: solved ? 'investigators' : 'killers', reason,
@@ -86,10 +100,25 @@ function finish(room, ctx, reason) {
   });
 }
 
-function decide(room, ctx, player, phrase = false) {
+// Scheduling is authoritative. The strategy receives only the seat's public
+// and private projection, never the room, even when covering a human timeout.
+function decide(room, ctx, player, strategy = botAction) {
   const view = { phase: room.phase, me: { id: player.id }, ...getViewForPlayer(room, player.id) };
-  const move = phrase ? botPhrase(view, ctx.rng) : botAction(view, ctx.rng);
+  const move = strategy(view, ctx.rng);
   if (move) applyAction(room, ctx, player, move.action, move);
+}
+
+function fillHints(room, ctx) {
+  const s = room.midnight;
+  const coroner = seat(room, s.coronerId);
+  const phase = room.phase;
+  // A single timeout fills all remaining slots and never replays a manual mark.
+  s.filling = true;
+  try {
+    for (let i = 0; i < 6 && room.phase === phase; i++) decide(room, ctx, coroner);
+  } finally {
+    s.filling = false;
+  }
 }
 
 function onConnectionChange(room, player, ctx) {
@@ -106,12 +135,51 @@ function watchCoroner(room, ctx) {
     s.jobs.delete(s.offlineJob);
     s.offlineJob = null;
   }
-  if (s.offlineAt === null || !['HINT', 'REVISE'].includes(room.phase)) return;
-  s.offlineJob = later(room, ctx, s.offlineAt + 60000 - s.clock.now(), () => {
-    const coroner = room.players.find(p => p.id === s.coronerId);
-    const phase = room.phase;
-    while (!coroner.connected && room.phase === phase) decide(room, ctx, coroner);
+  if (s.offlineAt === null || !isHint(room.phase)) return;
+  s.offlineJob = later(room, ctx, s.offlineAt + 60000 - s.clock.now(), () => fillHints(room, ctx));
+}
+
+function robot(room, ctx, p, ms, strategy = botAction) {
+  const s = room.midnight;
+  later(room, ctx, Math.min(ms, s.deadlineAt - s.clock.now() - 1), () => {
+    if (s.clock.now() >= s.deadlineAt || !p.isBot) return;
+    if (strategy === botPhrase && p.lastEmoteAt && s.clock.now() - p.lastEmoteAt < 800) return;
+    decide(room, ctx, p, strategy);
   });
+}
+
+function scheduleAccusations(room, ctx) {
+  if (!isAccusation(room.phase)) return;
+  const s = room.midnight;
+  const remaining = room.players.filter(p => hasBadge(s, p.id));
+  const early = s.round < 3;
+  if (early && remaining.some(p => !p.isBot)) return;
+  for (const p of remaining) {
+    if (!p.isBot || s.botDecisions.has(p.id)) continue;
+    s.botDecisions.add(p.id);
+    const left = s.deadlineAt - s.clock.now();
+    const delay = early ? Math.min(left / 2, Math.max(1, ctx.options.botDelayMs ?? 950) * (1 + ctx.rng() * 2))
+      : left * (0.4 + ctx.rng() * 0.5);
+    robot(room, ctx, p, delay, early ? botAccusation : botAction);
+  }
+}
+
+function startBot(room, p, ctx) {
+  const s = room.midnight;
+  const delay = Math.max(1, ctx.options.botDelayMs ?? 950);
+  if (isHint(room.phase) && p.id === s.coronerId) {
+    robot(room, ctx, p, delay);
+  } else if (['TRUTH', 'WITNESS'].includes(room.phase) && p.id === s.killerId) {
+    robot(room, ctx, p, delay * (1 + ctx.rng() * 3));
+  } else if (room.phase === 'DISCUSS' && p.id !== s.coronerId) {
+    robot(room, ctx, p, (s.deadlineAt - s.clock.now()) * (0.05 + ctx.rng() * 0.25), botPhrase);
+  }
+}
+
+function onBotTakeover(room, p, ctx) {
+  if (p.id === room.midnight.coronerId) onConnectionChange(room, p, ctx);
+  startBot(room, p, ctx);
+  scheduleAccusations(room, ctx);
 }
 
 function enter(room, ctx, phase) {
@@ -121,62 +189,42 @@ function enter(room, ctx, phase) {
   s.turnId = room.roundNumber + '-' + (++s.sequence);
   s.changed.clear();
   s.limit = phase === 'REVISE' ? 4 - s.round : 0;
-  const delay = Math.max(1, ctx.options.botDelayMs ?? 950);
-  const killer = room.players.find(p => p.id === s.killerId);
-  const timed = (ms, action) => {
-    s.deadlineAt = s.clock.now() + ms;
-    later(room, ctx, ms, action);
-  };
-  const robot = (p, ms, phrase = false) => later(room, ctx, ms, () => {
-    if (s.deadlineAt == null || s.clock.now() < s.deadlineAt) decide(room, ctx, p, phrase);
-  });
-  if (phase === 'TRUTH' || phase === 'WITNESS') {
-    timed(60000, () => phase === 'TRUTH' ? decide(room, ctx, killer) : finish(room, ctx, 'witness_missed'));
-    if (killer.isBot) robot(killer, delay * (1 + ctx.rng() * 3));
-  } else if (phase === 'DISCUSS') {
-    const duration = room.settings.discussionSeconds * 1000;
-    timed(duration, () => {
-      if (s.round === 3) return finish(room, ctx, 'time_up');
-      s.round++;
-      enter(room, ctx, 'REVISE');
-    });
-    for (const p of room.players) {
-      if (!p.isBot || p.id === s.coronerId || p.spectator) continue;
-      robot(p, duration * (0.05 + ctx.rng() * 0.25), true);
-      // Every non-host bot gets the same decision slot, even if it cannot accuse.
-      if (s.botRound.get(p.id) === s.round) robot(p, duration * (0.4 + ctx.rng() * 0.5));
+  const seconds = {
+    TRUTH: 60, HINT: 90, DISCUSS: room.settings.discussionSeconds,
+    REVISE: 60, FINAL_ACCUSE: 60, WITNESS: 30
+  }[phase];
+  s.deadlineAt = s.clock.now() + seconds * 1000;
+  later(room, ctx, seconds * 1000, () => {
+    if (phase === 'TRUTH') return decide(room, ctx, seat(room, s.killerId));
+    if (phase === 'WITNESS') return finish(room, ctx, 'witness_missed');
+    if (isHint(phase)) return fillHints(room, ctx);
+    if (phase === 'FINAL_ACCUSE') {
+      for (const id of s.roles.keys()) if (hasBadge(s, id)) s.passed.add(id);
+      return finish(room, ctx, 'time_up');
     }
-  } else {
-    const coroner = room.players.find(p => p.id === s.coronerId);
-    if (coroner.isBot) robot(coroner, delay);
-    watchCoroner(room, ctx);
-  }
+    if (s.round === 3) return enter(room, ctx, 'FINAL_ACCUSE');
+    s.round++;
+    enter(room, ctx, 'REVISE');
+  });
+  for (const p of room.players) if (p.isBot && !p.spectator) startBot(room, p, ctx);
+  scheduleAccusations(room, ctx);
+  if (isHint(phase)) watchCoroner(room, ctx);
 }
 
-function startGame(room, ctx) {
-  const order = shuffle(room.players, ctx.rng);
-  const previous = room.players.findIndex(p => p.id === room.lastCoroner);
-  const coroner = order.find(p => p.id === room.settings.coronerId) ??
-    (previous >= 0 ? room.players[(previous + 1) % order.length] : order.find(p => !p.isBot)) ?? order[0];
-  room.lastCoroner = coroner.id;
+function startGame(room, ctx, roles) {
+  const idOf = role => room.players.find(p => roles.get(p.id) === role)?.id;
+  const coronerId = idOf('coroner');
+  room.lastCoroner = coronerId;
   room.settings.coronerId = null;
-  const pool = order.filter(p => p !== coroner);
-  const killer = pool.find(p => !p.isBot) ?? pool[0];
-  const others = pool.filter(p => p !== killer);
-  const roles = new Map(room.players.map(p => [p.id, 'investigator']));
-  roles.set(coroner.id, 'coroner');
-  roles.set(killer.id, 'killer');
-  if (order.length >= 6) roles.set(others[0].id, 'witness');
-  if (order.length >= 8) roles.set(others[1].id, 'accomplice');
   const timer = ctx.options.midnightClock ?? clock;
   room.midnight = {
-    clock: timer, jobs: new Set(), offlineAt: coroner.connected ? null : timer.now(),
-    roles, coronerId: coroner.id, killerId: killer.id, truth: null, witnessGuess: null,
+    clock: timer, jobs: new Set(), botDecisions: new Set(), offlineAt: seat(room, coronerId).connected ? null : timer.now(),
+    roles, coronerId, killerId: idOf('killer'), accompliceId: idOf('accomplice'),
+    secondId: idOf('second_witness'), truth: null, witnessGuess: null,
     // Deal in seat order, never in the shuffled role order.
-    table: deal(room.players.filter(p => p !== coroner).map(p => p.id), ctx.rng),
-    boards: boards.map(b => ({ ...b })), changed: new Set(), sequence: 0, round: 1,
-    used: new Set(), accusations: [],
-    botRound: new Map(pool.filter(p => p.isBot).map(p => [p.id, 1 + Math.floor(ctx.rng() * 3)]))
+    table: deal(room.players.filter(p => p.id !== coronerId).map(p => p.id), ctx.rng),
+    ...drawBoards(ctx.rng), changed: new Set(), sequence: 0, round: 1,
+    used: new Set(), passed: new Set(), accusations: []
   };
   ctx.addLog('午夜钟声响起，证物已摆上长桌。');
   enter(room, ctx, 'TRUTH');
@@ -189,60 +237,79 @@ function checkPair(s, seatId, weaponId, clueId) {
 }
 
 function validateEmote(room, player) {
-  if (room.status === 'playing') {
-    requireRule(room.phase === 'DISCUSS' && !player.spectator && player.id !== room.midnight.coronerId);
+  if (room.status !== 'playing') return;
+  requireRule(player.id !== room.midnight.coronerId, '验尸官只能放置指示物，不能发言');
+  requireRule(room.phase === 'DISCUSS' && !player.spectator);
+}
+
+function markBoard(room, ctx, player, params) {
+  const s = room.midnight;
+  const { boardId, optionIndex, replacementId } = params;
+  requireRule(isHint(room.phase) && player.id === s.coronerId);
+  const slotIndex = s.boards.findIndex(b => b.id === boardId);
+  requireRule(slotIndex >= 0 && Number.isInteger(optionIndex) && optionIndex >= 0 && optionIndex < 6,
+    '无效场景选项');
+  if (room.phase === 'HINT') {
+    requireRule(slotIndex === s.boards.findIndex(b => b.optionIndex === null), '请按顺序放置');
+    s.boards[slotIndex] = { ...s.boards[slotIndex], optionIndex };
+    if (s.boards.every(b => b.optionIndex !== null)) return enter(room, ctx, 'DISCUSS');
+  } else {
+    requireRule(boardId !== 'cause', '死因板不能替换');
+    requireRule(!s.changed.has(boardId) && s.changed.size < s.limit, '本次不能重复替换同一位置');
+    const next = s.reserve[0];
+    requireRule(next && (replacementId === undefined || replacementId === next.id), '待换场景板已变化');
+    s.history.push({ ...s.boards[slotIndex], slotIndex, replacedInRound: s.round, replacementId: next.id });
+    s.boards[slotIndex] = { ...s.reserve.shift(), optionIndex };
+    s.changed.add(next.id);
+    if (s.changed.size === s.limit) return enter(room, ctx, 'DISCUSS');
   }
+  if (player.isBot && !s.filling) startBot(room, player, ctx);
+}
+
+function checkExhaustion(room, ctx) {
+  const s = room.midnight;
+  for (const [id, role] of s.roles) {
+    if (isInvestigator(role) && hasBadge(s, id)) return scheduleAccusations(room, ctx);
+  }
+  finish(room, ctx, 'exhausted');
 }
 
 function applyAction(room, ctx, player, action, params) {
   const s = room.midnight;
   const { id } = player;
-  const { weaponId, clueId, suspectId, optionIndex, boardId, targetId, phraseIndex } = params;
+  const { weaponId, clueId, suspectId, targetId, phraseIndex } = params;
   switch (action) {
     case 'choose_truth':
       requireRule(room.phase === 'TRUTH' && id === s.killerId);
       checkPair(s, id, weaponId, clueId);
+      if (s.roles.size === 5) s.clueCategory = clueCategory(s.table, s.boards, clueId, s.secondId, ctx.rng);
       s.truth = { weaponId, clueId };
       return enter(room, ctx, 'HINT');
-    case 'mark_board': {
-      requireRule(['HINT', 'REVISE'].includes(room.phase) && id === s.coronerId);
-      const board = s.boards.find(b => b.id === boardId);
-      requireRule(board && Number.isInteger(optionIndex) && optionIndex >= 0 && optionIndex < 6, '无效场景选项');
-      if (room.phase === 'HINT') {
-        requireRule(board === s.boards.find(b => b.optionIndex === null), '请按顺序放置');
-      } else {
-        requireRule(!s.changed.has(boardId) && board.optionIndex !== optionIndex, '须更换尚未修改的板及位置');
-        s.changed.add(boardId);
-      }
-      board.optionIndex = optionIndex;
-      if (room.phase === 'HINT' ? s.boards.every(b => b.optionIndex !== null) : s.changed.size === s.limit) {
-        return enter(room, ctx, 'DISCUSS');
-      }
-      if (player.isBot) later(room, ctx, Math.max(1, ctx.options.botDelayMs ?? 950), () => decide(room, ctx, player));
-      return;
-    }
-    case 'finish_revision':
-      requireRule(room.phase === 'REVISE' && id === s.coronerId);
-      return enter(room, ctx, 'DISCUSS');
+    case 'mark_board':
+      return markBoard(room, ctx, player, params);
     case 'accuse': {
-      requireRule(room.phase === 'DISCUSS' && canAccuse(s, id));
+      requireRule(isAccusation(room.phase) && hasBadge(s, id));
+      requireRule(suspectId !== id && suspectId !== s.coronerId, '只能指控另一名非验尸官玩家');
       checkPair(s, suspectId, weaponId, clueId);
       const correct = suspectId === s.killerId && weaponId === s.truth.weaponId && clueId === s.truth.clueId;
       s.used.add(id);
       s.accusations.push(correct);
       ctx.addLog(correct ? '指控正确。' : '指控错误。');
       if (correct) {
-        if ([...s.roles.values()].includes('witness')) return enter(room, ctx, 'WITNESS');
+        if ([...s.roles.values()].some(isWitness)) return enter(room, ctx, 'WITNESS');
         return finish(room, ctx, 'solved');
       }
-      if (![...s.roles.keys()].some(pid => canAccuse(s, pid))) return finish(room, ctx, 'exhausted');
-      return;
+      return checkExhaustion(room, ctx);
     }
+    case 'pass_accusation':
+      requireRule(room.phase === 'FINAL_ACCUSE' && hasBadge(s, id));
+      s.passed.add(id);
+      return checkExhaustion(room, ctx);
     case 'guess_witness':
       requireRule(room.phase === 'WITNESS' && id === s.killerId);
       requireRule(s.roles.has(targetId) && id !== targetId && targetId !== s.coronerId, '请选择有效座位');
       s.witnessGuess = targetId;
-      return finish(room, ctx, s.roles.get(targetId) === 'witness' ? 'witness_found' : 'witness_missed');
+      return finish(room, ctx, isWitness(s.roles.get(targetId)) ? 'witness_found' : 'witness_missed');
     case 'discuss': {
       validateEmote(room, player);
       requireRule(Number.isInteger(phraseIndex) && phraseIndex >= 0 && phraseIndex < phrases.length);
@@ -261,7 +328,8 @@ function applyAction(room, ctx, player, action, params) {
 function handleAction(room, player, action, payload, ctx) {
   const s = room.midnight;
   requireRule(room.status === 'playing' && !player.spectator && s.roles.has(player.id));
-  requireRule(payload.turnId === s.turnId && (s.deadlineAt == null || s.clock.now() < s.deadlineAt), '操作已过期');
+  requireRule(payload.turnId === s.turnId && s.clock.now() < s.deadlineAt, '操作已过期');
+  if (player.id === s.coronerId) requireRule(action === 'mark_board', '验尸官只能放置指示物，不能发言');
   applyAction(room, ctx, player, action, payload);
   ctx.broadcastOnly();
 }
@@ -270,19 +338,20 @@ export const midnightModule = {
   id: 'midnight_testimony', name: '午夜证词', badge: '推理', icon: '证', themeClass: 'theme-midnight-testimony',
   subtitle: '六枚蜡印，一次指控。谁的证词藏着谎言？',
   minPlayers: 4, maxPlayers: 10, supportsBots: true, requiresSeatToken: true,
-  rulesHtml: '<ul><li>凶手从自己面前各选一张凶器与线索。验尸官只用六块场景板提示。</li>' +
-    '<li>讨论三轮，轮间可改两块、再改一块。调查员和目击者每人只能指控一次，须猜中人和两张牌。</li>' +
-    '<li>六人起有目击者，破案后凶手猜中目击者即可翻盘。八人起共犯知道答案。机会或时间耗尽则凶手方胜。</li></ul>',
+  rulesHtml: '<ul><li>凶手从自己面前选一张凶器和一张线索。验尸官限 90 秒放置六枚指示物，全程禁言。</li>' +
+    '<li>讨论三轮。死因板固定，轮间 60 秒分别换两块、一块新板，旧板保留。最后可在 60 秒内指控或放弃。</li>' +
+    '<li>除验尸官外每人可指控一次，只能指控他人。调查方徽章全部用完仍未破案，凶手方胜。</li>' +
+    '<li>5 人起有两名目击者。目击者知道凶手，第二目击者在 5 人局只知道线索类别，6 人起只知道共犯。</li>' +
+    '<li>6 人起有共犯。破案后若有目击者，凶手 30 秒内指中任一目击者即可翻盘。</li></ul>',
   settingsSchema: [
     { key: 'discussionSeconds', label: '每轮讨论', options: [30, 60, 90, 120, 180, 300].map(value => ({ value, label: value + ' 秒' })) },
     { key: 'muteMode', label: '禁言提示', options: [{ value: true, label: '开' }, { value: false, label: '关' }] }
   ],
   getDefaultSettings: () => ({ discussionSeconds: 90, muteMode: false, coronerId: null }),
-  startGame, getViewForPlayer, updateSettings, handleAction, validateEmote, clearTimers, onConnectionChange,
+  prepareStart, startGame, onBotTakeover, getViewForPlayer, updateSettings, handleAction, validateEmote, clearTimers, onConnectionChange,
   validateRematch(room, player) { requireRule(room.status === 'finished' && !player.spectator); },
   onSeatsChanged(room) {
     if (!room.players.some(p => p.id === room.settings.coronerId)) room.settings.coronerId = null;
   },
-  resetToLobby(room) { room.midnight = null; },
-  onPlayerKickedMidGame() { throw new Error('本局保留离线座位'); }
+  resetToLobby(room) { room.midnight = null; }
 };

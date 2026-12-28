@@ -811,7 +811,7 @@ test('30s expiry assigns random targets for 1, preserves locked bids and exposes
   const { auctionId, revealed } = view();
   mgr.dispatchGameAction('sock_0', 'submit_bid', { auctionId, racerId: revealed[0].id, amount: 50 });
   mgr.handleDisconnect('sock_1');
-  assert.throws(() => mgr.kickPlayer('sock_0', players[1].id));
+  assert.throws(() => mgr.kickPlayer('sock_2', players[1].id), /房主/);
   t.mock.timers.tick(29999);
   assert.equal(view().submittedCount, 1);
   assert.equal(events.length, 0);

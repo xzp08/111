@@ -4,7 +4,13 @@ export const boards = [
   ['body', '尸体状态', '衣衫破损', '遍布瘀痕', '嘴唇发青', '神情安详', '残留焦痕', '手握异物'],
   ['weather', '天气', '暴雨倾盆', '薄雾弥漫', '寒霜初降', '大风呼啸', '晴空无云', '酷热难耐'],
   ['time', '案发时间', '破晓前夕', '晨钟响后', '正午时分', '午后茶歇', '黄昏点灯', '午夜宵禁'],
-  ['trait', '凶手特征', '身手敏捷', '力大过人', '精通药理', '善于伪装', '熟悉火器', '巧手匠人']
+  ['trait', '凶手特征', '身手敏捷', '力大过人', '精通药理', '善于伪装', '熟悉火器', '巧手匠人'],
+  ['sound', '最后的声响', '短促破风声', '一记闷响', '瓷器轻碰', '挣扎的窸窣声', '噼啪爆裂声', '齿轮卡顿声'],
+  ['trace', '地面痕迹', '细长划痕', '重物凹坑', '斑驳液渍', '凌乱拖痕', '黑色焦屑', '散落的零件'],
+  ['light', '现场光线', '窗边微光', '斜照的晨光', '刺眼白光', '暖色日影', '摇曳灯火', '几乎全黑'],
+  ['nearby', '附近陈设', '成排餐椅', '石制栏杆', '栽花木架', '叠放酒桶', '及顶书柜', '干草料槽'],
+  ['odor', '残留气味', '香料甜气', '潮湿铁锈味', '草叶清香', '发酵酸味', '纸墨气息', '皮革气味'],
+  ['air', '室内环境', '积水未干', '雾气入室', '边角结霜', '帘幔翻飞', '干燥通透', '闷热无风']
 ].map(([id, name, ...options]) => ({ id, name, options, optionIndex: null }));
 
 // Group weapons by cause, clues by location. Extra digits encode body/trait
@@ -37,7 +43,48 @@ export const clues = deck('c', [
 export function associations(weaponId, clueId) {
   const [cause, body, trait] = weapons.find(c => c.id === weaponId).tags;
   const [place, weather, time] = clues.find(c => c.id === clueId).tags;
-  return [cause, place, body, weather, time, trait];
+  return { cause, place, body, weather, time, trait, sound: cause, trace: cause,
+    light: time, nearby: place, odor: place, air: weather };
+}
+
+// Each entry describes a broad association of the corresponding physical clue.
+// A category never encodes the answer's seat, card number or marker option.
+const clueThemes = [
+  'sound trait light body sound odor place nearby trace odor',
+  'time trace weather air trait nearby weather sound air light',
+  'time trace air odor body weather trace light odor odor',
+  'sound trace time light air weather body trace air odor',
+  'cause trait place time trace nearby light place body trait',
+  'sound nearby body trace weather air trait cause place air'
+].flatMap(row => row.split(' '));
+
+function themes(card) {
+  const i = Number(card.id.slice(1)) - 1;
+  const scene = Math.floor(i / 10);
+  return [clueThemes[i], ['odor', 'time', 'weather', 'air', 'light', 'trace'][scene],
+    ['nearby', 'sound', 'odor', 'trace', 'trait', 'body'][scene], 'place', 'cause'];
+}
+
+export function clueCategory(table, active, clueId, viewerId, rng) {
+  const rows = table.filter(row => row.playerId !== viewerId);
+  const clue = rows.flatMap(row => row.clues).find(card => card.id === clueId);
+  // Only use a topic if it is consistent with at least two other seats,
+  // even after the witness eliminates their own public cards.
+  const eligible = active.filter(b => themes(clue).includes(b.id) &&
+    rows.filter(row => row.clues.some(card => themes(card).includes(b.id))).length >= 2);
+  // Give specific themes greater weight, while keeping every plausible
+  // association possible instead of revealing a deterministic lookup key.
+  const pool = eligible.flatMap(b => ['cause', 'place'].includes(b.id) ? [b] : [b, b, b]);
+  return pool[Math.floor(rng() * pool.length)].name;
+}
+
+export function drawBoards(rng) {
+  const [cause, ...pool] = boards;
+  const shuffled = shuffle(pool, rng);
+  return {
+    boards: [cause, ...shuffled.slice(0, 5)].map(board => ({ ...board })),
+    reserve: shuffled.slice(5), history: []
+  };
 }
 
 export function shuffle(cards, rng) {

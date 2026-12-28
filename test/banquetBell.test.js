@@ -216,7 +216,7 @@ test('宴会抢铃 | 真人 15 秒代翻，断线不代拍，重连恢复，观�
   clock.tick(1);
   assert.equal(all('cardFlipped')[0].source, 'timeout');
   mgr.handleDisconnect('s1');
-  assert.throws(() => mgr.kickPlayer('s0', p[1].id), /保留/);
+  assert.throws(() => mgr.kickPlayer('s0', p[0].id), /自己/);
   clock.tick(15000);
   assert.equal(all('cardFlipped')[1].source, 'offline');
   assert.equal(all('bellResult').length, 0);

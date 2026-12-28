@@ -543,11 +543,14 @@ test('Refresh reconnect, 60s offline auto-draw, host kick offline, and late spec
 
     // 4) Player 四 disconnects -> Host kicks offline player 四
     const p4Id = room.players[3].id;
+    const originalHand = structuredClone(room.players[3].hand);
     clients[3].socket.close();
     await waitFor(() => clients[0].state.players.find((p) => p.id === p4Id)?.connected === false);
     const kickRes = await clients[0].emit('kick_player', { targetPlayerId: p4Id });
     assert.equal(kickRes.ok, true);
-    await waitFor(() => !clients[0].state.players.some((p) => p.id === p4Id));
+    await waitFor(() => clients[0].state.players.some((p) => p.id === p4Id && p.isBot));
+    assert.equal(room.players[3].id,p4Id);
+    assert.deepEqual(room.players[3].hand,originalHand);
 
     // Finish game -> Rematch -> Late spectator 五 is now seated with 8 cards (total 4 players: 一, 二, 三, 五)!
     srv.manager.finishGame(room, room.players[0]);

@@ -8,6 +8,28 @@ import {
   generateId
 } from './constants.js';
 
+const banName = name => name.normalize('NFKC').trim().toLowerCase();
+
+function nextHost(room, departing) {
+  const index = room.players.indexOf(departing);
+  const order = [...room.players.slice(index + 1), ...room.players.slice(0, index)]
+    .filter(p => !p.isBot);
+  return order.find(p => p.connected && !p.spectator) ?? order.find(p => p.connected) ?? order[0];
+}
+
+// If all humans disconnected there was no online successor. Hand the room
+// back to a seated human without displacing an already active host.
+function restoreHost(room, player) {
+  if (player.spectator || room.players.some(p => p.id === room.hostId && p.connected && !p.isBot)) return;
+  room.hostId = player.id;
+}
+
+function releaseTakeovers(room, game) {
+  if (!room.players.some(p => p.takeover)) return;
+  room.players = room.players.filter(p => !p.takeover);
+  game.onSeatsChanged?.(room);
+}
+
 export class PlatformManager {
   constructor(registry, options = {}) {
     this.registry = registry;
@@ -40,7 +62,7 @@ export class PlatformManager {
         this.onPrivateEvent(playerId, eventName, payload),
       emitRoom: (eventName, payload) => this.onRoomEvent(room, eventName, payload),
       finishGame: (winnerOrPayload) => this.finishGame(room, winnerOrPayload),
-      isRoomAlive: () => this.rooms.has(room.code)
+      isRoomAlive: () => this.rooms.get(room.code) === room
     };
   }
 
@@ -108,7 +130,7 @@ export class PlatformManager {
   }
 
   // ==================== SHARED ROOM & PLAYER LIFECYCLE ====================
-  createRoom(socketId, rawNickname, gameType = 'bomb_cat') {
+  createRoom(socketId, rawNickname, gameType = 'bomb_cat', browserSession = null) {
     const game = this.getGameModule(gameType);
     if (game.comingSoon) {
       throw new Error(`「${game.name}」即将上线，敬请期待！`);
@@ -129,6 +151,7 @@ export class PlatformManager {
       phase: 'LOBBY',
       hostId: null,
       players: [],
+      removed: { sockets: new Set(), tokens: new Set(), names: new Set(), sessions: new Set() },
       settings: defaultSettings,
       winnerId: null,
       winnerTeam: null,
@@ -147,6 +170,7 @@ export class PlatformManager {
     const player = {
       id: generateId('p'),
       token: generateId('tok'),
+      browserSession,
       socketId,
       nickname,
       avatar: this.pickAvatar(room),
@@ -173,7 +197,7 @@ export class PlatformManager {
     return { room, player, reconnected: false };
   }
 
-  joinRoom(socketId, rawRoomCode, rawNickname, sessionToken = null) {
+  joinRoom(socketId, rawRoomCode, rawNickname, sessionToken = null, browserSession = null) {
     const code = this.normalizeRoomCode(rawRoomCode);
     const nickname = this.normalizeNickname(rawNickname);
     const room = this.rooms.get(code);
@@ -182,25 +206,33 @@ export class PlatformManager {
     }
     const game = this.getGameModule(room);
 
-    // Seamless Reconnect by matching nickname
     const existing = room.players.find((p) => p.nickname === nickname);
+    const tokenMatches = Boolean(sessionToken && existing?.token === sessionToken && !existing.isBot);
+    const removed = room.removed;
+    // A valid different seat may share a browser (two tabs). A removed socket
+    // or revoked token cannot use even that exception.
+    if (removed.sockets.has(socketId) || removed.tokens.has(sessionToken) ||
+        (!tokenMatches && (removed.names.has(banName(nickname)) || removed.sessions.has(browserSession)))) {
+      throw new Error('你已被房主移出本房间，本房间内不能重新加入');
+    }
     if (existing) {
       if (existing.isBot) {
         throw new Error('该昵称已被电脑玩家占用，请换一个昵称');
       }
-      const tokenMatches = Boolean(sessionToken && existing.token === sessionToken);
       // A nickname alone must not grant access to another player's private state.
       if ((room.gameType === 'avalon' || game.requiresSeatToken) && room.status === 'playing' && !existing.spectator &&
           existing.socketId !== socketId && !tokenMatches) {
         throw new Error(`请在原标签页恢复${game.name}座位，或换一个昵称观战`);
       }
       if (!existing.connected || tokenMatches || existing.socketId === socketId) {
-        this.detachSocket(socketId);
+        if (existing.socketId !== socketId) this.detachSocket(socketId);
         if (existing.socketId && existing.socketId !== socketId) {
           this.socketToPlayer.delete(existing.socketId);
         }
         existing.socketId = socketId;
+        existing.browserSession = browserSession ?? existing.browserSession;
         existing.connected = true;
+        restoreHost(room, existing);
         game.onConnectionChange?.(room, existing, this.createGameContext(room));
         this.socketToPlayer.set(socketId, { roomCode: code, playerId: existing.id });
         this.addLog(room, `${existing.avatar} ${existing.nickname} 重连回到房间`, 'system');
@@ -220,6 +252,7 @@ export class PlatformManager {
     const player = {
       id: generateId('p'),
       token: generateId('tok'),
+      browserSession,
       socketId,
       nickname,
       avatar: this.pickAvatar(room),
@@ -233,6 +266,7 @@ export class PlatformManager {
     };
 
     room.players.push(player);
+    restoreHost(room, player);
     if (!isLateSpectator) game.onSeatsChanged?.(room);
     this.socketToPlayer.set(socketId, { roomCode: code, playerId: player.id });
     if (isLateSpectator) {
@@ -337,6 +371,7 @@ export class PlatformManager {
     if (player && player.socketId === socketId) {
       player.connected = false;
       player.socketId = null;
+      if (room.hostId === player.id) room.hostId = nextHost(room, player)?.id ?? player.id;
       this.getGameModule(room).onConnectionChange?.(room, player, this.createGameContext(room));
       this.addLog(room, `${player.avatar} ${player.nickname} 断开了连接`, 'warn');
       this.onBroadcast(room);
@@ -361,6 +396,15 @@ export class PlatformManager {
     if (room.status === 'playing' && !player.spectator) {
       player.connected = false;
       player.socketId = null;
+      if (room.hostId === player.id) {
+        const successor = nextHost(room, player);
+        if (!successor) {
+          this.clearAllTimers(room);
+          this.rooms.delete(room.code);
+          return;
+        }
+        room.hostId = successor.id;
+      }
       this.getGameModule(room).onConnectionChange?.(room, player, this.createGameContext(room));
       this.addLog(room, `${player.avatar} ${player.nickname} 暂时离开了牌桌`, 'warn');
       this.onBroadcast(room);
@@ -375,7 +419,7 @@ export class PlatformManager {
     const game = this.getGameModule(room);
 
     if (room.hostId !== player.id) {
-      throw new Error('只有房主可以踢出离线玩家');
+      throw new Error('只有当前房主可以移出玩家');
     }
     if (targetPlayerId === player.id) {
       throw new Error('不能踢出自己');
@@ -391,24 +435,31 @@ export class PlatformManager {
       }
       throw new Error('对局进行中无法踢出电脑玩家');
     }
-    if (target.connected) {
-      throw new Error('只能踢出处于离线状态的玩家');
+    if (target.socketId) {
+      this.onPrivateEvent(target.id, 'kicked', { message: '你已被房主移出房间' });
+      room.removed.sockets.add(target.socketId);
+      this.socketToPlayer.delete(target.socketId);
     }
-
+    if (target.browserSession) room.removed.sessions.add(target.browserSession);
+    room.removed.names.add(banName(target.nickname));
+    room.removed.tokens.add(target.token);
+    target.socketId = null;
+    target.token = null;
+    target.browserSession = null;
+    const log = target.nickname + '已被房主移出';
     if (room.status !== 'playing' || target.spectator) {
-      this.removePlayerRecord(
-        room,
-        target.id,
-        `房主踢出了离线玩家 ${target.nickname}`
-      );
+      this.removePlayerRecord(room, target.id, log);
       return;
     }
 
-    if (game.onPlayerKickedMidGame) {
-      game.onPlayerKickedMidGame(room, target, this.createGameContext(room));
-    } else {
-      this.removePlayerRecord(room, target.id, `👢 房主踢出了离线玩家 ${target.nickname}`);
-    }
+    // Do not rebuild the game or move the seat: the same id owns its private
+    // cards and any sealed action. A replacement is retired before the next deal.
+    target.isBot = true;
+    target.connected = true;
+    target.takeover = true;
+    this.addLog(room, log, 'system');
+    game.onBotTakeover?.(room, target, this.createGameContext(room));
+    this.broadcastAndSchedule(room);
   }
 
   removePlayerRecord(room, playerId, logText) {
@@ -416,6 +467,7 @@ export class PlatformManager {
     if (idx === -1) return;
     const game = this.getGameModule(room);
     const removed = room.players[idx];
+    const successor = room.hostId === playerId ? nextHost(room, removed) : null;
     if (removed.socketId) {
       this.socketToPlayer.delete(removed.socketId);
     }
@@ -447,18 +499,19 @@ export class PlatformManager {
     }
 
     if (room.hostId === removed.id) {
-      const nextHost = remainingHumans[0];
-      room.hostId = nextHost.id;
+      room.hostId = successor.id;
       this.addLog(
         room,
-        `${logText}，${nextHost.nickname} 成为新房主`,
+        `${logText}，${successor.nickname} 成为新房主`,
         'system'
       );
     } else {
       this.addLog(room, logText, 'system');
     }
 
-    if (room.status === 'finished' && room.players.length < game.minPlayers) {
+    if (room.status === 'finished' && room.players.filter(p => !p.takeover).length < game.minPlayers) {
+      releaseTakeovers(room, game);
+      room.players.forEach((p, i) => { p.seatIndex = i; p.spectator = false; });
       room.status = 'lobby';
       room.phase = 'LOBBY';
       room.winnerId = null;
@@ -474,7 +527,7 @@ export class PlatformManager {
     const room = this.rooms.get(binding.roomCode);
     if (!room) throw new Error('房间不存在');
     const player = room.players.find((p) => p.id === binding.playerId);
-    if (!player) throw new Error('玩家信息不存在');
+    if (!player || player.socketId !== socketId || player.isBot) throw new Error('玩家信息不存在');
     return { room, player };
   }
 
@@ -489,16 +542,22 @@ export class PlatformManager {
     if (room.status === 'playing') {
       throw new Error('对局已经在进行中');
     }
-    if (room.players.length < game.minPlayers) {
+    const nextPlayers = room.players.filter(p => !p.takeover);
+    if (nextPlayers.length < game.minPlayers) {
       throw new Error(
-        `至少需要 ${game.minPlayers} 名玩家才能开始【${game.name}】（当前 ${room.players.length} 人）`
+        `至少需要 ${game.minPlayers} 名玩家才能开始【${game.name}】（当前 ${nextPlayers.length} 人）`
       );
     }
-    if (room.players.length > game.maxPlayers) {
+    if (nextPlayers.length > game.maxPlayers) {
       throw new Error(`【${game.name}】最多支持 ${game.maxPlayers} 名玩家`);
     }
 
+    // Validate the complete assignment before entering play or changing any
+    // seat. A bad role plan must leave the lobby/previous result recoverable.
+    const ctx = this.createGameContext(room);
+    const plan = game.prepareStart?.({ ...room, players: nextPlayers }, ctx);
     this.clearAllTimers(room);
+    releaseTakeovers(room, game);
     room.status = 'playing';
     room.finishedAt = null;
     room.lastActivityAt = Date.now();
@@ -512,7 +571,7 @@ export class PlatformManager {
       p.spectator = false;
     });
 
-    game.startGame(room, this.createGameContext(room));
+    game.startGame(room, ctx, plan);
     this.broadcastAndSchedule(room);
     return room;
   }
@@ -524,6 +583,7 @@ export class PlatformManager {
       throw new Error('只能在游戏结束后返回等待室');
     }
     this.clearAllTimers(room);
+    releaseTakeovers(room, game);
     room.status = 'lobby';
     room.phase = 'LOBBY';
     room.winnerId = null;

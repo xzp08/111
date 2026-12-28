@@ -79,7 +79,12 @@ export function repay(p, amount) {
 export function validateBet(p, amount, options) {
   if (amount === 'spectate') return demand(p.chips === 0, '仍有筹码，请选择下注');
   if (amount === 'all') return demand(p.chips > 0, '请先借款或选择观战');
-  demand(options.includes(amount) && amount <= p.chips, '请选择本轮可用的下注档位');
+  demand(Number.isSafeInteger(amount), '下注金额必须为安全整数');
+  const minimum = options[0];
+  demand(p.chips > 0, '筹码为零，请先借款或选择观战');
+  demand(p.chips >= minimum, '余额不足本轮最低下注，只能梭哈剩余筹码');
+  demand(amount >= minimum, '本轮最低下注为 ' + minimum + ' 筹码');
+  demand(amount <= p.chips, '下注金额不能超过当前筹码');
 }
 
 export function revealBet(p, amount) {

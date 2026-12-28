@@ -409,7 +409,7 @@ test('all broke and refusing loans cannot stall the remaining rounds', () => {
 
 test('input validation, repeated actions and wrong-phase attempts cannot alter a locked bet', () => {
   const { bet, act, choose, until, view, room, m } = setup(3);
-  for (const bad of [0, -10, 15, null, {}, '50', 11.5, 'spectate', Infinity]) assert.throws(() => bet(0,bad));
+  for (const bad of [0, -10, 9, null, {}, '50', 11.5, 'spectate', Infinity]) assert.throws(() => bet(0,bad));
   assert.throws(() => act(1,'use_trick',{cardId:'trick-0'}));
   assert.throws(() => act(1,'debug_action',{deck:[]}));
   bet(0,30);
@@ -427,6 +427,113 @@ test('input validation, repeated actions and wrong-phase attempts cannot alter a
   assert.throws(() => m.dispatchGameAction(other.socketId,'decide',{turnId:view(1).turnId, choice:'stop'}));
   assert.equal(view(3).self,null);
 });
+
+test('custom bets enforce integer, minimum, available chips and short stacks without clamping', () => {
+  for (const minimum of [10,20]) {
+    const {s,view,bet,room,seats,full}=setup(4);
+    if (minimum===20) { s.round=8; s.betOptions=[20,30,50]; }
+    for (const bad of [10.1,'37',null,false,Number.NaN,Number.MAX_SAFE_INTEGER+1,{},[20]]) {
+      assert.throws(()=>bet(0,bad),/整数/);
+    }
+    assert.throws(()=>bet(0,minimum-1),new RegExp('最低下注为 '+minimum));
+    assert.throws(()=>bet(0,101),/不能超过当前筹码/);
+    assert.equal(view(0).self.pending,null);
+    assert.equal(view(0).submittedCount,0);
+    seats[3].chips=minimum-1;
+    for (const amount of [minimum-1,1,minimum]) assert.throws(()=>bet(3,amount),/只能梭哈/);
+    const before=publicSnapshot(full(2));
+    bet(0,37);
+    assert.equal(view(0).self.pending,37);
+    assert.throws(()=>bet(0,25),/不可再次提交/);
+    bet(1,100);
+    bet(3,'all');
+    assert.equal(view(2).submittedCount,3);
+    for(const i of [0,1,2,3]) {
+      checkPacket(full(i));
+      assert.deepEqual(publicSnapshot(full(i)),before);
+    }
+    assert.equal(view(2).self.pending,null);
+    bet(2,minimum);
+    assert.equal(room.phase,'BET_REVEAL');
+    for(const i of [0,1,2,3]) {
+      assert.deepEqual(view(i).seats.map(seat=>seat.bet),[37,100,minimum,minimum-1]);
+      assert.deepEqual(view(i).seats.map(seat=>seat.chips),[63,0,100-minimum,0]);
+      assert.deepEqual(view(i).seats.map(seat=>seat.allIn),[false,true,false,true]);
+    }
+  }
+});
+
+test('sealing different integers on different seats gives identical observer payloads and logs', () => {
+  const {s,full,id,bet,view,m,room,events,privateEvents}=setup(7);
+  m.joinRoom('spectator',room.code,'看客');
+  const base=publicSnapshot(full(7));
+  for (let i=0;i<6;i++) {
+    bet(i,37+i);
+    for(let j=0;j<=7;j++) {
+      const v=full(j);
+      assert.deepEqual(publicSnapshot(v),base);
+      assert.equal(v.tavern.submittedCount,i+1);
+      if (j<7) assert.equal(v.tavern.self.pending,j<=i?37+j:null);
+      else assert.equal(v.tavern.self,null);
+      checkPacket(v);
+    }
+  }
+  const original=structuredClone(full(7));
+  s.pending.set(id(2),69);
+  assert.deepEqual(full(7),original);
+  assert.equal(view(2).self.pending,69);
+  assert.equal(events.length+privateEvents.length,0);
+});
+
+for (const phase of ['BET','DECIDE']) for (const locked of [true,false]) {
+  test('tavern takeover through eight rounds: ' + phase + (locked ? ' already sealed':' bot submits'),()=>{
+    const {m,room,view,full,s,seats,id,act,bet,choose,until,clock,deal,privateEvents,events}=setup(2);
+    deal([10,7,6]);
+    seats[1].chips=0;
+    act(1,'borrow');
+    if (phase==='DECIDE') {
+      bet(0,20); bet(1,37);
+      until('DECIDE');
+      if (locked) choose(1,'continue');
+    } else if (locked) bet(1,37);
+    const before=structuredClone(view(1).self);
+    const other=structuredClone(view(0)), target=id(1), deadline=s.deadlineAt;
+    assert.equal(before.debt,60);
+    assert.equal(before.chips,phase==='BET'?50:13);
+    assert.equal(before.tricks.length,2);
+    m.kickPlayer('s0',target);
+    assert(room.players[1].isBot);
+    assert.equal(s.deadlineAt,deadline);
+    assert.deepEqual(view(1).self,before);
+    assert.deepEqual(view(0),other);
+    assert.throws(()=>m.dispatchGameAction('s1','bet',{turnId:s.turnId,amount:'all'}));
+    assert.equal(privateEvents.at(-1).name,'kicked');
+    clock.tick(4000);
+    assert.equal(room.phase,phase);
+    assert.equal(view(0).submittedCount,1);
+    checkPacket(full(0));
+    const pending=view(1).self.pending;
+    assert.notEqual(pending,null);
+    if(locked) assert.equal(pending,phase==='BET'?37:'continue');
+    if (phase==='BET') {
+      bet(0,10);
+      if(locked) assert.equal(view(0).seats[1].bet,37);
+    } else {
+      choose(0,'stop');
+      if(locked) assert.equal(s.reveals[0].choices[1].choice,'continue');
+    }
+    clock.tick(600000);
+    assert.equal(room.status,'finished');
+    assert.equal(s.round,8);
+    assert.equal(s.standings.length,2);
+    assert.equal(events.filter(e=>e.name==='game_over').length,1);
+    assert.equal(clock.jobs.size,0);
+    m.returnToLobby('s0');
+    assert.equal(room.players.length,1);
+    assert(!room.players.some(p=>p.id===target));
+    assert.throws(()=>m.joinRoom('back',room.code,'客人1'),/移出/);
+  });
+}
 
 test('bots use public remaining counts, thresholds, risk-adjusted stakes and private peek only', () => {
   const { view, id } = setup();
@@ -646,7 +753,7 @@ test('Socket.IO: two clients and spectator, sealed choices, private loan and pee
     const counts = [b.count,watch.count];
     await move(a,'borrow');
     assert.deepEqual([b.count,watch.count],counts);
-    await move(a,'bet',{amount:10});
+    await move(a,'bet',{amount:37});
     await wait(() => [b,watch].every(p => p.state.tavern.submittedCount === 1));
     assert.deepEqual(publicSnapshot(b.state),preLoan);
     assert.deepEqual(publicSnapshot(watch.state),preLoan);
@@ -656,13 +763,14 @@ test('Socket.IO: two clients and spectator, sealed choices, private loan and pee
     const own = a.state.tavern.self;
     assert.equal(own.chips,50);
     assert.equal(own.debt,60);
-    assert.equal(own.pending,10);
+    assert.equal(own.pending,37);
     assert.deepEqual(own.tricks,tricks('follow'));
     assert.equal(a.state.phase,'BET');
     assert.equal(b.state.tavern.seats[0].chips,0);
     await move(b,'bet',{amount:10});
     await atPhase('BET_REVEAL');
-    assert.equal(watch.state.tavern.seats[0].chips,40);
+    assert.equal(watch.state.tavern.seats[0].chips,13);
+    assert.equal(watch.state.tavern.seats[0].bet,37);
     assert.equal(watch.state.tavern.seats[0].debt,60);
     // A disconnected player must not hold up the clock.
     b.socket.disconnect();
