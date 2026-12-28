@@ -232,7 +232,8 @@ export class PlatformManager {
         throw new Error('该昵称已被电脑玩家占用，请换一个昵称');
       }
       // A nickname alone must not grant access to another player's private state.
-      if ((room.gameType === 'avalon' || game.requiresSeatToken) && room.status === 'playing' && !existing.spectator &&
+      const hasPrivateState = room.status === 'playing' || (game.protectFinishedSeat && room.status === 'finished');
+      if ((room.gameType === 'avalon' || game.requiresSeatToken) && hasPrivateState && !existing.spectator &&
           existing.socketId !== socketId && !tokenMatches) {
         throw new Error(`请在原标签页恢复${game.name}座位，或换一个昵称观战`);
       }

@@ -7,6 +7,7 @@ import { banquetBellModule } from './games/banquetBell/module.js';
 import { createSixthBarrelModule } from './games/sixthBarrel/module.js';
 import { midnightModule } from './games/midnightTestimony/module.js';
 import { createTavernModule } from './games/allInTavern/module.js';
+import { kingdomsModule } from './games/threeKingdoms/module.js';
 
 export function createDefaultRegistry(options = {}) {
   const registry = new GameRegistry();
@@ -17,6 +18,7 @@ export function createDefaultRegistry(options = {}) {
   registry.register(createSixthBarrelModule(options));
   registry.register(midnightModule);
   registry.register(createTavernModule(options));
+  registry.register(kingdomsModule);
   return registry;
 }
 
