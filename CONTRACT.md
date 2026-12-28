@@ -6,13 +6,14 @@
 
 ---
 
-## 1. HTTP 接口（5 个 GET 端点）
+## 1. HTTP 接口（6 个 GET 端点）
 
 | 方法与路径 | 说明 | 响应数据结构 |
 | :--- | :--- | :--- |
 | `GET /health` | 健康检查 | `{ ok: true, status: "ok", uptimeSec: number, rooms: number, games: string[] }` |
 | `GET /api/health` | 健康检查别名 | 同 `GET /health` |
 | `GET /api/games` | 获取平台游戏目录与共享表情/短语 | `{ games: PublicGameMeta[], emotes: string[], phrases: string[] }` |
+| `GET /api/three-kingdoms` | 三国风云公开图鉴 | `{roles,distributions,generals,cards}`，字段见 §5.9 |
 | `GET /api/cards` | 获取拆弹猫卡牌元数据（兼容端点） | `{ cards: Record<string, CardDef>, requestableTypes: string[], phrases: string[] }` |
 | `GET /api/qr?code=<6位房间码>` | 生成房间邀请链接的 SVG 二维码 | `Content-Type: image/svg+xml`；响应头含 `X-Invite-Url` |
 
@@ -39,7 +40,7 @@
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" \| "midnight_testimony" \| "all_in_tavern" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
+| 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" \| "midnight_testimony" \| "all_in_tavern" \| "three_kingdoms" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
 | 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会、第六桶、午夜证词和全押酒馆对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
@@ -71,6 +72,7 @@
 | `sixth_barrel` | `mode` 取 `single`（默认单局）或 `series`（66 分连赛），`botDifficulty` 取 `easy`、`normal`（默认）或 `hard` | `{ mode, botDifficulty }` |
 | `banquet_bell` | `botDifficulty` 为 `easy`、`normal`（默认）或 `hard`，仅房主在等待室可改 | `{ botDifficulty }` |
 | `midnight_testimony` | 房主在等待室配置验尸官、讨论秒数、禁言提示，字段见 5.7 | `{ coronerId, discussionSeconds, muteMode }` |
+| `three_kingdoms` | 无额外设置 | `{}` |
 | `all_in_tavern` | `botStyle` 为 mixed（默认混合）、cautious（保守）、wild（疯狗）、analyst（算计） | `{ botStyle }` |
 
 ### 3.2 统一游戏动作路由（1 个）
@@ -268,7 +270,7 @@ type Seat = {
   alive: boolean, spectator: boolean, isBot: boolean, isHost: boolean
 }
 type RoomBase = {
-  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell' | 'sixth_barrel' | 'midnight_testimony' | 'all_in_tavern',
+  code: string, gameType: 'bomb_cat' | 'avalon' | 'freak_games' | 'banquet_bell' | 'sixth_barrel' | 'midnight_testimony' | 'all_in_tavern' | 'three_kingdoms',
   gameName: string, gameIcon: string, themeClass: string,
   status: 'lobby' | 'playing' | 'finished', phase: string, roundNumber: number,
   hostId: string, winnerId: string | null,
@@ -484,3 +486,37 @@ type RoomBase = {
 2. 从 ≤16、17、18、19、20 到 21 点依次返还 0.6、1.3、1.6、2、3、5 倍，含本金。≤16 点在所有事件下都只返 0.6 倍。双倍之夜仅将 17–21 点的盈利翻倍，含本金倍率为 1 + (基础倍率 − 1) × 2，对应 1.6、2.2、3、5、9 倍。绝地翻盘仅在 17–21 点为开局筹码最少者加 1 倍，并列最低者均享受，对应 2.3、2.6、3、4、6 倍。先算完整倍率再乘下注额，最后仅向下取整一次。爆掉仍按第 3 条处理。第 8 轮固定双倍之夜。红运当头每次翻红给翻牌前仍在场者即时加 5，含起手与爆牌。每轮末有债务加 5，借贷狂欢当轮借款者免该次加息，债务本金规则不变。
 3. peek 偷看只见点数，swap 换牌与剩余其他实体牌随机交换，可能同点。insurance 保险和保险之夜各使爆掉损失减半，两者叠加返还下注的 3/4，返还向下取整。follow 跟风按所有自然收手者中本轮原始收益最高者的点数（含自己），用自己下注和倍率结算，自己爆掉也有效。只计算一次，避免相互复制，收益相同时取较高点数，无人收手则维持原结果。pressure 逼宫指定另一名在场者追加 min(10,可用余额)，无可加筹码时拒绝且不耗牌。
 4. 破产拒借者本局持续观战，可每轮下幽灵注猜最终 profit 最高的参赌座位，猜中只得徽章。终局按 net 降序，同分共享名次，后续名次顺延（1、1、3）。重开全部重置。
+
+### 5.9 三国风云（three_kingdoms）
+
+5–8 席。沿用 create_room、join_room、add_bot、remove_bot、kick_player、start_game、game_action、send_emote、leave_room、rematch、return_to_lobby、room_state、kicked 与 game_over。无新增 Socket 事件。使用原昵称和 token 恢复局内座位。局内移出由电脑接管原座位、身份、武将、装备、手牌与当前操作窗口，原截止时间不延长。等待室无额外设置。
+
+**静态图鉴** `GET /api/three-kingdoms` 返回 `{roles, distributions, generals, cards}`。roles 是身份 ID 到中文名的映射。distributions 以人数字符串为键，值是四种身份的数量对象。generals 是 `[{id,name,hp,skill:{name,timing,limit,description}}]`。cards 是 `[{type,name,kind,count,description,slot?,range?}]`。kind 为 basic、trick、delay、equipment，slot 为 weapon、armor、offHorse、defHorse，range 为武器范围。无房间状态、牌实例或牌序。
+
+**客户端动作** 均发 `game_action`，附 `{turnId,action,...参数}`。取最新 `threeKingdoms.turnId`。服务端按身份、时机、手牌、存活、距离和次数生成每人专属 `self.legal`，每项均是可直接回传的动作对象（另附 turnId，弃牌另附 cardIds）。不可用、过期或非法动作只回 `{ok:false,error}`，不代改。成功只回 `{ok:true}`。
+
+| action | 参数 | 适用阶段与说明 |
+|---|---|---|
+| choose_general | generalId | SELECT_GENERAL，仅当前选将者，从本人的 3 个候选 ID 选 1 个 |
+| play_card | cardId，按 legal 组合带 targetId、victimId 或 zone | PLAY，cardId 为本人当前手牌 ID。借刀的 targetId 为持武器者、victimId 为被要求攻击的人。顺手和拆桥可选择 hand、武器/防具/马的槽位或已明置的延时锦囊类型，hand 由服务端随机选，禁止指定他人手牌 |
+| end_play | 无 | PLAY，停止主动出牌 |
+| respond | cardId | COUNTER 打无懈，RESPOND 打闪或杀，DYING 出桃或濒死者自用酒 |
+| shed_equipment | zone | RESPOND 水淹时弃掉指定已装备槽位的牌 |
+| pass | 无 | COUNTER 只放弃本人本次无懈机会，RESPOND 放弃应答，DYING 轮到下一名求桃对象 |
+| take_card | cardId | HARVEST 选择公开的五谷牌 |
+| discard | cardIds | DISCARD，恰好 self.discardCount 张不同的本人手牌 ID |
+
+**room_state.threeKingdoms** 等待室为 null。其余阶段为以下对象，外层 phase 为当前阶段，currentPlayerId 是本回合主人（选将和结算为 null），serverNow 为毫秒。
+
+- turnId 每次进入新的操作窗口都改变，deadlineAt 截止毫秒，终局为 null。turnNumber 从主公第一回合的 1 起递增。lordId 为公开主公，activeId 是回合主人。actorId 是当前应操作座位或 null，COUNTER 无单一 actorId。
+- seats 按原座次排列，每项为 `{playerId,alive,role,generalId,hp,maxHp,handCount,range,equipment,delays}`。未选将时 generalId 为 null，体力为 0。role 仅公开主公及已死亡者，未公开为 null。equipment 四个槽位为 Card 或 null，delays 为 Card[]。Card 为 `{id,type,suit,rank}`，suit 为 spade、heart、club、diamond，rank 为 1–13。id 是随机实例标识，与牌序无关。
+- distances 为 `{[来源玩家ID]:{[目标玩家ID]:距离}}`，只有不同存活座位。drawCount 与 discardCount 为牌堆和弃牌堆数量。market 为五谷当前公开的 Card[]。
+- attackUsed、attackLimit 是当前回合已用和允许的主动杀次数，wine 为已蓄酒布尔值。prompt 为公开的 `{reason,sourceId,targetId,cardType}`，无关值为 null。reason 为 slash、arrows、duel、borrow、flood、counter、rescue 或 null。COUNTER 仅公开 submittedCount 与 requiredCount，其余阶段这两个数为 0。
+- events 为最近 32 条公开事件 `{seq,type,playerId,targetId,text,amount?,cardType?,suit?,rank?}`，按 seq 去重。仅公开场上动作、判定与结果，不附隐藏手牌、私有候选、私下放弃状态或牌堆。死亡时身份公开。winnerTeam 终局为 court、rebels 或 spy，此前 null。game_over 发 `{winnerId:null,winnerTeam,reason}`，reason 为 lord_fallen、last_spy 或 court_safe。
+- self 为本人 `{role,hand:Card[],candidates:string[],legal:Action[],discardCount,passed,won}`，观众为 null。candidates 只向正在选将者提供。passed 仅表示本人已放弃本次无懈。won 为本人阵营是否获胜，结算前 null。存活者的其他隐藏身份、其他人的手牌和未洗出牌的顺序，即使终局也不提供。
+
+**选将与回合** 主公 lord、忠臣 loyalist、反贼 rebel、内奸 spy 的人数依次为 5 人 1/1/2/1，6 人 1/1/3/1，7 人 1/2/3/1，8 人 1/2/4/1。主公先选，其余顺时针从未被选走的武将中各自随机三选一。每人 30 秒，超时随机选其一。主公体力上限和初始体力均加 1。每人起手 4 张，主公先行。
+
+PREPARE → JUDGE → DRAW（摸 2）→ PLAY（每次操作 40 秒，超时结束出牌）→ DISCARD（手牌数降至当前体力，20 秒超时随机弃足）→ END。自动阶段由服务器推进。按放入顺序判定延时牌。COUNTER 6 秒，所有存活者都可响应，首次合法无懈取消整张锦囊，不连锁反制。全员放弃或到时生效。RESPOND 与 DYING 各 10 秒，超时放弃。HARVEST 每席 10 秒，超时取第一张。死亡打断死者自己的剩余回合，其他已经发出的效果按存活情况继续。
+
+**伤害与胜负** 距离取存活座位环上两向较短者，来源进攻马 −1，目标防御马 +1，下限 1。无武器范围 1。标准每回合 1 次主动杀，装备可调整。体力不大于 0 时从濒死者本人开始顺位求救，同一座位可连续救至正体力或放弃。死亡公开身份并清空其牌。击杀反贼摸 3，主公击杀忠臣弃光手牌与装备。主公死亡时，若仅内奸存活则内奸胜，否则反贼胜。主公存活且反贼和内奸全灭则主忠胜。详见服务端静态图鉴的装备、延时锦囊和武将交互说明。
