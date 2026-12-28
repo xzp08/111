@@ -119,12 +119,16 @@ test('a ban belongs to a room instance, even if the same room code is reused',()
   assert(m.joinRoom('guest',next.code,'乙',null,'browser-a').player);
 });
 
-test('sequential host transfer skips bots, rotates after a disconnect, and clears a bots-only room',()=>{
+test('sequential host transfer skips bots, rotates after a disconnect, and clears a bots-only room',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
   const m=new GameManager();
   const {room,player:a}=m.createRoom('a','甲',tavern);
   m.addBot('a');
   const b=m.joinRoom('b',room.code,'乙').player, c=m.joinRoom('c',room.code,'丙').player;
   m.handleDisconnect('a');
+  t.mock.timers.tick(59999);
+  assert.equal(room.hostId,a.id);
+  t.mock.timers.tick(1);
   assert.equal(room.hostId,b.id);
   m.joinRoom('again',room.code,a.nickname,a.token);
   assert.throws(()=>m.kickPlayer('again',b.id),/房主/);
@@ -135,6 +139,43 @@ test('sequential host transfer skips bots, rotates after a disconnect, and clear
   m.leaveRoom('again');
   assert.equal(m.rooms.size,0);
   assert.equal(m.socketToPlayer.size,0);
+});
+
+test('brief disconnect preserves host rights and explicit leave immediately transfers them',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const m=new GameManager();
+  const {room,player:a}=m.createRoom('a','甲',tavern);
+  const b=m.joinRoom('b',room.code,'乙').player;
+  m.handleDisconnect('a');
+  t.mock.timers.tick(59999);
+  assert.equal(room.hostId,a.id);
+  assert.throws(()=>m.kickPlayer('b',a.id),/房主/);
+  m.joinRoom('newA',room.code,a.nickname,a.token);
+  t.mock.timers.tick(60000);
+  assert.equal(room.hostId,a.id);
+  assert.equal(room.hostTimer,null);
+  m.leaveRoom('newA');
+  assert.equal(room.hostId,b.id);
+});
+
+test('host grace survives game settlement and is cancelled when the room expires',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const m=new GameManager({finishedRoomTtlMs:1000});
+  const {room,player:a}=m.createRoom('a','甲',tavern);
+  const b=m.joinRoom('b',room.code,'乙').player;
+  m.startGame('a');
+  m.handleDisconnect('a');
+  m.finishGame(room,{winnerTeam:'champion'});
+  assert.equal(room.hostId,a.id);
+  t.mock.timers.tick(60000);
+  assert.equal(room.hostId,b.id);
+  m.joinRoom('newA',room.code,a.nickname,a.token);
+  m.handleDisconnect('b');
+  assert.notEqual(room.hostTimer,null);
+  assert.equal(m.sweepStaleRooms(room.finishedAt+1000),1);
+  assert.equal(room.hostTimer,null);
+  t.mock.timers.tick(60000);
+  assert.equal(m.rooms.size,0);
 });
 
 test('first seated human to resume after a total disconnect gets the offline host rights',()=>{

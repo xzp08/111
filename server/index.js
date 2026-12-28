@@ -164,6 +164,7 @@ export function createGameServer(options = {}) {
     registry,
     nopeWindowMs: options.nopeWindowMs ?? Number(process.env.NOPE_WINDOW_MS || 5000),
     defuseTimeoutMs: options.defuseTimeoutMs ?? Number(process.env.DEFUSE_TIMEOUT_MS || 20000),
+    disconnectTimeoutMs: options.disconnectTimeoutMs ?? Number(process.env.DISCONNECT_TIMEOUT_MS || 60000),
     turnTimeoutMs:
       options.turnTimeoutMs ??
       options.disconnectTimeoutMs ??

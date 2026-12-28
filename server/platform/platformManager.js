@@ -17,10 +17,17 @@ function nextHost(room, departing) {
   return order.find(p => p.connected && !p.spectator) ?? order.find(p => p.connected) ?? order[0];
 }
 
+function cancelHostTransfer(room) {
+  if (room.hostTimer == null) return;
+  clearTimeout(room.hostTimer);
+  room.hostTimer = null;
+}
+
 // If all humans disconnected there was no online successor. Hand the room
 // back to a seated human without displacing an already active host.
 function restoreHost(room, player) {
-  if (player.spectator || room.players.some(p => p.id === room.hostId && p.connected && !p.isBot)) return;
+  if (player.id === room.hostId) return cancelHostTransfer(room);
+  if (player.spectator || room.hostTimer != null || room.players.some(p => p.id === room.hostId && p.connected && !p.isBot)) return;
   room.hostId = player.id;
 }
 
@@ -114,6 +121,11 @@ export class PlatformManager {
   }
 
   clearAllTimers(room) {
+    cancelHostTransfer(room);
+    this.clearGameTimers(room);
+  }
+
+  clearGameTimers(room) {
     const mod = this.registry.get(room.gameType);
     if (mod?.clearTimers) {
       mod.clearTimers(room);
@@ -361,6 +373,25 @@ export class PlatformManager {
     return result;
   }
 
+  // A dropped connection (including refresh) is not an explicit leave_room.
+  // Keep this room timer independent of phase changes and game settlement.
+  deferHostTransfer(room, player) {
+    if (!room.players.some(p => !p.isBot && p.connected)) return cancelHostTransfer(room);
+    if (player.id !== room.hostId) return;
+    cancelHostTransfer(room);
+    const timer = setTimeout(() => {
+      if (room.hostTimer !== timer || this.rooms.get(room.code) !== room) return;
+      room.hostTimer = null;
+      if (player.connected || room.hostId !== player.id) return;
+      const successor = nextHost(room, player);
+      if (!successor?.connected) return;
+      room.hostId = successor.id;
+      this.onBroadcast(room);
+    }, this.options.disconnectTimeoutMs ?? 60000);
+    timer.unref?.();
+    room.hostTimer = timer;
+  }
+
   detachSocket(socketId) {
     const binding = this.socketToPlayer.get(socketId);
     if (!binding) return;
@@ -371,7 +402,7 @@ export class PlatformManager {
     if (player && player.socketId === socketId) {
       player.connected = false;
       player.socketId = null;
-      if (room.hostId === player.id) room.hostId = nextHost(room, player)?.id ?? player.id;
+      this.deferHostTransfer(room, player);
       this.getGameModule(room).onConnectionChange?.(room, player, this.createGameContext(room));
       this.addLog(room, `${player.avatar} ${player.nickname} 断开了连接`, 'warn');
       this.onBroadcast(room);
@@ -405,6 +436,7 @@ export class PlatformManager {
         }
         room.hostId = successor.id;
       }
+      if (!room.players.some(p => !p.isBot && p.connected)) cancelHostTransfer(room);
       this.getGameModule(room).onConnectionChange?.(room, player, this.createGameContext(room));
       this.addLog(room, `${player.avatar} ${player.nickname} 暂时离开了牌桌`, 'warn');
       this.onBroadcast(room);
@@ -493,6 +525,7 @@ export class PlatformManager {
       return;
     }
 
+    if (!remainingHumans.some(p => p.connected)) cancelHostTransfer(room);
     if (currentId) {
       const nextCurIdx = room.players.findIndex((p) => p.id === currentId);
       if (nextCurIdx !== -1) room.currentPlayerIndex = nextCurIdx;
@@ -556,7 +589,7 @@ export class PlatformManager {
     // seat. A bad role plan must leave the lobby/previous result recoverable.
     const ctx = this.createGameContext(room);
     const plan = game.prepareStart?.({ ...room, players: nextPlayers }, ctx);
-    this.clearAllTimers(room);
+    this.clearGameTimers(room);
     releaseTakeovers(room, game);
     room.status = 'playing';
     room.finishedAt = null;
@@ -582,7 +615,7 @@ export class PlatformManager {
     if (room.status !== 'finished') {
       throw new Error('只能在游戏结束后返回等待室');
     }
-    this.clearAllTimers(room);
+    this.clearGameTimers(room);
     releaseTakeovers(room, game);
     room.status = 'lobby';
     room.phase = 'LOBBY';
@@ -603,7 +636,7 @@ export class PlatformManager {
   }
 
   finishGame(room, outcome) {
-    this.clearAllTimers(room);
+    this.clearGameTimers(room);
     room.status = 'finished';
     room.phase = 'GAME_OVER';
     room.finishedAt = Date.now();
