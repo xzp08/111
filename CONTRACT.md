@@ -41,7 +41,7 @@
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
 | 1 | `create_room` | `{ nickname: string, gameType?: "bomb_cat" \| "avalon" \| "freak_games" \| "banquet_bell" \| "sixth_barrel" \| "midnight_testimony" \| "all_in_tavern" \| "three_kingdoms" }` | `{ roomCode, gameType, playerId, token, nickname }` | 创建房间（默认 `bomb_cat`） |
-| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会、第六桶、午夜证词和全押酒馆对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。新昵称观战和其他游戏不变 |
+| 2 | `join_room` | `{ roomCode: string, nickname: string, token?: string }` | `{ roomCode, gameType, playerId, token, nickname, reconnected: boolean }` | 加入房间或重连。圆桌骑士、怪咖运动会、第六桶、午夜证词和全押酒馆对局进行中，换连接恢复已入座玩家时必须带该座位原 token，否则仅收到失败回执。三国风云的在局和结算座位均有此保护。新昵称观战和其他游戏不变 |
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
 | 5 | `update_settings` | 按下表直接提交设置补丁 | `{ settings }` | 房主在等待室修改房间设置 |
@@ -81,11 +81,11 @@
 | :-: | :--- | :--- | :--- | :--- |
 | 12 | `game_action` | `{ action: string, ...params }` | 见下方各动作 | 按房间当前游戏模块路由至 `game.handleAction` |
 
-**F. 午夜证词** 的六个动作见 5.7。**G. 全押酒馆** 的六个动作、权限和返回值见 5.8。
+**F. 午夜证词** 的六个动作见 5.7。**G. 全押酒馆** 的六个动作、权限和返回值见 5.8。**H. 三国风云** 的八个动作及窗口约束见 5.9。
 
 #### 游戏动作参数
 
-参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。各游戏以本节及 §5.7 / §5.8 的动作清单为准。除特别注明外，成功 Ack 只有 `ok`。
+参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。各游戏以本节及 §5.7 / §5.8 / §5.9 的动作清单为准。除特别注明外，成功 Ack 只有 `ok`。
 
 **A. 拆弹猫（`bomb_cat`，8 个）**
 - `play_cards`：`{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }`
@@ -262,7 +262,7 @@
 
 ### 5.1 平台基础字段（所有游戏共有）
 
-以下用 TypeScript 记法说明共有字段。每次推送将本局游戏的第 5.2 至 5.8 节对应的字段合并到顶层。玩家仅收到自己的视角。
+以下用 TypeScript 记法说明共有字段。每次推送将本局游戏的第 5.2 至 5.9 节对应的字段合并到顶层。玩家仅收到自己的视角。
 
 ```ts
 type Seat = {
@@ -274,7 +274,7 @@ type RoomBase = {
   gameName: string, gameIcon: string, themeClass: string,
   status: 'lobby' | 'playing' | 'finished', phase: string, roundNumber: number,
   hostId: string, winnerId: string | null,
-  winnerTeam: 'good' | 'evil' | 'champion' | null,
+  winnerTeam: 'good' | 'evil' | 'champion' | 'investigators' | 'killers' | 'court' | 'rebels' | 'spy' | null,
   minPlayers: number, maxPlayers: number, supportsBots: boolean, supportsDebug: boolean,
   settings: Record<string, string | number | boolean>,  // 键见 3.1
   settingsSchema: { key: string, label: string,
@@ -489,7 +489,7 @@ type RoomBase = {
 
 ### 5.9 三国风云（three_kingdoms）
 
-5–8 席。沿用 create_room、join_room、add_bot、remove_bot、kick_player、start_game、game_action、send_emote、leave_room、rematch、return_to_lobby、room_state、kicked 与 game_over。无新增 Socket 事件。使用原昵称和 token 恢复局内座位。局内移出由电脑接管原座位、身份、武将、装备、手牌与当前操作窗口，原截止时间不延长。等待室无额外设置。
+5–8 席。沿用 create_room、join_room、add_bot、remove_bot、kick_player、start_game、game_action、send_emote、leave_room、rematch、return_to_lobby、room_state、kicked 与 game_over。无新增 Socket 事件。对局中及结算后均须使用原昵称和 token 恢复原参赛座位。局内移出由电脑接管原座位、身份、武将、装备、手牌与当前操作窗口，原截止时间不延长。等待室无额外设置。主动回大厅或结算后因人数不足自动回大厅，均清空本局手牌、阵亡状态与私有视角。
 
 **静态图鉴** `GET /api/three-kingdoms` 返回 `{roles, distributions, generals, cards}`。roles 是身份 ID 到中文名的映射。distributions 以人数字符串为键，值是四种身份的数量对象。generals 是 `[{id,name,hp,skill:{name,timing,limit,description}}]`。cards 是 `[{type,name,kind,count,description,slot?,range?}]`。kind 为 basic、trick、delay、equipment，slot 为 weapon、armor、offHorse、defHorse，range 为武器范围。无房间状态、牌实例或牌序。
 
@@ -512,7 +512,7 @@ type RoomBase = {
 - seats 按原座次排列，每项为 `{playerId,alive,role,generalId,hp,maxHp,handCount,range,equipment,delays}`。未选将时 generalId 为 null，体力为 0。role 仅公开主公及已死亡者，未公开为 null。equipment 四个槽位为 Card 或 null，delays 为 Card[]。Card 为 `{id,type,suit,rank}`，suit 为 spade、heart、club、diamond，rank 为 1–13。id 是随机实例标识，与牌序无关。
 - distances 为 `{[来源玩家ID]:{[目标玩家ID]:距离}}`，只有不同存活座位。drawCount 与 discardCount 为牌堆和弃牌堆数量。market 为五谷当前公开的 Card[]。
 - attackUsed、attackLimit 是当前回合已用和允许的主动杀次数，wine 为已蓄酒布尔值。prompt 为公开的 `{reason,sourceId,targetId,cardType}`，无关值为 null。reason 为 slash、arrows、duel、borrow、flood、counter、rescue 或 null。COUNTER 仅公开 submittedCount 与 requiredCount，其余阶段这两个数为 0。
-- events 为最近 32 条公开事件 `{seq,type,playerId,targetId,text,amount?,cardType?,suit?,rank?}`，按 seq 去重。仅公开场上动作、判定与结果，不附隐藏手牌、私有候选、私下放弃状态或牌堆。死亡时身份公开。winnerTeam 终局为 court、rebels 或 spy，此前 null。game_over 发 `{winnerId:null,winnerTeam,reason}`，reason 为 lord_fallen、last_spy 或 court_safe。
+- events 为最近 32 条公开事件 `{seq,type,playerId,targetId,text,amount?,cardType?,suit?,rank?,victimId?,zone?}`，按房间内 `(roundNumber,seq)` 去重。type 为 general、turn、play、respond、cancel、judge、skip、skill、armor、weapon、transfer、harvest、discard、damage、heal、dying、death、reward、penalty。play 的借刀附 victimId，顺手和拆桥附 zone（暗牌只有 hand）。judge 的 cardType、suit、rank 为公开判定牌。仅公开场上动作、判定与结果，不附隐藏手牌、私有候选、私下放弃状态或牌堆。死亡时身份公开。winnerTeam 终局为 court、rebels 或 spy，此前 null。game_over 发 `{winnerId:null,winnerTeam,reason}`，reason 为 lord_fallen、last_spy 或 court_safe。
 - self 为本人 `{role,hand:Card[],candidates:string[],legal:Action[],discardCount,passed,won}`，观众为 null。candidates 只向正在选将者提供。passed 仅表示本人已放弃本次无懈。won 为本人阵营是否获胜，结算前 null。存活者的其他隐藏身份、其他人的手牌和未洗出牌的顺序，即使终局也不提供。
 
 **选将与回合** 主公 lord、忠臣 loyalist、反贼 rebel、内奸 spy 的人数依次为 5 人 1/1/2/1，6 人 1/1/3/1，7 人 1/2/3/1，8 人 1/2/4/1。主公先选，其余顺时针从未被选走的武将中各自随机三选一。每人 30 秒，超时随机选其一。主公体力上限和初始体力均加 1。每人起手 4 张，主公先行。
