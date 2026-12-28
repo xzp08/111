@@ -189,7 +189,13 @@
       body: `<path d="M16 46H48M20 42C24 34 38 34 44 42" stroke="${INK}" stroke-width="2.5"/><circle cx="24" cy="31" r="5" fill="${PARCHMENT}" stroke="${INK}" stroke-width="2.2"/><path d="M28 24L38 14M40 16L36 12" stroke="${CRIMSON}" stroke-width="2.4"/>`,
       weather: `<path d="M18 37H45C50 37 52 30 47 26C47 19 39 15 33 19C29 14 19 16 18 24C13 26 13 37 18 37Z" fill="${STEEL}" stroke="${INK}" stroke-width="2.3"/><path d="M24 44L21 51M33 44L30 51M42 44L39 51" stroke="${INDIGO_LT}" stroke-width="2.5"/>`,
       time: `<circle cx="32" cy="32" r="18" fill="${PARCHMENT}" stroke="${GOLD}" stroke-width="3.5"/><circle cx="32" cy="32" r="18" stroke="${INK}" stroke-width="1.8"/><path d="M32 20V32L41 37" stroke="${INK}" stroke-width="2.8"/>`,
-      trait: `<path d="M16 48C18 36 24 31 32 31C40 31 46 36 48 48Z" fill="#465362" stroke="${INK}" stroke-width="2.3"/><circle cx="32" cy="21" r="8" fill="${PARCHMENT}" stroke="${INK}" stroke-width="2.3"/><path d="M24 19H40L37 12H27Z" fill="${INK}"/>`
+      trait: `<path d="M16 48C18 36 24 31 32 31C40 31 46 36 48 48Z" fill="#465362" stroke="${INK}" stroke-width="2.3"/><circle cx="32" cy="21" r="8" fill="${PARCHMENT}" stroke="${INK}" stroke-width="2.3"/><path d="M24 19H40L37 12H27Z" fill="${INK}"/>`,
+      sound: `<path d="M14 27H23L34 17V47L23 37H14Z" fill="${GOLD}" stroke="${INK}" stroke-width="2.3"/><path d="M41 24C45 28 45 36 41 40M47 18C53 25 53 39 47 46" stroke="${CRIMSON}" stroke-width="2.6"/>`,
+      trace: `<ellipse cx="24" cy="24" rx="7" ry="10" transform="rotate(-14 24 24)" fill="${WOOD_LT}" stroke="${INK}" stroke-width="2.1"/><ellipse cx="26" cy="40" rx="5.5" ry="6.5" transform="rotate(-14 26 40)" fill="${WOOD_LT}" stroke="${INK}" stroke-width="2.1"/><ellipse cx="42" cy="31" rx="6.5" ry="9" transform="rotate(10 42 31)" fill="${WOOD}" stroke="${INK}" stroke-width="2.1"/><ellipse cx="40" cy="46" rx="5" ry="6" transform="rotate(10 40 46)" fill="${WOOD}" stroke="${INK}" stroke-width="2.1"/>`,
+      light: `<circle cx="32" cy="30" r="9" fill="${GOLD_LT}" stroke="${INK}" stroke-width="2.2"/><path d="M32 10V16M32 44V50M12 30H18M46 30H52M18 16L22 20M42 40L46 44M46 16L42 20M18 44L22 40" stroke="${AMBER}" stroke-width="2.8"/>`,
+      nearby: `<path d="M16 14H48V48H16Z" fill="${WOOD_LT}" stroke="${INK}" stroke-width="2.3"/><line x1="16" y1="26" x2="48" y2="26" stroke="${INK}" stroke-width="2.2"/><line x1="16" y1="37" x2="48" y2="37" stroke="${INK}" stroke-width="2.2"/><rect x="21" y="17" width="6" height="8" fill="${CRIMSON}"/><rect x="30" y="17" width="7" height="8" fill="${INDIGO}"/><rect x="36" y="29" width="7" height="7" fill="${GOLD}"/>`,
+      odor: `<path d="M22 48H42L39 34H25Z" fill="${VIOLET}" stroke="${INK}" stroke-width="2.2"/><path d="M24 28C20 22 28 18 24 12M32 27C28 21 36 17 32 11M40 28C36 22 44 18 40 12" stroke="#8966a3" stroke-width="2.6"/>`,
+      air: `<path d="M12 24H38C44 24 44 15 37 15C33 15 31 18 31 20" stroke="${INDIGO_LT}" stroke-width="3"/><path d="M12 34H46C52 34 52 43 45 43C41 43 39 40 39 38" stroke="${STEEL}" stroke-width="3"/><path d="M16 44H32" stroke="${INDIGO}" stroke-width="2.8"/>`
     };
     return svgWrap(map[boardId] || map.cause, cls);
   }
@@ -226,7 +232,13 @@
       name: '目击者',
       team: 'investigators',
       teamLabel: '真相阵营',
-      summary: '知晓凶手身份但不知凶器线索；暗中引导同伴，切勿暴露自己！'
+      summary: '你知道凶手是谁，但不知道凶器与线索；暗中引导同伴，切勿暴露自己。'
+    },
+    second_witness: {
+      name: '第二目击者',
+      team: 'investigators',
+      teamLabel: '真相阵营',
+      summary: '掌握额外偏门视野（以本局身份卡提示为准）；协助同伴推理，切勿暴露自己。'
     },
     accomplice: {
       name: '共犯',
@@ -265,6 +277,14 @@
         <circle cx="32" cy="32" r="2.6" fill="${INK}"/>
         <circle cx="34" cy="30" r="1.4" fill="#ffffff"/>
       `,
+      second_witness: `
+        <rect x="10" y="10" width="44" height="44" rx="10" fill="#20313a" stroke="#79b8cf" stroke-width="2.5"/>
+        <circle cx="24" cy="33" r="8.5" fill="#e6f2f6" stroke="${GOLD}" stroke-width="2.4"/>
+        <circle cx="40" cy="33" r="8.5" fill="#e6f2f6" stroke="${GOLD}" stroke-width="2.4"/>
+        <path d="M29 27H35M19 25L23 20H27M45 25L41 20H37" stroke="${INK}" stroke-width="2.2"/>
+        <circle cx="24" cy="33" r="3" fill="${INDIGO}"/>
+        <circle cx="40" cy="33" r="3" fill="${INDIGO}"/>
+      `,
       accomplice: `
         <rect x="10" y="10" width="44" height="44" rx="10" fill="#381d2c" stroke="#c96b86" stroke-width="2.5"/>
         <path d="M17 26C22 18 42 18 47 26C46 37 39 42 32 39C25 42 18 37 17 26Z" fill="#efe2c8" stroke="${INK}" stroke-width="2.2"/>
@@ -299,7 +319,13 @@
       eye: `<path d="M10 32C18 18 46 18 54 32C46 46 18 46 10 32Z" stroke="currentColor" stroke-width="4"/><circle cx="32" cy="32" r="7" fill="currentColor"/>`,
       lantern: `<path d="M23 20H41L38 46H26Z" fill="#f3d280" stroke="currentColor" stroke-width="3"/><line x1="20" y1="20" x2="44" y2="20" stroke="currentColor" stroke-width="4"/><line x1="22" y1="46" x2="42" y2="46" stroke="currentColor" stroke-width="4"/><path d="M32 27C35 31 35 36 32 39C29 36 29 31 32 27Z" fill="${AMBER}"/>`,
       weapon: `<path d="M48 14L20 42L24 46L52 18Z" fill="currentColor"/><path d="M16 36L28 48" stroke="currentColor" stroke-width="4"/>`,
-      clue: `<path d="M16 12H40L48 20V52H16Z" stroke="currentColor" stroke-width="3.6"/><line x1="24" y1="26" x2="40" y2="26" stroke="currentColor" stroke-width="3"/><line x1="24" y1="35" x2="36" y2="35" stroke="currentColor" stroke-width="3"/>`
+      clue: `<path d="M16 12H40L48 20V52H16Z" stroke="currentColor" stroke-width="3.6"/><line x1="24" y1="26" x2="40" y2="26" stroke="currentColor" stroke-width="3"/><line x1="24" y1="35" x2="36" y2="35" stroke="currentColor" stroke-width="3"/>`,
+      history: `<path d="M14 26A18 18 0 1 1 18 42" stroke="currentColor" stroke-width="4"/><path d="M10 16L14 27L25 23" stroke="currentColor" stroke-width="4"/><path d="M32 22V33L40 37" stroke="currentColor" stroke-width="3.8"/>`,
+      badge: `<path d="M32 10L48 17V32C48 43 41 51 32 55C23 51 16 43 16 32V17Z" fill="currentColor" opacity="0.22"/><path d="M32 10L48 17V32C48 43 41 51 32 55C23 51 16 43 16 32V17Z" stroke="currentColor" stroke-width="3.8"/><path d="M32 21L35 28L42 31L35 34L32 41L29 34L22 31L29 28Z" fill="currentColor"/>`,
+      lock: `<rect x="16" y="28" width="32" height="24" rx="4" stroke="currentColor" stroke-width="4"/><path d="M23 28V20A9 9 0 0 1 41 20V28" stroke="currentColor" stroke-width="4"/>`,
+      swap: `<path d="M14 22H48L40 14M50 42H16L24 50" stroke="currentColor" stroke-width="4"/>`,
+      kick: `<circle cx="26" cy="24" r="9" stroke="currentColor" stroke-width="3.8"/><path d="M12 50C13 40 19 36 26 36C33 36 39 40 40 50" stroke="currentColor" stroke-width="3.8"/><path d="M42 22L54 34M54 22L42 34" stroke="currentColor" stroke-width="4"/>`,
+      bot: `<rect x="14" y="20" width="36" height="28" rx="6" stroke="currentColor" stroke-width="3.8"/><line x1="32" y1="10" x2="32" y2="20" stroke="currentColor" stroke-width="3.8"/><circle cx="25" cy="34" r="3" fill="currentColor"/><circle cx="39" cy="34" r="3" fill="currentColor"/>`
     };
     return svgWrap(icons[name] || icons.seal, cls);
   }

@@ -260,6 +260,7 @@
           <span id="top-countdown-pill" class="wood-chip countdown-pill hidden">⏱️ 60s</span>
         </div>
         <div class="topbar-right">
+          <button id="btn-host-roster" class="btn btn-wood btn-xs hidden" type="button" title="房主成员管理与移出"><span class="hide-xs">成员</span>移出</button>
           <button id="btn-sound-toggle" class="btn btn-wood btn-xs" title="开启/关闭音效">🔊 音效</button>
           <button id="btn-game-rules" class="btn btn-wood btn-xs">📖 规则</button>
           <button id="btn-mobile-log" class="btn btn-wood btn-xs mobile-only">📜 日志</button>
@@ -684,6 +685,43 @@
         <div id="rules-modal-body" class="rules-body"></div>
         <div class="modal-actions center">
           <button id="btn-rules-close" class="btn btn-primary">明白了</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SHARED HOST ROSTER & KICK MODALS ==================== -->
+    <div id="modal-host-roster" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="host-roster-title">
+      <div class="modal-box host-roster-modal">
+        <h2 id="host-roster-title" class="modal-title">房主成员管理</h2>
+        <p class="modal-subtitle">仅当前房主可见。对局中移出真人后，其座位将由电脑接管至本局结束。</p>
+        <div id="host-roster-list" class="host-roster-list"></div>
+        <div class="modal-actions center">
+          <button id="btn-host-roster-close" type="button" class="btn btn-wood">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-kick-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="kick-confirm-title">
+      <div class="modal-box modal-danger kick-confirm-modal">
+        <h2 id="kick-confirm-title" class="modal-title">确认移出玩家</h2>
+        <p id="kick-confirm-desc" class="modal-subtitle">确定要将该玩家移出房间吗？</p>
+        <div id="kick-confirm-takeover" class="kick-takeover-warn hidden">
+          其角色将由电脑接管到本局结束。
+        </div>
+        <p id="kick-confirm-ban-note" class="kick-ban-note">移出后对方在本房间内将无法重新加入。</p>
+        <div class="modal-actions center">
+          <button id="btn-kick-cancel" type="button" class="btn btn-wood">取消</button>
+          <button id="btn-kick-confirm" type="button" class="btn btn-danger-outline">确认移出</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-kicked-notice" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="kicked-notice-title">
+      <div class="modal-box modal-danger kick-confirm-modal">
+        <h2 id="kicked-notice-title" class="modal-title">已离开房间</h2>
+        <p id="kicked-notice-text" class="modal-subtitle">你已被房主移出房间</p>
+        <div class="modal-actions center">
+          <button id="btn-kicked-notice-close" type="button" class="btn btn-primary">返回主菜单</button>
         </div>
       </div>
     </div>

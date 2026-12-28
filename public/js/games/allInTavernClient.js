@@ -40,6 +40,8 @@
       // Local transient UI states
       this.isBusy = false;
       this.pressureCardId = null; // when choosing target for pressure trick
+      this.customBetText = '';
+      this.betDockSig = null;
 
       // Reconnect-safe diff trackers
       this.hasSeenState = false;
@@ -85,6 +87,8 @@
       this.refs = null;
       this.isBusy = false;
       this.pressureCardId = null;
+      this.customBetText = '';
+      this.betDockSig = null;
       this.hasSeenState = false;
       this.lastRound = 0;
       this.lastPhase = null;
@@ -498,10 +502,14 @@
         this.gameAliveBadge.textContent = `在座 ${activeCnt}/${seated.length}`;
       }
 
-      // Reset busy / targeting when turn or phase changes
+      // Reset busy / targeting / custom bet input when turn or phase changes
       if (this.lastTurnId !== tv.turnId || this.lastPhase !== phase) {
         this.isBusy = false;
         if (phase !== 'DECIDE') this.pressureCardId = null;
+        if (this.lastTurnId !== tv.turnId || phase !== 'BET') {
+          this.customBetText = '';
+          this.betDockSig = null;
+        }
       }
 
       // Reconnect-safe animations driven strictly by server state transitions
@@ -705,6 +713,8 @@
 
     renderSeats(state, tv, phase) {
       const myId = state.me?.id;
+      const isHost = Boolean(state.me?.isHost);
+      const isPlaying = state.status === 'playing';
       const comebackSet = new Set(tv.comebackIds || []);
       const resultsByPlayer = new Map((tv.results || []).map((r) => [r.playerId, r]));
       const isSecretPhase = phase === 'BET' || phase === 'DECIDE';
@@ -715,8 +725,12 @@
           const p = this.findPlayer(state, seat.playerId);
           const name = p?.nickname || seat.playerId;
           const isMe = seat.playerId === myId;
+          const isTakeover = UI.isBotTakeover(p);
+          const canKick = isHost && isPlaying && p && !p.isBot && !isMe;
+          const myBetLocked =
+            isMe && phase === 'BET' && tv.self?.pending !== null && tv.self?.pending !== 'spectate';
           // In BET phase, keep all public seats uniform on openingChips/openingDebt (server already does this);
-          // for self, keep your own seat appearance uniform with others too (your live balance is in selfStrip!).
+          // for self, never reveal amount on the seat before BET_REVEAL.
           const chips = seat.chips;
           const debt = seat.debt;
           const res = resultsByPlayer.get(seat.playerId);
@@ -746,6 +760,8 @@
                 <span>${seat.allIn ? `梭哈 ${seat.bet}` : `注 ${seat.bet}`}</span>
               </span>
             `;
+          } else if (myBetLocked) {
+            betPill = `<span class="tv-seat-bet is-locked">已下注</span>`;
           }
 
           let resultLine = '';
@@ -776,10 +792,17 @@
               <div class="tv-seat-top">
                 <span class="tv-seat-monogram">${UI.escapeHtml(name.slice(0, 1))}</span>
                 <div class="tv-seat-id">
-                  <strong class="tv-seat-name">${UI.escapeHtml(name)}</strong>
+                  <div class="tv-seat-name-row">
+                    <strong class="tv-seat-name">${UI.escapeHtml(name)}</strong>
+                    ${
+                      canKick
+                        ? `<button type="button" class="tv-kick-btn" data-kick-player="${seat.playerId}" title="移出该玩家">移出</button>`
+                        : ''
+                    }
+                  </div>
                   <div class="tv-seat-subtags">
                     ${isMe ? '<span class="tv-tag-me">我</span>' : ''}
-                    ${p?.isBot ? '<span class="tv-tag-bot">电脑</span>' : ''}
+                    ${isTakeover ? '<span class="tv-tag-takeover">电脑接管</span>' : p?.isBot ? '<span class="tv-tag-bot">电脑</span>' : ''}
                     ${p && !p.connected && !p.isBot ? '<span class="tv-tag-off">离线</span>' : ''}
                     ${isComeback ? '<span class="tv-tag-comeback">17点起+1×</span>' : ''}
                     ${seat.badges > 0 ? `<span class="tv-tag-badge">徽章×${seat.badges}</span>` : ''}
@@ -802,6 +825,13 @@
           `;
         })
         .join('');
+
+      this.refs.seatsGrid.querySelectorAll('[data-kick-player]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.host.requestKickPlayer(btn.dataset.kickPlayer);
+        });
+      });
     },
 
     renderPayoutBoard(state, tv) {
@@ -850,11 +880,44 @@
       `;
     },
 
+    validateCustomBet(rawText, tv, self) {
+      const trimmed = String(rawText ?? '').trim();
+      if (!trimmed) {
+        return { valid: false, empty: true, error: '', amount: null };
+      }
+      if (self.chips <= 0) {
+        return { valid: false, empty: false, error: '当前筹码为 0，请先借款或选择观战', amount: null };
+      }
+      if (self.chips < tv.minimum) {
+        return {
+          valid: false,
+          empty: false,
+          error: `筹码不足本轮最低下注（${tv.minimum} 筹码），请选「全押梭哈」`,
+          amount: null
+        };
+      }
+      if (!/^\d+$/.test(trimmed)) {
+        return { valid: false, empty: false, error: '请输入正整数下注金额', amount: null };
+      }
+      const num = Number(trimmed);
+      if (!Number.isSafeInteger(num) || num <= 0) {
+        return { valid: false, empty: false, error: '请输入有效的正整数金额', amount: null };
+      }
+      if (num < tv.minimum) {
+        return { valid: false, empty: false, error: `低于本轮最低下注（${tv.minimum} 筹码）`, amount: null };
+      }
+      if (num > self.chips) {
+        return { valid: false, empty: false, error: `超过本人筹码上限（${self.chips} 筹码）`, amount: null };
+      }
+      return { valid: true, empty: false, error: '', amount: num };
+    },
+
     renderBottomDock(state, tv, phase) {
       const self = tv.self;
       const mySeat = (tv.seats || []).find((s) => s.playerId === state.me?.id) || null;
 
       if (!self || !mySeat) {
+        this.betDockSig = null;
         this.refs.selfStrip.innerHTML = `<span class="tv-spectator-label">观战席位 · ${UI.escapeHtml(tv.notice)}</span>`;
         this.refs.actionsRow.innerHTML = `<div class="tv-dock-wait">你正在观战本局《全押酒馆》，下局开始自动入座。</div>`;
         return;
@@ -892,10 +955,12 @@
       // 1. BET phase
       if (phase === 'BET') {
         if (mySeat.status === 'ghost') {
+          this.betDockSig = null;
           panel.innerHTML = `<div class="tv-dock-wait">你已转入破产观战，待翻牌进入决策阶段即可下「幽灵注」赢取纪念徽章！</div>`;
           return;
         }
         if (self.pending !== null) {
+          this.betDockSig = null;
           const pendText =
             self.pending === 'all'
               ? '全押梭哈'
@@ -905,11 +970,35 @@
           panel.innerHTML = `
             <div class="tv-dock-submitted">
               <strong>已秘密锁定：${pendText}</strong>
-              <span>等待其他赌客提交（${tv.submittedCount} / ${tv.requiredCount}），座位外观保持保密</span>
+              <span>等待其他赌客提交（${tv.submittedCount} / ${tv.requiredCount}），座位仅显示已下注、不暴露金额</span>
             </div>
           `;
           return;
         }
+
+        // Preserve live custom input & focus when another player submits a bet in the same turnId
+        const betDockSig = JSON.stringify([
+          tv.turnId,
+          self.chips,
+          tv.minimum,
+          tv.betOptions,
+          tv.round,
+          tv.totalRounds,
+          this.isBusy
+        ]);
+        if (this.betDockSig === betDockSig && panel.querySelector?.('#tv-custom-bet-input')) {
+          return;
+        }
+        this.betDockSig = betDockSig;
+
+        const isFinale = tv.round === tv.totalRounds;
+        const canCustom = self.chips >= tv.minimum && !this.isBusy;
+        const boundsText =
+          self.chips >= tv.minimum
+            ? `最低 ${tv.minimum} 筹码${isFinale ? '（决胜轮最低 20）' : ''} · 上限 ${self.chips} 筹码`
+            : self.chips > 0
+              ? `筹码 ${self.chips} 低于最低下注 ${tv.minimum}，仅可选择「全押梭哈」`
+              : `当前筹码为 0，请先向老板借款或转观战`;
 
         const fixedBtns = (tv.betOptions || [])
           .map((amt) => {
@@ -940,9 +1029,74 @@
                 allInDisabled ? 'disabled' : ''
               }>全押梭哈 (${self.chips})</button>
             </div>
+            <div class="tv-custom-bet-wrap">
+              <div class="tv-custom-bet-head">
+                <label class="tv-custom-bet-label" for="tv-custom-bet-input">自定义下注</label>
+                <span class="tv-custom-bet-bounds" id="tv-custom-bet-bounds">${boundsText}</span>
+              </div>
+              <div class="tv-custom-bet-row">
+                <input
+                  id="tv-custom-bet-input"
+                  class="tv-custom-bet-input"
+                  type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
+                  autocomplete="off"
+                  placeholder="${canCustom ? `输入 ${tv.minimum}–${self.chips} 的整数` : '当前不可自定义金额'}"
+                  ${canCustom ? '' : 'disabled'}
+                />
+                <button type="button" id="tv-btn-custom-bet" class="tv-custom-bet-confirm" disabled>
+                  确认下注
+                </button>
+              </div>
+              <div id="tv-custom-bet-error" class="tv-custom-bet-error hidden" role="alert"></div>
+            </div>
             ${borrowBtn || spectateBtn ? `<div class="tv-loan-row">${borrowBtn}${spectateBtn}</div>` : ''}
           </div>
         `;
+
+        const customInput = panel.querySelector('#tv-custom-bet-input');
+        const customBtn = panel.querySelector('#tv-btn-custom-bet');
+        const customErr = panel.querySelector('#tv-custom-bet-error');
+
+        const syncCustomValidation = () => {
+          const val = customInput?.value ?? '';
+          this.customBetText = val;
+          const check = this.validateCustomBet(val, tv, self);
+          if (customBtn) customBtn.disabled = !check.valid || this.isBusy;
+          if (customInput) customInput.classList.toggle('is-invalid', !check.empty && !check.valid);
+          if (customErr) {
+            if (!check.empty && !check.valid) {
+              customErr.textContent = check.error;
+              customErr.classList.remove('hidden');
+            } else {
+              customErr.textContent = '';
+              customErr.classList.add('hidden');
+            }
+          }
+          return check;
+        };
+
+        if (customInput) {
+          customInput.value = this.customBetText;
+          syncCustomValidation();
+          customInput.addEventListener('input', syncCustomValidation);
+          customInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const check = syncCustomValidation();
+              if (check.valid && !this.isBusy) {
+                this.submitBet(tv.turnId, check.amount);
+              }
+            }
+          });
+        }
+        customBtn?.addEventListener('click', () => {
+          const check = syncCustomValidation();
+          if (check.valid && !this.isBusy) {
+            this.submitBet(tv.turnId, check.amount);
+          }
+        });
 
         panel.querySelectorAll('[data-bet]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -956,6 +1110,8 @@
         });
         return;
       }
+
+      this.betDockSig = null;
 
       // 2. DECIDE phase
       if (phase === 'DECIDE') {
@@ -1181,6 +1337,8 @@
       if (!res.ok) {
         UI.showToast(res.error || '下注失败', 'danger');
       } else {
+        this.customBetText = '';
+        this.betDockSig = null;
         SFX.bidLock();
         const myId = this.host.getState()?.me?.id;
         if (myId && amount !== 'spectate') this.flyChipsFromSeats([myId], false);

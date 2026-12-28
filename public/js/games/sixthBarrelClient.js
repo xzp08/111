@@ -581,7 +581,7 @@
                 <div class="sb-seat-name-row">
                   <span class="sb-seat-name">${UI.escapeHtml(p.nickname)}</span>
                   ${isMe ? '<span class="sb-tag-me">我</span>' : ''}
-                  ${p.isBot ? '<span class="sb-tag-bot">AI</span>' : ''}
+                  ${UI.isBotTakeover(p) ? '<span class="sb-tag-bot">电脑接管</span>' : p.isBot ? '<span class="sb-tag-bot">AI</span>' : ''}
                   ${isChooser ? '<span class="sb-tag-choosing">选排中</span>' : ''}
                 </div>
                 <div class="sb-seat-score-row">

@@ -25,6 +25,7 @@
   let startGameSafetyTimer = null;
   let lastLobbySettingsSig = '';
   let lastLobbyPlayersSig = '';
+  let pendingKickTargetId = null;
 
   const $ = (id) => document.getElementById(id);
 
@@ -68,6 +69,7 @@
     gameRoundBadge: $('game-round-badge'),
     gameAliveBadge: $('game-alive-badge'),
     topCountdownPill: $('top-countdown-pill'),
+    btnHostRoster: $('btn-host-roster'),
     btnSoundToggle: $('btn-sound-toggle'),
     btnGameRules: $('btn-game-rules'),
     btnMobileLog: $('btn-mobile-log'),
@@ -98,7 +100,21 @@
     modalRules: $('modal-rules'),
     rulesModalTitle: $('rules-modal-title'),
     rulesModalBody: $('rules-modal-body'),
-    btnRulesClose: $('btn-rules-close')
+    btnRulesClose: $('btn-rules-close'),
+
+    modalHostRoster: $('modal-host-roster'),
+    hostRosterList: $('host-roster-list'),
+    btnHostRosterClose: $('btn-host-roster-close'),
+
+    modalKickConfirm: $('modal-kick-confirm'),
+    kickConfirmDesc: $('kick-confirm-desc'),
+    kickConfirmTakeover: $('kick-confirm-takeover'),
+    btnKickCancel: $('btn-kick-cancel'),
+    btnKickConfirm: $('btn-kick-confirm'),
+
+    modalKickedNotice: $('modal-kicked-notice'),
+    kickedNoticeText: $('kicked-notice-text'),
+    btnKickedNoticeClose: $('btn-kicked-notice-close')
   };
 
   // ==================== STORAGE & SOCKET HELPERS ====================
@@ -203,9 +219,94 @@
     return els.opponentsLayer.querySelector(`[data-player-id="${playerId}"]`);
   }
 
-  async function kickOfflinePlayer(targetPlayerId) {
+  function closeHostRosterModal() {
+    els.modalHostRoster?.classList.add('hidden');
+  }
+
+  function closeKickConfirmModal() {
+    pendingKickTargetId = null;
+    els.modalKickConfirm?.classList.add('hidden');
+    if (els.btnKickConfirm) els.btnKickConfirm.disabled = false;
+  }
+
+  function renderHostRosterModal(state) {
+    if (!els.hostRosterList || !state) return;
+    const isHost = Boolean(state.me?.isHost);
+    const players = state.players || [];
+    els.hostRosterList.innerHTML = players
+      .map((p) => {
+        const isMe = p.id === state.me?.id;
+        const isTakeover = UI.isBotTakeover(p);
+        const canKick = isHost && !p.isBot && !isMe;
+        const badges = [];
+        if (p.isHost) badges.push('<span class="roster-badge is-host">房主</span>');
+        if (isMe) badges.push('<span class="roster-badge is-me">我</span>');
+        if (p.spectator) badges.push('<span class="roster-badge is-spec">观战</span>');
+        if (isTakeover) badges.push('<span class="roster-badge is-takeover">电脑接管</span>');
+        else if (p.isBot) badges.push('<span class="roster-badge is-bot">电脑</span>');
+        else if (!p.connected) badges.push('<span class="roster-badge is-off">离线</span>');
+        else badges.push('<span class="roster-badge is-on">在线</span>');
+        return `
+          <div class="host-roster-row" data-roster-player="${p.id}">
+            <div class="host-roster-main">
+              <strong class="host-roster-name">${UI.escapeHtml(p.nickname)}</strong>
+              <div class="host-roster-badges">${badges.join('')}</div>
+            </div>
+            <div class="host-roster-action">
+              ${
+                canKick
+                  ? `<button type="button" class="btn btn-danger-outline btn-xs" data-roster-kick="${p.id}">移出</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    els.hostRosterList.querySelectorAll('[data-roster-kick]').forEach((btn) => {
+      btn.addEventListener('click', () => requestKickPlayer(btn.dataset.rosterKick));
+    });
+  }
+
+  function openHostRosterModal() {
+    if (!roomState || !roomState.me?.isHost || roomState.status !== 'playing') return;
+    renderHostRosterModal(roomState);
+    els.modalHostRoster?.classList.remove('hidden');
+  }
+
+  function requestKickPlayer(targetPlayerId) {
+    if (!roomState || !roomState.me?.isHost || !targetPlayerId) return;
+    const target = (roomState.players || []).find((p) => p.id === targetPlayerId);
+    if (!target || target.isBot || target.id === roomState.me.id) return;
+
+    pendingKickTargetId = target.id;
+    if (els.kickConfirmDesc) {
+      els.kickConfirmDesc.textContent = `确定要将「${target.nickname}」移出房间吗？`;
+    }
+    const isMidGameSeat = roomState.status === 'playing' && !target.spectator;
+    if (els.kickConfirmTakeover) {
+      els.kickConfirmTakeover.classList.toggle('hidden', !isMidGameSeat);
+    }
+    if (els.btnKickConfirm) els.btnKickConfirm.disabled = false;
+    els.modalKickConfirm?.classList.remove('hidden');
+  }
+
+  async function confirmKickPlayer() {
+    const targetPlayerId = pendingKickTargetId;
+    if (!targetPlayerId) return;
+    if (els.btnKickConfirm) els.btnKickConfirm.disabled = true;
     const res = await emitAsync('kick_player', { targetPlayerId });
-    if (!res.ok) UI.showToast(res.error, 'danger');
+    closeKickConfirmModal();
+    if (!res.ok) {
+      UI.showToast(res.error || '移出玩家失败', 'danger');
+    } else {
+      UI.showToast('已将该玩家移出房间', 'info', 2500);
+    }
+  }
+
+  function kickOfflinePlayer(targetPlayerId) {
+    requestKickPlayer(targetPlayerId);
   }
 
   // ==================== PLATFORM HOST INTERFACE FOR GAME CLIENTS ====================
@@ -216,7 +317,8 @@
     getClockOffset: () => serverClockOffsetMs,
     isDebugQuery: () => IS_DEBUG_QUERY,
     getSeatAnchorElement,
-    kickOfflinePlayer
+    kickOfflinePlayer,
+    requestKickPlayer
   };
 
   function initRegisteredGameClients() {
@@ -254,8 +356,8 @@
           <p><strong>声明：虚拟筹码，仅供娱乐。</strong>不涉及任何真实货币、充值或兑换。</p>
           <ul>
             <li><strong>2–8 人八轮对决：</strong>每人开局 100 筹码、0 债务与 2 张随机老千牌（整局用完不补）。</li>
-            <li><strong>命运与秘密下注（30 秒）：</strong>每轮先翻开全桌生效的「命运事件」（双倍之夜 / 保险之夜 / 红运当头 / 借贷狂欢 / 冷静之夜 / 绝地翻盘），所有人暗中下注 10 / 20 / 30 / 50 或梭哈全部后同时揭晓；第 8 轮最低下注 20 且固定为双倍之夜。</li>
-            <li><strong>逐张翻牌与博弈（15 秒）：</strong>每轮使用 40 张 1–10 点红黑牌堆，起手连翻 2 张，之后每次由仍在场玩家秘密选择「收手」或「继续」并同时揭晓。≤16 点 1.0×，17 点 1.3×，18 点 1.6×，19 点 2.0×，20 点 3.0×，21 点 5.0×（自动满额结算）；超 21 点则仍在场者爆掉。</li>
+            <li><strong>命运与秘密下注（30 秒）：</strong>每轮先翻开全桌生效的「命运事件」（双倍之夜 / 保险之夜 / 红运当头 / 借贷狂欢 / 冷静之夜 / 绝地翻盘），所有人暗中下注预设档位（10/20/30/50）、自定义整数金额或梭哈全部后同时揭晓；第 8 轮最低下注 20 且固定为双倍之夜。</li>
+            <li><strong>逐张翻牌与博弈（15 秒）：</strong>每轮使用 40 张 1–10 点红黑牌堆，起手连翻 2 张，之后每次由仍在场玩家秘密选择「收手」或「继续」并同时揭晓。≤16 点返 0.6×，17 点 1.3×，18 点 1.6×，19 点 2.0×，20 点 3.0×，21 点 5.0×（自动满额结算）；超 21 点则仍在场者爆掉。</li>
             <li><strong>借贷、还债与幽灵注：</strong>筹码不足 10 时可向酒馆老板借 50 筹码（债务 +60），每轮末有债加息 5（借贷狂欢当轮免息），轮间可 1:1 主动还债。破产且拒借者转为观战，可每轮暗下「幽灵注」猜最高收益者赢纪念徽章。</li>
             <li><strong>五种老千牌：</strong>偷看（私看下张点数）、换牌（匿名重换下张）、保险（爆掉只输一半，可与保险之夜叠加）、跟风（复制最高自然收手者的点数结算，爆掉也生效）、逼宫（令一名在场玩家下注强制 +10）。8 轮结束按净资产（筹码 − 债务）排名。</li>
           </ul>
@@ -268,11 +370,11 @@
         title: '午夜证词 · 玩法说明',
         html: `
           <ul>
-            <li><strong>4–10 人验尸房推理：</strong>1 名验尸官、1 名凶手，其余为调查员；6 人及以上加入 1 名目击者（知晓凶手但不知凶器与线索），8 人及以上再加入 1 名共犯（知晓完整真相）。</li>
+            <li><strong>4–10 人验尸房推理：</strong>1 名验尸官、1 名凶手，其余为调查员；5 人起加入 1 名目击者（知晓凶手是谁）与 1 名第二目击者（5 人局知晓真实线索对应的场景板类别，6 人起知晓共犯是谁）；6 人起再加入 1 名共犯（知晓完整真相）。</li>
             <li><strong>桌面证物陈列：</strong>每名非验尸官玩家面前明置 4 张凶器牌与 4 张线索牌；凶手在 60 秒内秘密从自己面前选定 1 张凶器与 1 张线索作为真相。</li>
-            <li><strong>验尸官蜡印提示：</strong>验尸官不可语音或打字提示，依次在 6 块场景板（死因、案发地点、尸体状态、天气、案发时间、凶手特征）落印；第 1 轮讨论后可更换 2 块板，第 2 轮讨论后可再更换 1 块板。</li>
-            <li><strong>讨论与正式指控：</strong>共 3 轮讨论，每名调查员与目击者整局仅限 <strong>1 次正式指控</strong>（选嫌疑人 + 其面前 1 凶器 + 1 线索），三要素全对立即破案；指控结果只公开对错，不披露单项对错。</li>
-            <li><strong>目击者翻盘与胜负：</strong>若有人破案且场上有目击者，凶手获得 1 次指认目击者的机会，指中则凶手阵营反败为胜；若所有指控用尽或 3 轮讨论耗尽仍未破案，则凶手阵营获胜。</li>
+            <li><strong>验尸官蜡印提示：</strong>验尸官全程静默，90 秒内按序在 6 块场景板落印；第 1 轮讨论后换 2 块新板，第 2 轮讨论后再换 1 块新板（死因板固定不可换，换下的旧板保留在历史区）。</li>
+            <li><strong>讨论与最终指控：</strong>共 3 轮讨论 + 60 秒最终指控阶段；除验尸官外每人整局仅限 <strong>1 次正式指控</strong>（只能指控他人），三要素全对立即破案；指控结果只公开对错，不披露单项对错。</li>
+            <li><strong>目击者翻盘与胜负：</strong>若有人破案且场上有目击者，凶手 30 秒内指中任一目击者即可反败为胜；若调查方指控徽章用完或最终指控超时仍未破案，则凶手阵营获胜。</li>
           </ul>
         `
       };
@@ -490,6 +592,8 @@
     UI.clearNotifications();
     els.modalGameover.classList.add('hidden');
     els.modalRules.classList.add('hidden');
+    closeHostRosterModal();
+    closeKickConfirmModal();
     els.phrasePopover.classList.add('hidden');
     UI.stopConfetti(els.confettiLayer);
     openMobileSidebar(false);
@@ -848,7 +952,7 @@
           div.className = `lobby-seat${p.isHost ? ' is-host' : ''}${p.isBot ? ' is-bot' : ''}${
             !p.connected ? ' is-offline' : ''
           }`;
-          const canKickOffline = isHost && !p.connected && !p.isBot && p.id !== state.me.id;
+          const canKickHuman = isHost && !p.isBot && p.id !== state.me.id;
           const canRemoveBot = isHost && p.isBot;
           div.innerHTML = `
             <div class="seat-avatar avatar-bg-${i % 8}">${p.avatar}</div>
@@ -860,7 +964,7 @@
               ${!p.connected ? '<span class="mini-tag offline">离线</span>' : ''}
             </div>
             ${canRemoveBot ? `<button type="button" class="seat-kick-btn" data-remove-bot="${p.id}">移除电脑</button>` : ''}
-            ${canKickOffline ? `<button type="button" class="seat-kick-btn" data-kick="${p.id}">踢出</button>` : ''}
+            ${canKickHuman ? `<button type="button" class="seat-kick-btn" data-kick="${p.id}">移出</button>` : ''}
           `;
         } else {
           div.className = 'lobby-seat empty';
@@ -873,11 +977,22 @@
       }
 
       els.lobbyPlayersGrid.querySelectorAll('[data-kick]').forEach((btn) => {
-        btn.addEventListener('click', () => kickOfflinePlayer(btn.dataset.kick));
+        btn.addEventListener('click', () => requestKickPlayer(btn.dataset.kick));
       });
       els.lobbyPlayersGrid.querySelectorAll('[data-remove-bot]').forEach((btn) => {
         btn.addEventListener('click', () => handleRemoveBot(btn.dataset.removeBot));
       });
+    }
+
+    if (!isHost) {
+      closeKickConfirmModal();
+    } else if (
+      pendingKickTargetId &&
+      !(state.players || []).some(
+        (p) => p.id === pendingKickTargetId && !p.isBot && p.id !== state.me?.id
+      )
+    ) {
+      closeKickConfirmModal();
     }
 
     if (isHost) {
@@ -935,6 +1050,25 @@
     els.gameRoomCode.textContent = state.code;
     els.gameNameBadge.textContent = `${state.gameIcon || ''} ${state.gameName || ''}`.trim();
     els.gameRoundBadge.textContent = `第 ${state.roundNumber} 局`;
+
+    const isHostPlaying = Boolean(state.me?.isHost && state.status === 'playing');
+    if (els.btnHostRoster) {
+      els.btnHostRoster.classList.toggle('hidden', !isHostPlaying);
+    }
+    if (!isHostPlaying) {
+      closeHostRosterModal();
+      if (!state.me?.isHost) closeKickConfirmModal();
+    } else if (els.modalHostRoster && !els.modalHostRoster.classList.contains('hidden')) {
+      renderHostRosterModal(state);
+    }
+    if (
+      pendingKickTargetId &&
+      !(state.players || []).some(
+        (p) => p.id === pendingKickTargetId && !p.isBot && p.id !== state.me?.id
+      )
+    ) {
+      closeKickConfirmModal();
+    }
 
     const spectators = (state.players || []).filter((p) => p.spectator);
     if (spectators.length > 0) {
@@ -1016,15 +1150,23 @@
     renderAll();
   });
 
-  socket.on('player_emote', ({ playerId, emoji, isPhrase }) => {
+  socket.on('player_emote', (payload) => {
+    const { playerId, emoji, isPhrase } = payload || {};
     SFX.emote();
+    if (activeGameClient && typeof activeGameClient.onSocketEvent === 'function') {
+      const handled = activeGameClient.onSocketEvent('player_emote', payload);
+      if (handled === true) return;
+    }
     const anchor = getSeatAnchorElement(playerId);
     UI.showEmoteOnSeat(anchor, emoji, isPhrase);
   });
 
   socket.on('kicked', ({ message }) => {
+    const msg = message || '你已被房主移出房间';
     returnHome();
-    UI.showToast(message || '你已被房主移出房间', 'danger', 5000);
+    if (els.kickedNoticeText) els.kickedNoticeText.textContent = msg;
+    if (els.modalKickedNotice) els.modalKickedNotice.classList.remove('hidden');
+    UI.showToast(msg, 'danger', 5500);
   });
 
   // Forward game-specific real-time FX/private socket events to active client
@@ -1120,6 +1262,25 @@
   els.btnLobbyRules.addEventListener('click', () => openRulesModal(roomState?.gameType));
   els.btnGameRules.addEventListener('click', () => openRulesModal(roomState?.gameType));
   els.btnRulesClose.addEventListener('click', () => els.modalRules.classList.add('hidden'));
+
+  els.btnHostRoster?.addEventListener('click', openHostRosterModal);
+  els.btnHostRosterClose?.addEventListener('click', closeHostRosterModal);
+  els.modalHostRoster?.addEventListener('click', (e) => {
+    if (e.target === els.modalHostRoster) closeHostRosterModal();
+  });
+
+  els.btnKickCancel?.addEventListener('click', closeKickConfirmModal);
+  els.btnKickConfirm?.addEventListener('click', confirmKickPlayer);
+  els.modalKickConfirm?.addEventListener('click', (e) => {
+    if (e.target === els.modalKickConfirm) closeKickConfirmModal();
+  });
+
+  els.btnKickedNoticeClose?.addEventListener('click', () => {
+    els.modalKickedNotice?.classList.add('hidden');
+  });
+  els.modalKickedNotice?.addEventListener('click', (e) => {
+    if (e.target === els.modalKickedNotice) els.modalKickedNotice.classList.add('hidden');
+  });
 
   els.btnSoundToggle.addEventListener('click', () => {
     const nowEnabled = SFX.toggle();

@@ -851,7 +851,8 @@
         const isDefusing =
           state.phase === 'DEFUSE_PENDING' && state.pendingDefuse?.playerId === p.id;
         const showSeatTimer = (isTurn && state.phase === 'PLAYER_TURN') || isDefusing;
-        const canKick = state.me?.isHost && !p.connected && !p.isBot;
+        const canKick = state.me?.isHost && state.status === 'playing' && !p.isBot && p.id !== state.me.id;
+        const isTakeover = UI.isBotTakeover(p);
         const bgIdx = Math.max(0, p.seatIndex ?? idx) % 8;
 
         const seat = document.createElement('div');
@@ -885,9 +886,10 @@
         if (showSeatTimer) {
           bottomBadges.push(`<span class="seat-timer-badge" data-seat-timer="${p.id}">⏱️ --s</span>`);
         }
-        if (!p.connected) bottomBadges.push('<span class="offline-chip">离线</span>');
+        if (isTakeover) bottomBadges.push('<span class="mini-tag takeover">电脑接管</span>');
+        if (!p.connected && !p.isBot) bottomBadges.push('<span class="offline-chip">离线</span>');
         if (canKick) {
-          bottomBadges.push(`<button class="seat-kick-btn" data-kick="${p.id}">踢出</button>`);
+          bottomBadges.push(`<button class="seat-kick-btn" data-kick="${p.id}">移出</button>`);
         }
 
         seat.innerHTML = `

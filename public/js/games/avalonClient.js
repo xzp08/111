@@ -613,7 +613,8 @@
           );
         }
 
-        if (!isUniformVoting && p.connected === false) tags.push('<span class="offline-chip">离线</span>');
+        if (!isUniformVoting && UI.isBotTakeover(p)) tags.push('<span class="mini-tag takeover">电脑接管</span>');
+        if (!isUniformVoting && p.connected === false && !p.isBot) tags.push('<span class="offline-chip">离线</span>');
         return tags;
       };
 
@@ -650,7 +651,12 @@
           const isCap = !isUniformVoting && av.captainId === p.id && state.status === 'playing';
           const isSel = !isUniformVoting && activeTeamSet.has(p.id) && state.status === 'playing';
           const orderNum = orderMap.get(p.id);
-          const canKick = !isUniformVoting && state.me?.isHost && !p.connected && !p.isBot;
+          const canKick =
+            !isUniformVoting &&
+            state.me?.isHost &&
+            state.status === 'playing' &&
+            !p.isBot &&
+            p.id !== state.me.id;
 
           const isLit =
             !isUniformVoting &&
@@ -676,7 +682,7 @@
 
           const tags = buildSeatTags(p).filter((t) => !t.includes('avalon-seat-tag captain'));
           if (canKick) {
-            tags.push(`<button class="seat-kick-btn" data-kick="${p.id}">踢出</button>`);
+            tags.push(`<button class="seat-kick-btn" data-kick="${p.id}">移出</button>`);
           }
 
           const revealCardHtml =

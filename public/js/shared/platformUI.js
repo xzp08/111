@@ -9,6 +9,12 @@
       .replace(/"/g, '&quot;');
   }
 
+  // Humans always have IDs prefixed with "p_", while lobby bots use "bot_".
+  // When a human is kicked mid-game, server keeps their "p_" ID and sets isBot=true.
+  function isBotTakeover(player) {
+    return Boolean(player && player.isBot && !String(player.id || '').startsWith('bot_'));
+  }
+
   // Timers belong to a single presentation. Cancel even the currently playing
   // item, which may otherwise schedule another overlay after the user exits.
   function createEffectTimers() {
@@ -168,6 +174,7 @@
 
   window.PlatformUI = {
     escapeHtml,
+    isBotTakeover,
     createEffectTimers,
     clearNotifications,
     showToast,

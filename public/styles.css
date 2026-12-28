@@ -3736,3 +3736,136 @@ input[type="text"]:focus {
     font-size: 26px;
   }
 }
+
+/* ==================== HOST ROSTER, KICK CONFIRM & BOT TAKEOVER ==================== */
+.mini-tag.takeover {
+  background: #473724;
+  color: #f8e2b2;
+  border-color: #c99a44;
+}
+
+.host-roster-modal {
+  max-width: 440px;
+}
+
+.host-roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52vh;
+  overflow-y: auto;
+  margin: 12px 0 14px;
+  text-align: left;
+}
+
+.host-roster-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(34, 24, 18, 0.92);
+  border: 1.5px solid #6b4e31;
+}
+
+.host-roster-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.host-roster-name {
+  font-size: 14px;
+  color: #f8ecd4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.host-roster-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.roster-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.roster-badge.is-host {
+  background: #7c561a;
+  color: #fff2c7;
+  border-color: #e6ba5c;
+}
+.roster-badge.is-me {
+  background: #274a38;
+  color: #dcfce7;
+  border-color: #6ec997;
+}
+.roster-badge.is-on {
+  background: #1f3d33;
+  color: #b9f3d4;
+}
+.roster-badge.is-off {
+  background: #5c1c23;
+  color: #ffd5d8;
+}
+.roster-badge.is-bot {
+  background: #303945;
+  color: #d6e2ed;
+}
+.roster-badge.is-takeover {
+  background: #4d381e;
+  color: #f9dfb0;
+  border-color: #d4a046;
+}
+.roster-badge.is-spec {
+  background: #2f2a3b;
+  color: #dfd6f2;
+}
+
+.kick-confirm-modal {
+  max-width: 400px;
+}
+
+.kick-takeover-warn {
+  margin: 10px 0 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(120, 74, 24, 0.45);
+  border: 1.5px solid #e0a943;
+  color: #ffe8b3;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.kick-ban-note {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #d4c4ae;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .game-topbar {
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .game-topbar .topbar-left,
+  .game-topbar .topbar-right {
+    gap: 3px;
+  }
+  .game-topbar .ticket-mini-label {
+    display: none;
+  }
+  .game-topbar .btn-xs {
+    padding: 4px 5px;
+    font-size: 10.5px;
+  }
+}
