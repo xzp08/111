@@ -26,16 +26,16 @@
 - **C2S 回调（Ack）统一格式**：
   - 成功：`{ ok: true, ...result }`
   - 失败：`{ ok: false, error: string }`
-- **53 个业务事件**，其中客户端 → 服务端 22 个，服务端 → 客户端 31 个。以服务端实际注册和发出的自定义事件为准。内置 `disconnect` 与仅前端预留的 `kicked` 单列。Ack、子动作和生命周期回调均不重复计数。
+- **57 个业务事件**，其中客户端 → 服务端 25 个（含 3 个只返回拒绝的聊天请求名），服务端 → 客户端 32 个。内置连接事件、Ack 和 game_action 子动作另计。
 - `io.on('connection', socket)` 是服务端建连回调，客户端 `connect` 无参数。断开时两端本地触发 `disconnect(reason, details?)`，项目忽略参数，服务端标记离线。三者均由 Socket.IO 管理，无业务 Ack。
-- 客户端在 `public/app.js` 监听 `kicked`，预期 `{ message?: string }`，当前无服务端发送点。`game_over` 有服务端广播，当前前端未直接监听，终局状态也在 `room_state` 中。
+- 被踢客户端监听 `kicked`，应退出并清理房间会话。其他人只在 `room_state` 收到通用日志。`game_over` 后的终局状态也在 `room_state` 中。
 - `?` 表示字段可省略，`null` 表示显式空值。ID、昵称、房间码、会话 token 均为字符串。时间戳和时长均为毫秒。无参数请求传 `{}`，Ack 额外字段为空时成功只返回 `{ ok: true }`。
 
 ---
 
-## 3. Client → Server（C2S）事件清单（共 22 个）
+## 3. Client → Server（C2S）事件清单（共 25 个）
 
-### 3.1 平台共享事件（11 个）
+### 3.1 平台共享事件（14 个）
 
 | # | 事件名 | 请求 Payload | Ack 响应附加字段 | 说明 |
 | :-: | :--- | :--- | :--- | :--- |
@@ -44,14 +44,20 @@
 | 3 | `add_bot` | `{}` | `{ botId, nickname }` | 房主在等待室添加 AI 电脑玩家 |
 | 4 | `remove_bot` | `{ targetPlayerId: string }` | `{}` | 房主在等待室移除 AI 电脑玩家 |
 | 5 | `update_settings` | 按下表直接提交设置补丁 | `{ settings }` | 房主在等待室修改房间设置 |
-| 6 | `leave_room` | `{}` | `{}` | 离开房间（对局中标记离线保留座位） |
+| 6 | `leave_room` | `{}` | `{}` | 离开房间，对局中保留离线座位。房主离开时顺位交给下一位真人，跳过电脑，优先在线在局玩家 |
 | 7 | `start_game` | `{}` | `{}` | 房主开局（校验 `minPlayers..maxPlayers`） |
 | 8 | `rematch` | `{}` | `{}` | 结束后一键再来一局 |
 | 9 | `return_to_lobby` | `{}` | `{}` | 结束后返回等待室 |
-| 10 | `kick_player` | `{ targetPlayerId: string }` | `{}` | 房主踢出离线玩家（等待室可移 bot） |
+| 10 | `kick_player` | `{ targetPlayerId: string }` | `{}` | 仅当前房主可移出本房其他真人（含在线和离线），不可踢自己。等待室仍可移除电脑 |
 | 11 | `send_emote` | `{ emoji: string }` | `{}` | 发送表情或快捷短语（800ms 节流） |
+| 12 | `send_chat` | 任意 | 拒绝 | 平台不开放自由聊天，不转发消息 |
+| 13 | `chat_message` | 任意 | 拒绝 | 同上 |
+| 14 | `chat` | 任意 | 拒绝 | 同上 |
 
 昵称去除两端空格后长度为 1–14。房间码为 6 位字母或数字，统一转大写。
+
+- 踢人成功私发 `kicked` 并立即解绑连接，原 token 失效。大厅、结算和旁观者直接释放座位。游戏中在局座位原 ID 保留，电脑接管至本局结束，不改变身份、手牌、余额、锁定选择或截止时间。临时电脑在回大厅或下一局前移除。日志仅写「某玩家已被房主移出」。
+- 拒绝被移出者的原连接、原 token、同名和同一浏览器会话以该房间码重新加入。使用同源 Socket.IO 握手产生的 HttpOnly 会话 Cookie，不按 IP 封禁。原有其他座位凭自身有效 token 仍可重连。限制仅存于房间实例，回大厅不清除，解散或新建房间不继承。
 
 #### `update_settings` 与 `room_state.settings`
 
@@ -77,7 +83,7 @@
 
 #### 游戏动作参数
 
-按游戏共有 38 个处理分支，含两个同名的 `debug_action`。其中 37 个分支可通过 `game_action` 调用。参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。除特别注明外，成功 Ack 只有 `ok`。
+参数与 `action` 同级，例如 `{ action: "vote_team", approve: true }`。各游戏以本节及 §5.7 / §5.8 的动作清单为准。除特别注明外，成功 Ack 只有 `ok`。
 
 **A. 拆弹猫（`bomb_cat`，8 个）**
 - `play_cards`：`{ cardIds: string[], targetPlayerId?: string, requestedCardType?: string }`
@@ -164,15 +170,16 @@
 
 ---
 
-## 4. Server → Client（S2C）事件清单（共 31 个）
+## 4. Server → Client（S2C）事件清单（共 32 个）
 
-### 4.1 平台共享事件（3 个）
+### 4.1 平台共享事件（4 个）
 
 | # | 事件名 | 投递范围 | Payload 数据结构 |
 | :-: | :--- | :--- | :--- |
 | 1 | `room_state` | 私发（按玩家隔离视角） | 见第 5 节《`room_state` 权威视角数据结构》 |
 | 2 | `player_emote` | 房间广播 | `{ playerId, nickname, avatar, emoji, isPhrase: boolean, ts: number }` |
 | 3 | `game_over` | 房间广播 | 个人胜：`{ winnerId, winnerName, winnerAvatar }`；阵营/总冠军胜：`{ winnerId, winnerTeam, reason }` |
+| 4 | `kicked` | 仅向被移出的连接私发 | `{ message: "你已被房主移出房间" }`，不含角色、手牌或操作记录 |
 
 ### 4.2 拆弹猫事件（`bomb_cat`，17 个）
 
@@ -406,28 +413,44 @@ type RoomBase = {
 
 ### 5.7 午夜证词（midnight_testimony）
 
-4–10 人。用 create_room、join_room（重连须携原昵称与 token）、add_bot、start_game、rematch、return_to_lobby 及现有 room_state、game_over。等待室房主 update_settings 可部分更新 coronerId（在座 ID 或 null 随机，仅下一局）、discussionSeconds（30–300 整秒，默认 90）、muteMode（布尔，默认 false，仅提示外部语音禁言）。验尸官始终禁发文字和表情。再来一局验尸官顺位轮换，其他身份重抽。优先让真人担任验尸官与凶手。
+4–10 人，电脑计入人数。复用平台房间、重连、再来一局及 game_over。房主在等待室通过 update_settings 设置 coronerId（下一局指定的在座 ID 或 null）、discussionSeconds（30–300 整秒，默认 90）和 muteMode（外部语音禁言提示，默认 false）。
 
-所有 game_action 都传 action 和当前 turnId 字符串。成功只回 {ok:true}，失败沿用 {ok:false,error}。过期、越权、跨座选牌不生效。ID 均为字符串。
+| 在座 | 验尸官 coroner | 凶手 killer | 目击者 witness | 第二目击者 second_witness | 共犯 accomplice | 调查员 investigator |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4 | 1 | 1 | 0 | 0 | 0 | 2 |
+| 5 | 1 | 1 | 1 | 1 | 0 | 1 |
+| 6 | 1 | 1 | 1 | 1 | 1 | 1 |
+| 7 | 1 | 1 | 1 | 1 | 1 | 2 |
+| 8 | 1 | 1 | 1 | 1 | 1 | 3 |
+| 9 | 1 | 1 | 1 | 1 | 1 | 4 |
+| 10 | 1 | 1 | 1 | 1 | 1 | 5 |
+
+先确定唯一验尸官，房主指定优先，首局随机优先真人，再来一局顺位轮换。剩余玩家随机分配，真人优先顺序为凶手、目击者、共犯、第二目击者。缺失、重叠、人数不符均拒绝开局。
+
+**客户端动作** 均使用 game_action，携带 action 和当前 turnId 字符串。越权、超时、跨座拼牌、重复使用徽章、旧阶段操作均返回 {ok:false,error}，成功只回 {ok:true}。
 
 | action | 参数 | 生效条件 |
 | --- | --- | --- |
 | choose_truth | weaponId, clueId | TRUTH 凶手从自己面前选，60 秒超时随机 |
-| mark_board | boardId, optionIndex | HINT 按板序逐个放，REVISE 最多改 2/1 个不同板，每次换至不同位置。下标整数 0–5 |
-| finish_revision | 无 | REVISE 验尸官提前结束本次修改，达到上限自动结束 |
-| accuse | suspectId, weaponId, clueId | DISCUSS 调查员和目击者每局各一次，须指向同一嫌疑人面前的牌 |
-| guess_witness | targetId | WITNESS 凶手猜一名非本人非验尸官的在局玩家，60 秒未猜视为失败 |
-| discuss | phraseIndex | DISCUSS 非验尸官在座者发预设短语，整数下标，复用 player_emote。平台 send_emote 在局内也只允许此时此类玩家 |
+| mark_board | boardId, optionIndex, replacementId? | HINT 按顺序放置，选项下标为整数 0–5。REVISE 的 boardId 是要移入历史的旧板 ID，optionIndex 指向本人 self.nextBoard 的新选项，建议同时传 replacementId 校验新板 ID。抽新板与落印一起生效，不能换死因或当轮刚换入的板。换满自动进入讨论 |
+| accuse | suspectId, weaponId, clueId | DISCUSS 或 FINAL_ACCUSE，除验尸官外每人在整局用一次，目标须为其他非验尸官在局座位，两个 ID 必须属于目标。指控只公布对错，不公布指控者、三项内容或分项结果 |
+| pass_accusation | 无 | 仅 FINAL_ACCUSE，有剩余徽章者可放弃。到时未使用者自动放弃 |
+| guess_witness | targetId | 仅 WITNESS，凶手一次指认其他非验尸官在局座位，命中任一目击者翻盘，30 秒未猜视为放弃 |
+| discuss | phraseIndex | 仅 DISCUSS 非验尸官在座者发预设话术，整数下标，复用 player_emote。平台 send_emote 同样校验。禁止自由文字聊天 |
 
-room_state 顶层 serverNow 为毫秒时间戳，phase 为 LOBBY → TRUTH（开局已发牌）→ HINT → DISCUSS → REVISE → DISCUSS → REVISE → DISCUSS → GAME_OVER。猜中且有目击者先进入 WITNESS，再到 GAME_OVER。验尸官在线提示不限时，连续离线满 60 秒后系统代放，重连取消托管。讨论按房间时限结束，三轮未破案或机会用完即凶手方胜。
+**时序** LOBBY → TRUTH（已发牌）→ HINT 90 秒 → DISCUSS 1 → REVISE 60 秒换 2 块 → DISCUSS 2 → REVISE 60 秒换 1 块 → DISCUSS 3 → FINAL_ACCUSE 60 秒 → GAME_OVER。验尸官在局仅能 mark_board，旧 finish_revision 不再跳过换板。提示或换板到时，按真相补齐未完成的指示物。连续离线满 60 秒也自动补，重连只取消离线托管，不重置阶段时限。被踢后系统按同一策略接手。
 
-room_state.midnight 等待室为 null，其余为以下对象。
+任一合法指控三项全对，4 人局直接破案，5 人起先进入 WITNESS，指认结束才揭晓身份和答案。调查员、目击者、第二目击者的徽章全部用完或放弃仍未破案，立即判凶手方胜，不等待凶手或共犯，不进入 WITNESS。电脑调查员只在第 3 轮、最终阶段或仅余电脑可指控时出手。电脑推理只依据对应座位的视角。
 
-- turnId 每阶段唯一，deadlineAt 为截止毫秒或 null（提示阶段不公开断线计时）。round 为讨论序号 1–3，替换阶段指即将开始的轮次。coronerId 为公开验尸官。
-- table 为 [{playerId,weapons:[{id,name}],clues:[{id,name}]}]，不含验尸官及观战者。每种牌 60 张，各座各发 4 张。boards 为六块 [{id,name,options:string[6],optionIndex:number|null}]。changedBoardIds 为本次替换的板 ID 数组，revisionLimit 为本次上限，其他阶段分别为空数组和 0。
-- submittedCount 为真相选择总进度 0 或 1。accusations 为按序 [{correct:boolean}]，不含人名、目标、牌或分项结果。phrases 为预设话术字符串数组。
-- self 观战为 null，否则含 role（coroner/killer/investigator/witness/accomplice）、canAccuse（当前能否指控）、accused（本人已指控）。仅验尸官、凶手、共犯和目击者另有 killerId，仅前三种在选定后另有 truth:{weaponId,clueId}。其他客户端无这些字段。公开座位、日志和进度不带任何玩家的秘密操作或时间。不在揭晓前发送任何未公开身份表。
-- reveal 仅 GAME_OVER 为 {roles:玩家ID到身份的映射,killerId,truth:{weaponId,clueId},witnessGuess:玩家ID或null,reason}，此前为 null。winnerTeam 为 investigators 或 killers。game_over 的 winnerId 为 null，reason 为 solved、witness_found、witness_missed、exhausted 或 time_up。前端只在终局播放答案揭晓。
+**room_state.midnight** 等待室为 null，局内与结算为以下对象。顶层 serverNow 为毫秒。
+
+- turnId 每阶段唯一，deadlineAt 为绝对毫秒，终局 null。round 为讨论序号 1–3，换板时指即将开始的轮次。coronerId 是公开的验尸官座位。
+- table 为 [{playerId,weapons:[{id,name}],clues:[{id,name}]}]，不含验尸官及旁观者。两个牌池各 60 张，每个在局非验尸官座位各 4 张不重复，公共牌面不带标注。
+- boards 为 6 块 [{id,name,options:string[6],optionIndex:number|null}]，死因 cause 固定在首位，另从 11 块无放回抽 5 块。boardHistory 按换出顺序记录旧板的上述全部字段、原指示物和 {slotIndex,replacedInRound,replacementId}。changedBoardIds 是本次已换入的板 ID，revisionLimit 为本次上限，其他阶段分别为 [] 和 0。未抽牌序不下发。
+- submittedCount 和 requiredCount 仅表示总进度。TRUTH / WITNESS 等待 1 人，HINT / REVISE 按已放指示物计，DISCUSS / FINAL_ACCUSE 按所有非验尸官座位的已用或已放弃徽章计。accusations 为 [{correct:boolean}]，不含放弃记录。phrases 为预设话术数组。日志不含选择人、时间、答案或分项命中。
+- self 旁观者为 null，否则含本人 role、canAccuse、accused、passed。仅验尸官、凶手、共犯、目击者另有 killerId，且仅前三种在选定后另有 truth:{weaponId,clueId}。REVISE 仅验尸官另收 nextBoard（待放置的新板，optionIndex 为 null）。调查员没有他人身份字段。
+- 第二目击者身份卡使用 self.roleText。5 人局选真相后只有 self.clueCategory（真实线索关联的场景板类别名称，取自开局板，不含具体牌、牌位、标记选项或任何秘密身份 ID）。6–10 人局只有 self.accompliceId（共犯座位）。两种视角均无 killerId 和 truth。
+- reveal 仅 GAME_OVER 为 {roles:玩家ID到身份的映射,killerId,truth:{weaponId,clueId},witnessGuess:玩家ID或null,reason}，此前为 null。winnerTeam 为 investigators 或 killers。game_over 的 winnerId 为 null，reason 为 solved、witness_found、witness_missed（含指认超时）、exhausted 或 time_up。
 
 ### 5.8 全押酒馆（all_in_tavern）
 
@@ -437,7 +460,7 @@ room_state.midnight 等待室为 null，其余为以下对象。
 
 | action | 附加字段 | 条件 |
 | --- | --- | --- |
-| bet | amount 为 10、20、30、50、"all" 或 "spectate" | BET 每人一次。后两者分别为梭哈和 0 筹码拒借。第 8 轮最低 20，正余额小于最低额只能梭哈。逾时取最低额与可用筹码的小值，0 视为拒借 |
+| bet | amount 为安全整数、"all" 或 "spectate" | BET 每人一次。整数支持预设和自定义，必须在 minimum 到本人当前筹码之间（含两端），数字字符串、非整数、低于下限或超过余额直接拒绝并给出原因。正余额低于下限只可 "all" 押完，0 可 "spectate" 拒借。超时沿用本轮最低额（普通 10、决胜 20），不够则押完，0 视为拒借 |
 | decide | choice 为 "stop" 或 "continue" | DECIDE 每位尚在场者一次，逾时收手 |
 | borrow | 无 | BET 提交前且筹码不足 10，每次得 50、债务加 60。以后满足条件可再借。本轮余额、欠款变化先仅本人可见 |
 | repay | amount 正整数 | BREAK 轮间可多次偿还，不超过现有筹码和债务，每筹码抵一债务 |
@@ -446,7 +469,7 @@ room_state.midnight 等待室为 null，其余为以下对象。
 
 **S2C** 复用 `room_state`。顶层 serverNow 为服务器毫秒，phase 为阶段，roundNumber 为本房第几局。tavern 等候室为 null，在局对象如下。
 
-- notice 固定「虚拟筹码，仅供娱乐」，round 取 1–8，totalRounds 固定 8，turnId 每次阶段变化更新，deadlineAt 为截止毫秒（终局 null）。minimum 为最低下注，betOptions 为可选固定面额，另可梭哈。
+- notice 固定「虚拟筹码，仅供娱乐」，round 取 1–8，totalRounds 固定 8，turnId 每次阶段变化更新，deadlineAt 为截止毫秒（终局 null）。minimum 为最低下注，betOptions 是快捷面额，另可提交自定义整数或梭哈。仅本人 self.chips 表示真实上限。无自动借款或改数，统一揭晓前仅本人 self.pending 带所选金额，其他人只见进度。被接管的座位保留原有私牌、已锁定下注、秘密决策和借贷，电脑不重复提交。
 - payouts 为 [{points,multiplier,roundMultiplier,comebackMultiplier}]，16 表示 ≤16。multiplier 是基础倍率，roundMultiplier 是本轮普通座位的最终倍率，comebackMultiplier 是本轮符合绝地翻盘资格者的最终倍率。全桌下发同一份表，本人 ID 在 comebackIds 内则显示 comebackMultiplier，其他人及观众显示 roundMultiplier。表格和收手按钮直接读对应字段，无需再加倍。实际入账以 results[].payout 为准。
 - event 为 {id,name,description}，取 double 双倍之夜、insurance 保险之夜、red 红运当头、credit 借贷狂欢、calm 冷静之夜、comeback 绝地翻盘。comebackIds 为本轮开始筹码最低的所有在局座位 ID，仅绝地翻盘时非空。
 - cards 为本轮已翻 [{value:1..10,color:"red"|"black"}]，total 为总点数。每轮新洗 40 张，1–10 各两红两黑。牌堆、种子及未翻牌永不下发。swapCount 为本轮匿名换牌累计次数，换牌日志只写「有人换了牌」。pressures 为本轮已生效的 [{targetId,amount}]，只说明被追加的座位与筹码。
