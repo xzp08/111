@@ -437,7 +437,7 @@ type RoomBase = {
 | mark_board | boardId, optionIndex, replacementId? | HINT 按顺序放置，选项下标为整数 0–5。REVISE 的 boardId 是要移入历史的旧板 ID，optionIndex 指向本人 self.nextBoard 的新选项，建议同时传 replacementId 校验新板 ID。抽新板与落印一起生效，不能换死因或当轮刚换入的板。换满自动进入讨论 |
 | accuse | suspectId, weaponId, clueId | DISCUSS 或 FINAL_ACCUSE，除验尸官外每人在整局用一次，目标须为其他非验尸官在局座位，两个 ID 必须属于目标。指控只公布对错，不公布指控者、三项内容或分项结果 |
 | pass_accusation | 无 | 仅 FINAL_ACCUSE，有剩余徽章者可放弃。到时未使用者自动放弃 |
-| guess_witness | targetId | 仅 WITNESS，凶手一次指认其他非验尸官在局座位，命中任一目击者翻盘，30 秒未猜视为放弃 |
+| guess_witness | targetId | 仅 WITNESS，凶手限 30 秒指认一名其他非验尸官在局玩家。仅命中目击者（witness）可翻盘。指中第二目击者（second_witness）、其他身份或超时均由调查方获胜 |
 | discuss | phraseIndex | 仅 DISCUSS 非验尸官在座者发预设话术，整数下标，复用 player_emote。平台 send_emote 同样校验。禁止自由文字聊天 |
 
 **时序** LOBBY → TRUTH（已发牌）→ HINT 90 秒 → DISCUSS 1 → REVISE 60 秒换 2 块 → DISCUSS 2 → REVISE 60 秒换 1 块 → DISCUSS 3 → FINAL_ACCUSE 60 秒 → GAME_OVER。验尸官在局仅能 mark_board，旧 finish_revision 不再跳过换板。提示或换板到时，按真相补齐未完成的指示物。连续离线满 60 秒也自动补，重连只取消离线托管，不重置阶段时限。被踢后系统按同一策略接手。
@@ -452,7 +452,7 @@ type RoomBase = {
 - submittedCount 和 requiredCount 仅表示总进度。TRUTH / WITNESS 等待 1 人，HINT / REVISE 按已放指示物计，DISCUSS / FINAL_ACCUSE 按所有非验尸官座位的已用或已放弃徽章计。accusations 为 [{correct:boolean}]，不含放弃记录。phrases 为预设话术数组。日志不含选择人、时间、答案或分项命中。
 - self 旁观者为 null，否则含本人 role、canAccuse、accused、passed。仅验尸官、凶手、共犯、目击者另有 killerId，且仅前三种在选定后另有 truth:{weaponId,clueId}。REVISE 仅验尸官另收 nextBoard（待放置的新板，optionIndex 为 null）。调查员没有他人身份字段。
 - 第二目击者身份卡使用 self.roleText。5 人局选真相后只有 self.clueCategory（真实线索关联的场景板类别名称，取自开局板，不含具体牌、牌位、标记选项或任何秘密身份 ID）。6–10 人局只有 self.accompliceId（共犯座位）。两种视角均无 killerId 和 truth。
-- reveal 仅 GAME_OVER 为 {roles:玩家ID到身份的映射,killerId,truth:{weaponId,clueId},witnessGuess:玩家ID或null,reason}，此前为 null。winnerTeam 为 investigators 或 killers。game_over 的 winnerId 为 null，reason 为 solved、witness_found、witness_missed（含指认超时）、exhausted 或 time_up。
+- reveal 仅 GAME_OVER 为 {roles:玩家ID到身份的映射,killerId,truth:{weaponId,clueId},witnessGuess:玩家ID或null,reason}，此前为 null。winnerTeam 为 investigators 或 killers。game_over 的 winnerId 为 null，reason 为 solved、witness_found（仅目击者）、witness_missed（含第二目击者、其他猜错和超时，超时的 witnessGuess 为 null）、exhausted 或 time_up。
 
 ### 5.8 全押酒馆（all_in_tavern）
 
