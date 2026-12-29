@@ -381,6 +381,46 @@
     ].join('');
   }
 
+  function strategist(paint) {
+    const gold = paint('gold');
+    return [
+      // Flowing celadon-ink scholar robe & sleeves
+      path('#2b5954', 'M84 188C68 206 54 240 62 272H238C246 240 232 206 216 188Z', 6),
+      path('#efe5cf', 'M106 182L150 250L194 182Z', 4.5),
+      path('#b52828', 'M122 184L150 230L178 184L168 180L150 212L132 180Z'),
+      // Scroll ribbon sash with antique gold buckle
+      path('#8c2626', 'M92 222Q150 238 208 222V242Q150 256 92 242Z', 4.5),
+      path(gold, 'M136 222H164V246H136Z', 4),
+      // White feather fan held in right hand
+      at(224, 198, 1, 18, [
+        path('#fbf6ea', 'M-22 10C-18-32 22-46 38-18C44 8 18 32-12 22Z', 5),
+        stroke('M-16 12L30-16M-8 16L34-4M4 18L30 8', 3, '#8c7e6a'),
+        stroke('M-18 14L-38 42', 7, '#6b4728')
+      ].join('')),
+      // Bamboo scroll held on left
+      at(78, 212, 1, -18, [
+        path('#eddcb6', 'M-18-24H18V24H-18Z', 4.5),
+        path('#7a4d28', 'M-24-28H24V-20H-24ZM-24 20H24V28H-24Z', 3),
+        stroke('M-8-10H8M-8 0H8M-8 10H4', 3, '#5c4632')
+      ].join('')),
+      // Cute Guofeng tactician head & scholar guan cap
+      at(150, 114, 1, -2, [
+        ellipse(0, 10, 68, 58, '#fbe7cc', 5.5),
+        path('#25201e', 'M-64-12C-62-56-30-72 0-72C30-72 62-56 64-12C44-24-44-24-64-12Z', 5),
+        path('#2c3e45', 'M-42-50L-34-94H34L42-50Z', 5),
+        path(gold, 'M-38-68H38V-56H-38Z', 3.5),
+        ellipse(0, -62, 10, 10, '#b52828', 2.5),
+        eye(-26, 8, 0.94, '#362c28'),
+        eye(26, 8, 0.94, '#362c28'),
+        cheek(-45, 26),
+        cheek(45, 26),
+        smile(0, 30, 0.85)
+      ].join('')),
+      star(76, 70, 10, '#fff2c2'),
+      star(232, 74, 11, '#fff2c2')
+    ].join('');
+  }
+
   function mystery(paint) {
     return [
       path('#251d45','M44 215Q8 167 44 122L37 57L96 76Q161 28 206 81L264 62L253 129Q275 186 237 222Q214 262 136 246Q77 269 44 215Z',5,'#aa9eda'),
@@ -403,6 +443,7 @@
       sixth_barrel: ['#311514','#7d331d','#e8a349'],
       midnight_testimony: ['#121622','#2a2339','#783948'],
       all_in_tavern: ['#24130c','#592718','#c97c2e'],
+      three_kingdoms: ['#f4ead3','#e5d5b5','#cbb68d'],
       locked: ['#2b205b','#594ca3','#9580cd']
     };
     const sky = gradient('sky', palettes[id], 'y');
@@ -550,6 +591,25 @@
         )),
         repeat(20, i => sparkle(i, '#ffe599'))
       );
+    } else if (id==='three_kingdoms') {
+      pile.push(
+        // Ink-wash mountains, vermilion sun & war banners on Xuan rice paper
+        ellipse(460, 96, 56, 56, '#c73a32'),
+        path('#9e927d', 'M0 246Q110 132 230 208T470 162T600 218V390H0Z', 0),
+        path('#6e6353', 'M0 286Q150 202 320 264T600 240V390H0Z', 0),
+        path('#dfd0b0', 'M0 318Q300 286 600 318V390H0Z', 4, '#6b4f31'),
+        // Left & right imperial banners
+        ...[[76, 178, '#b52828', '主'], [524, 174, '#2f5c4e', '策']].map(([x, y, c, ch]) => at(x, y, 1, 0,
+          stroke('M0-88V130', 6, '#4d331d') +
+          path(c, 'M-36-74H36V44L0 72L-36 44Z', 4, '#241a14') +
+          `<text x="0" y="10" text-anchor="middle" font-family="Noto Serif SC,serif" font-weight="900" font-size="38" fill="#fbf3dc">${ch}</text>`
+        )),
+        // Floating Xuan-paper cards & cinnabar seals
+        ...[[142, 304, -12, '杀', '#b52828'], [456, 302, 12, '桃', '#2f8262']].map(([x, y, a, ch, c]) => at(x, y, 1, a,
+          path('#fcf5e6', 'M-32-44H32V44H-32Z', 4, '#6b4f31') +
+          `<text x="0" y="14" text-anchor="middle" font-family="Noto Serif SC,serif" font-weight="900" font-size="36" fill="${c}">${ch}</text>`
+        ))
+      );
     } else {
       pile.push(rays('#ebceff',.15,14),cloud(74,374,1.65,'#4a357a'),cloud(522,380,1.8,'#4a357a'),
         repeat(39,i=>sparkle(i,'#c4dbff')));
@@ -559,7 +619,7 @@
     return pile.join('');
   }
 
-  const figures = { bomb_cat: kitten, avalon: knight, freak_games: rabbit, banquet_bell: bell, sixth_barrel: barrel, midnight_testimony: lanternKeeper, all_in_tavern: tavernHost, locked: mystery };
+  const figures = { bomb_cat: kitten, avalon: knight, freak_games: rabbit, banquet_bell: bell, sixth_barrel: barrel, midnight_testimony: lanternKeeper, all_in_tavern: tavernHost, three_kingdoms: strategist, locked: mystery };
   function art(id, prefix, full) {
     if (!Object.hasOwn(figures, id)) id = 'locked';
     const key = 'party_' + String(prefix).replace(/[^\w-]/g, '_') + '_';

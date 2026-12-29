@@ -215,6 +215,9 @@
     if (roomState.gameType === 'all_in_tavern') {
       return document.querySelector(`#tavern-game-root [data-player-id="${playerId}"]`);
     }
+    if (roomState.gameType === 'three_kingdoms') {
+      return document.querySelector(`#kingdoms-game-root [data-player-id="${playerId}"]`);
+    }
     if (roomState.me && roomState.me.id === playerId) return els.selfSeatBadge;
     return els.opponentsLayer.querySelector(`[data-player-id="${playerId}"]`);
   }
@@ -349,6 +352,22 @@
 
   // ==================== RULES CONTENT PER GAME ====================
   function getRulesContent(gameId) {
+    if (gameId === 'three_kingdoms') {
+      return {
+        title: '三国风云 · 玩法说明',
+        html: `
+          <ul>
+            <li><strong>5–8 人身份对抗：</strong>主公、忠臣、反贼、内奸四类身份（5 人 1/1/2/1、6 人 1/1/3/1、7 人 1/2/3/1、8 人 1/2/4/1）。开局仅主公亮明，其余身份于阵亡时亮明。</li>
+            <li><strong>选将与开局：</strong>主公先选武将，其余顺时针依次三选一（30 秒）；主公体力上限与初始体力额外 +1。每人起手 4 张牌，主公先行动。</li>
+            <li><strong>回合流程：</strong>准备 → 判定（按放入顺序判定延时锦囊）→ 摸 2 张 → 出牌（40 秒，默认主动杀 1 次）→ 弃牌（降至当前体力，20 秒）→ 结束。</li>
+            <li><strong>距离、装备与锦囊：</strong>距离取存活座位环上较短步数，进攻马 -1、防御马 +1（下限 1）；无武器攻击范围 1。打出锦囊或延时锦囊时开启 6 秒「破谕·无懈」窗口，首次无懈即抵消整张。</li>
+            <li><strong>濒死求桃与奖惩：</strong>体力 ≤ 0 时从濒死者本人起顺位求桃（濒死者本人可另用酒自救）。击杀反贼摸 3 张，主公误杀忠臣弃光手牌与装备。</li>
+            <li><strong>胜负判定：</strong>反贼与内奸全灭且主公存活则主忠方胜；主公阵亡时仅内奸独活则内奸胜，否则反贼胜。</li>
+          </ul>
+        `
+      };
+    }
+
     if (gameId === 'all_in_tavern') {
       return {
         title: '全押酒馆 · 玩法说明',
@@ -569,14 +588,18 @@
   }
 
   async function handleLeaveRoom() {
-    if (
-      (roomState?.gameType === 'avalon' ||
-        roomState?.gameType === 'sixth_barrel' ||
-        roomState?.gameType === 'midnight_testimony' ||
-        roomState?.gameType === 'all_in_tavern') &&
-      roomState.status === 'playing' &&
-      !roomState.me?.spectator
-    ) {
+    const tokenProtected =
+      roomState?.gameType === 'avalon' ||
+      roomState?.gameType === 'sixth_barrel' ||
+      roomState?.gameType === 'midnight_testimony' ||
+      roomState?.gameType === 'all_in_tavern' ||
+      roomState?.gameType === 'three_kingdoms';
+    const shouldKeepToken =
+      tokenProtected &&
+      !roomState.me?.spectator &&
+      (roomState.status === 'playing' ||
+        (roomState.gameType === 'three_kingdoms' && roomState.status === 'finished'));
+    if (shouldKeepToken) {
       const saved = loadSession();
       if (saved?.token && saved.roomCode === roomState.code && saved.nickname === roomState.me?.nickname) {
         try { sessionStorage.setItem(avalonSeatKey(saved.roomCode, saved.nickname), saved.token); } catch (_) {}
