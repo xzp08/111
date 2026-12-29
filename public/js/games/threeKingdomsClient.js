@@ -41,14 +41,15 @@
   };
 
   // Clockwise elliptical coordinates around the full-width war-table for 1..7 portrait cards
+  // Top arc sits cleanly at y=29–30% so top portrait cards + war-flags never clip under the status ribbon (5–8 players)
   const RING_COORDS = {
-    1: [[50, 26]],
-    2: [[26, 28], [74, 28]],
-    3: [[13, 56], [50, 24], [87, 56]],
-    4: [[11.5, 58], [28.5, 25], [71.5, 25], [88.5, 58]],
-    5: [[10.5, 63], [16, 25], [50, 23], [84, 25], [89.5, 63]],
-    6: [[10, 66], [11.5, 26], [35, 22], [65, 22], [88.5, 26], [90, 66]],
-    7: [[9, 67], [10.5, 26], [29.5, 22], [50, 22], [70.5, 22], [89.5, 26], [91, 67]]
+    1: [[50, 31]],
+    2: [[27, 31], [73, 31]],
+    3: [[13, 66], [50, 30], [87, 66]],
+    4: [[11.5, 67], [28.5, 30], [71.5, 30], [88.5, 67]],
+    5: [[10.5, 69], [19.5, 30], [50, 29], [80.5, 30], [89.5, 69]],
+    6: [[9.5, 70], [16, 30], [39, 29], [61, 29], [84, 30], [90.5, 70]],
+    7: [[8.5, 70], [13.5, 30], [32, 29], [50, 29], [68, 29], [86.5, 30], [91.5, 70]]
   };
 
   window.GameClients = window.GameClients || {};
@@ -87,6 +88,8 @@
       this.discardIds = new Set();
       this.roleConcealed = false;
       this.inspectSeatId = null;
+      this.selfSkillExpanded = false;
+      this.expandedSkillSeatId = null;
       this.isBusy = false;
 
       // Authoritative reconnect-safe event & HP shatter trackers
@@ -95,11 +98,16 @@
       this.lastEventSeq = 0;
       this.lastTurnId = null;
       this.lastPhase = null;
+      this.lastCounterTurnId = null;
+      this.counterDurationMs = 6000;
       this.lordBannerShownRound = 0;
       this.gameoverSoundRound = 0;
       this.lastActorId = null;
       this.audioMixerOpen = false;
       this.prevHpBySeat = {};
+      this.prevAliveBySeat = {};
+      this.justDiedSeatIds = new Set();
+      this.activeShowcaseEl = null;
 
       this.countdownInterval = null;
       this.deadlineAt = null;
@@ -142,12 +150,20 @@
     hideOverlays() {
       this.fxTimers.clear();
       this.inspectSeatId = null;
+      this.expandedSkillSeatId = null;
+      this.activeShowcaseEl = null;
       if (this.refs?.arrowLayer) this.refs.arrowLayer.innerHTML = '';
       if (this.refs?.flightLayer) this.refs.flightLayer.innerHTML = '';
+      if (this.refs?.cardShowcase) this.refs.cardShowcase.innerHTML = '';
       if (this.refs?.floatLayer) this.refs.floatLayer.innerHTML = '';
       if (this.refs?.theaterLayer) this.refs.theaterLayer.innerHTML = '';
       if (this.refs?.stageFx) this.refs.stageFx.innerHTML = '';
       if (this.refs?.voiceLayer) this.refs.voiceLayer.innerHTML = '';
+      if (this.refs?.skillPopover) {
+        this.refs.skillPopover.classList.add('hidden');
+        this.refs.skillPopover.innerHTML = '';
+      }
+      if (this.refs?.dyingFlashLayer) this.refs.dyingFlashLayer.classList.remove('is-flashing');
       if (this.refs?.roleRevealFx) {
         this.refs.roleRevealFx.classList.add('hidden');
         this.refs.roleRevealFx.innerHTML = '';
@@ -168,17 +184,24 @@
       this.discardIds.clear();
       this.roleConcealed = false;
       this.inspectSeatId = null;
+      this.selfSkillExpanded = false;
+      this.expandedSkillSeatId = null;
       this.isBusy = false;
       this.hasSeenState = false;
       this.seenRoundNumber = 0;
       this.lastEventSeq = 0;
       this.lastTurnId = null;
       this.lastPhase = null;
+      this.lastCounterTurnId = null;
+      this.counterDurationMs = 6000;
       this.lordBannerShownRound = 0;
       this.gameoverSoundRound = 0;
       this.lastActorId = null;
       this.audioMixerOpen = false;
       this.prevHpBySeat = {};
+      this.prevAliveBySeat = {};
+      this.justDiedSeatIds = new Set();
+      this.activeShowcaseEl = null;
       if (TKA) TKA.setActive(false);
       this.deadlineAt = null;
       this.lastTickSec = null;
@@ -215,7 +238,7 @@
                         <span class="tk-guide-fac is-fac-${fst.factionKey}">${fst.faction}</span>
                         <strong>${UI.escapeHtml(g.name)}</strong>
                         <span class="tk-guide-hp">${g.hp} 勾玉</span>
-                        <span class="tk-guide-skill-tag">${UI.escapeHtml(g.skill.name)}</span>
+                        <span class="tk-guide-skill-tag">${Art.renderSkillIcon(g.id, 'tk-skill-xs-ic')}${UI.escapeHtml(g.skill.name)}</span>
                       </div>
                       <div class="tk-guide-timing">${UI.escapeHtml(g.skill.timing)} · ${UI.escapeHtml(g.skill.limit)}</div>
                       <p>${UI.escapeHtml(g.skill.description)}</p>
@@ -293,21 +316,88 @@
           <!-- Carved Dark-Wood War Table Arena -->
           <section class="tk-arena" id="tk-arena" aria-label="三国风云牌桌">
             <div class="tk-ring-board" id="tk-ring-board">
-              <!-- Center Large Bronze Faction/Map Medallion Watermark -->
-              <div class="tk-table-medallion" aria-hidden="true">
-                <svg class="tk-medallion-svg" viewBox="0 0 360 360">
-                  <circle cx="180" cy="180" r="164" fill="none" stroke="#c99b49" stroke-width="1.6" stroke-dasharray="6 6" opacity="0.34"/>
-                  <circle cx="180" cy="180" r="144" fill="none" stroke="#c99b49" stroke-width="2.2" opacity="0.28"/>
-                  <circle cx="180" cy="180" r="110" fill="none" stroke="#c99b49" stroke-width="1.2" opacity="0.22"/>
-                  <path d="M180 24 L188 46 H172 Z M180 336 L188 314 H172 Z M24 180 L46 188 V172 Z M336 180 L314 188 V172 Z" fill="#c99b49" opacity="0.32"/>
-                  <text x="180" y="216" text-anchor="middle" font-family="'Ma Shan Zheng','Noto Serif SC',serif" font-size="118" fill="#d9ab57" opacity="0.16">汉</text>
+              <!-- Battlefield Atmosphere Layer: War Map Contours, Distant Beacon Fires & Live Turn Compass -->
+              <div class="tk-battlefield-atmosphere" aria-hidden="true">
+                <svg class="tk-warmap-svg" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMid slice">
+                  <defs>
+                    <radialGradient id="tk-map-glow" cx="50%" cy="48%" r="54%">
+                      <stop offset="0%" stop-color="#c99542" stop-opacity="0.16"/>
+                      <stop offset="68%" stop-color="#69421c" stop-opacity="0.06"/>
+                      <stop offset="100%" stop-color="#0d0805" stop-opacity="0"/>
+                    </radialGradient>
+                  </defs>
+                  <rect width="1200" height="520" fill="url(#tk-map-glow)"/>
+                  <!-- Campaign Map Latitude/Longitude Grid -->
+                  <g stroke="#d4a352" stroke-width="0.9" opacity="0.13">
+                    <line x1="0" y1="130" x2="1200" y2="130" stroke-dasharray="5 9"/>
+                    <line x1="0" y1="260" x2="1200" y2="260" stroke-dasharray="5 9"/>
+                    <line x1="0" y1="390" x2="1200" y2="390" stroke-dasharray="5 9"/>
+                    <line x1="240" y1="0" x2="240" y2="520" stroke-dasharray="5 9"/>
+                    <line x1="600" y1="0" x2="600" y2="520" stroke-dasharray="5 9"/>
+                    <line x1="960" y1="0" x2="960" y2="520" stroke-dasharray="5 9"/>
+                  </g>
+                  <!-- Winding Yellow & Yangtze Ink Rivers -->
+                  <path d="M-20 185 Q180 142 355 198 T710 176 T1040 218 L1220 192" fill="none" stroke="#c99b49" stroke-width="2.2" opacity="0.22"/>
+                  <path d="M-20 358 Q210 315 415 352 T820 326 T1220 374" fill="none" stroke="#c99b49" stroke-width="1.8" opacity="0.18"/>
+                  <!-- Ink Topographic Mountain Ranges -->
+                  <path d="M120 165 L155 112 L188 158 L224 102 L262 165 M910 150 L952 96 L992 146 L1035 88 L1076 150" fill="none" stroke="#d9ab57" stroke-width="1.6" opacity="0.2"/>
+                  <path d="M210 422 L248 378 L286 418 M880 432 L924 382 L968 428" fill="none" stroke="#d9ab57" stroke-width="1.4" opacity="0.16"/>
+                  <!-- Ancient War-Map Corner Brass Brackets -->
+                  <path d="M18 46 V18 H46 M1154 18 H1182 V46 M18 474 V502 H46 M1154 502 H1182 V474" fill="none" stroke="#d9a94e" stroke-width="2.4" opacity="0.34"/>
+                  <!-- Cardinal Markers -->
+                  <g font-family="'Ma Shan Zheng','Noto Serif SC',serif" font-size="22" fill="#e0b562" opacity="0.24" text-anchor="middle">
+                    <text x="600" y="34">北</text>
+                    <text x="600" y="502">南</text>
+                    <text x="34" y="268">西</text>
+                    <text x="1166" y="268">东</text>
+                  </g>
                 </svg>
+
+                <!-- Distant Flickering Beacon Watchtower Fires (烽火氛围) -->
+                <div class="tk-beacon-fire is-left">
+                  <span class="tk-beacon-glow"></span>
+                  <span class="tk-beacon-flame"></span>
+                  <span class="tk-beacon-spark s1"></span>
+                  <span class="tk-beacon-spark s2"></span>
+                </div>
+                <div class="tk-beacon-fire is-right">
+                  <span class="tk-beacon-glow"></span>
+                  <span class="tk-beacon-flame"></span>
+                  <span class="tk-beacon-spark s1"></span>
+                  <span class="tk-beacon-spark s2"></span>
+                </div>
+
+                <!-- Central Bronze Medallion + Live Rotating Turn Pointer Arrow -->
+                <div class="tk-table-medallion" id="tk-turn-compass">
+                  <svg class="tk-medallion-svg" viewBox="0 0 360 360">
+                    <circle cx="180" cy="180" r="164" fill="none" stroke="#c99b49" stroke-width="1.6" stroke-dasharray="6 6" opacity="0.36"/>
+                    <circle cx="180" cy="180" r="144" fill="none" stroke="#c99b49" stroke-width="2.4" opacity="0.3"/>
+                    <circle cx="180" cy="180" r="108" fill="none" stroke="#c99b49" stroke-width="1.2" opacity="0.24"/>
+                    <path d="M180 20 L189 44 H171 Z M180 340 L189 316 H171 Z M20 180 L44 189 V171 Z M340 180 L316 189 V171 Z" fill="#c99b49" opacity="0.35"/>
+                    <text x="180" y="216" text-anchor="middle" font-family="'Ma Shan Zheng','Noto Serif SC',serif" font-size="112" fill="#d9ab57" opacity="0.18">汉</text>
+                  </svg>
+                  <div class="tk-turn-pointer hidden" id="tk-turn-pointer">
+                    <svg class="tk-turn-pointer-svg" viewBox="0 0 120 340">
+                      <defs>
+                        <linearGradient id="tk-spear-grad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stop-color="#fff0b8"/>
+                          <stop offset="35%" stop-color="#e8a93e"/>
+                          <stop offset="100%" stop-color="#9e2a1f" stop-opacity="0.18"/>
+                        </linearGradient>
+                      </defs>
+                      <polygon points="60,8 78,48 66,42 66,142 54,142 54,42 42,48" fill="url(#tk-spear-grad)" stroke="#ffe599" stroke-width="1.6"/>
+                      <circle cx="60" cy="170" r="14" fill="#3b2314" stroke="#f0c869" stroke-width="2.6"/>
+                      <circle cx="60" cy="170" r="5" fill="#ffe599"/>
+                    </svg>
+                  </div>
+                  <div class="tk-turn-compass-tag hidden" id="tk-turn-pointer-label"></div>
+                </div>
               </div>
 
               <!-- Opponent Portrait Cards -->
               <div class="tk-opponents-ring" id="tk-opponents-ring"></div>
 
-              <!-- Center Hub: Harvest Market, Counter Window, or 3-Line Bamboo Chronicle -->
+              <!-- Center Hub: Harvest Market, Counter Window (with Countdown Ring), or 3-Line Bamboo Chronicle -->
               <div class="tk-center-hub" id="tk-center-hub"></div>
             </div>
           </section>
@@ -322,13 +412,16 @@
             </div>
           </section>
 
-          <!-- Authoritative Combat, Trick Theater, Flight, Float, Role-Flip & Dying Layers -->
+          <!-- Authoritative Combat, Trick Theater, Center Card Showcase, Flight, Float, Role-Flip & Dying Layers -->
+          <div class="tk-dying-flash-layer" id="tk-dying-flash-layer" aria-hidden="true"></div>
           <div class="tk-theater-layer" id="tk-theater-layer" aria-hidden="true"></div>
           <svg class="tk-arrow-layer" id="tk-arrow-layer" aria-hidden="true"></svg>
           <div class="tk-flight-layer" id="tk-flight-layer" aria-hidden="true"></div>
+          <div class="tk-card-showcase" id="tk-card-showcase" aria-hidden="true"></div>
           <div class="tk-float-layer" id="tk-float-layer" aria-hidden="true"></div>
           <div class="tk-voice-layer" id="tk-voice-layer" aria-live="polite"></div>
           <div class="tk-stage-fx" id="tk-stage-fx" aria-live="polite"></div>
+          <div class="tk-skill-popover hidden" id="tk-skill-popover" role="dialog" aria-label="武将技能全文"></div>
           <div class="tk-role-reveal-fx hidden" id="tk-role-reveal-fx" aria-live="assertive"></div>
           <div class="tk-dying-overlay hidden" id="tk-dying-overlay" role="dialog" aria-live="assertive"></div>
           <div class="tk-general-modal hidden" id="tk-general-modal" role="dialog" aria-modal="true"></div>
@@ -349,23 +442,36 @@
         timerText: this.root.querySelector('#tk-timer-text'),
         arena: this.root.querySelector('#tk-arena'),
         ringBoard: this.root.querySelector('#tk-ring-board'),
+        turnCompass: this.root.querySelector('#tk-turn-compass'),
+        turnPointer: this.root.querySelector('#tk-turn-pointer'),
+        turnPointerLabel: this.root.querySelector('#tk-turn-pointer-label'),
         opponentsRing: this.root.querySelector('#tk-opponents-ring'),
         centerHub: this.root.querySelector('#tk-center-hub'),
         selfPanel: this.root.querySelector('#tk-self-panel'),
         actionBar: this.root.querySelector('#tk-action-bar'),
         subpickerBar: this.root.querySelector('#tk-subpicker-bar'),
         handTray: this.root.querySelector('#tk-hand-tray'),
+        dyingFlashLayer: this.root.querySelector('#tk-dying-flash-layer'),
         theaterLayer: this.root.querySelector('#tk-theater-layer'),
         arrowLayer: this.root.querySelector('#tk-arrow-layer'),
         flightLayer: this.root.querySelector('#tk-flight-layer'),
+        cardShowcase: this.root.querySelector('#tk-card-showcase'),
         floatLayer: this.root.querySelector('#tk-float-layer'),
         voiceLayer: this.root.querySelector('#tk-voice-layer'),
         stageFx: this.root.querySelector('#tk-stage-fx'),
+        skillPopover: this.root.querySelector('#tk-skill-popover'),
         roleRevealFx: this.root.querySelector('#tk-role-reveal-fx'),
         dyingOverlay: this.root.querySelector('#tk-dying-overlay'),
         generalModal: this.root.querySelector('#tk-general-modal'),
         inspectModal: this.root.querySelector('#tk-inspect-modal')
       };
+
+      this.refs.skillPopover?.addEventListener('click', (e) => {
+        if (e.target.closest('[data-close-skill-pop]')) {
+          this.closeSkillPopover();
+        }
+        e.stopPropagation();
+      });
 
       this.refs.inspectModal.addEventListener('click', (e) => {
         if (e.target === this.refs.inspectModal || e.target.closest('[data-close-inspect]')) {
@@ -405,6 +511,13 @@
         ) {
           this.audioMixerOpen = false;
           this.refs.audioPopover?.classList.add('hidden');
+        }
+        if (
+          this.expandedSkillSeatId &&
+          !e.target.closest('#tk-skill-popover') &&
+          !e.target.closest('[data-expand-skill]')
+        ) {
+          this.closeSkillPopover();
         }
       });
       window.addEventListener('platform:sound-toggle', () => {
@@ -536,7 +649,8 @@
     updateCountdownDisplay() {
       if (!this.visible || !this.deadlineAt || !this.refs?.timerSeal || !this.refs?.timerText) return;
       const nowServer = Date.now() + (this.host?.getClockOffset?.() || 0);
-      const remSec = Math.max(0, Math.ceil((this.deadlineAt - nowServer) / 1000));
+      const remMs = Math.max(0, this.deadlineAt - nowServer);
+      const remSec = Math.max(0, Math.ceil(remMs / 1000));
       this.refs.timerSeal.classList.remove('hidden');
       this.refs.timerText.textContent = `${remSec}s`;
       const urgent = remSec <= 5 && remSec > 0;
@@ -545,8 +659,22 @@
       const dyingTimer = this.refs?.dyingOverlay?.querySelector('#tk-dying-sec');
       if (dyingTimer) dyingTimer.textContent = `${remSec}s`;
 
+      // Live SVG circular countdown ring inside Counter (无懈) Window
+      const counterRing = this.refs?.centerHub?.querySelector('#tk-counter-ring-prog');
+      const counterSec = this.refs?.centerHub?.querySelector('#tk-counter-sec');
+      const counterWrap = this.refs?.centerHub?.querySelector('.tk-counter-ring-wrap');
+      if (counterRing && counterSec) {
+        const totalMs = Math.max(1000, this.counterDurationMs || 6000);
+        const ratio = Math.max(0, Math.min(1, remMs / totalMs));
+        const circ = 138.23; // 2 * PI * 22
+        counterRing.style.strokeDashoffset = String((circ * (1 - ratio)).toFixed(2));
+        counterSec.textContent = `${remSec}`;
+        counterWrap?.classList.toggle('is-urgent', remSec <= 3 && remSec > 0);
+      }
+
       const isDying = this.lastPhase === 'DYING';
-      if ((urgent || (isDying && remSec > 0)) && this.lastTickSec !== remSec) {
+      const isCounter = this.lastPhase === 'COUNTER';
+      if ((urgent || ((isDying || isCounter) && remSec > 0)) && this.lastTickSec !== remSec) {
         this.lastTickSec = remSec;
         if (TKA) {
           if (isDying) TKA.playDyingTick(remSec <= 3);
@@ -576,10 +704,15 @@
       if (this.deadlineAt !== deadlineAt) {
         this.deadlineAt = deadlineAt;
         this.lastTickSec = null;
+        if (phase === 'COUNTER') {
+          const nowServer = Date.now() + (this.host?.getClockOffset?.() || 0);
+          const span = Math.max(1500, deadlineAt - nowServer);
+          this.counterDurationMs = Math.min(10000, Math.max(6000, span));
+        }
       }
       this.updateCountdownDisplay();
       if (!this.countdownInterval) {
-        this.countdownInterval = setInterval(() => this.updateCountdownDisplay(), 200);
+        this.countdownInterval = setInterval(() => this.updateCountdownDisplay(), 140);
       }
     },
 
@@ -625,7 +758,193 @@
       };
     },
 
-    // ==================== AUTHORITATIVE COMBAT & TRICK ANIMATIONS ====================
+    // ==================== AUTHORITATIVE COMBAT, SHOWCASE & COMPASS ANIMATIONS ====================
+    updateTurnCompass(state, tk) {
+      const ptr = this.refs?.turnPointer;
+      const lbl = this.refs?.turnPointerLabel;
+      const compass = this.refs?.turnCompass;
+      if (!ptr || !lbl || !compass || !this.refs?.shell) return;
+
+      const focusId = tk?.activeId || tk?.actorId || null;
+      if (!focusId || state?.phase === 'GAME_OVER' || state?.phase === 'SELECT_GENERAL') {
+        ptr.classList.add('hidden');
+        lbl.classList.add('hidden');
+        return;
+      }
+
+      const compassRect = compass.getBoundingClientRect();
+      const shellRect = this.refs.shell.getBoundingClientRect();
+      const cx = compassRect.left + compassRect.width / 2 - shellRect.left;
+      const cy = compassRect.top + compassRect.height / 2 - shellRect.top;
+      const targetPos = this.getSeatDomCenter(focusId);
+
+      let deg = 180;
+      if (targetPos) {
+        deg = (Math.atan2(targetPos.y - cy, targetPos.x - cx) * 180) / Math.PI + 90;
+      } else if (focusId === state?.me?.id) {
+        deg = 180;
+      }
+
+      ptr.classList.remove('hidden');
+      ptr.style.transform = `translate(-50%, -50%) rotate(${deg.toFixed(1)}deg)`;
+      lbl.classList.remove('hidden');
+      const isMe = focusId === state?.me?.id;
+      lbl.classList.toggle('is-self-turn', isMe);
+      lbl.textContent = isMe ? '当前回合 · 你' : `当前回合 · ${this.shortName(state, tk, focusId)}`;
+    },
+
+    triggerDyingRedFlash() {
+      const layer = this.refs?.dyingFlashLayer;
+      if (!layer) return;
+      layer.classList.remove('is-flashing');
+      void layer.offsetWidth;
+      layer.classList.add('is-flashing');
+      this.fxTimers.after(() => layer.classList.remove('is-flashing'), 950);
+    },
+
+    closeSkillPopover() {
+      this.expandedSkillSeatId = null;
+      if (this.refs?.skillPopover) {
+        this.refs.skillPopover.classList.add('hidden');
+        this.refs.skillPopover.innerHTML = '';
+      }
+    },
+
+    openSkillPopover(state, tk, seatId) {
+      const pop = this.refs?.skillPopover;
+      if (!pop || !this.refs?.shell) return;
+      if (this.expandedSkillSeatId === seatId && !pop.classList.contains('hidden')) {
+        this.closeSkillPopover();
+        return;
+      }
+      const seat = this.findSeat(tk, seatId);
+      const gen = seat?.generalId ? this.generalById[seat.generalId] : null;
+      if (!seat || !gen) return;
+
+      this.expandedSkillSeatId = seatId;
+      const fst = Art.GENERAL_STYLE[seat.generalId] || { faction: '将', factionKey: 'none' };
+      pop.className = `tk-skill-popover is-fac-${fst.factionKey}`;
+      pop.innerHTML = `
+        <div class="tk-skill-pop-head">
+          <span class="tk-skill-pop-ic">${Art.renderSkillIcon(seat.generalId, 'tk-skill-lg-ic')}</span>
+          <div class="tk-skill-pop-titles">
+            <strong>${UI.escapeHtml(gen.name)} · 【${UI.escapeHtml(gen.skill.name)}】</strong>
+            <span>${UI.escapeHtml(gen.skill.timing)} · ${UI.escapeHtml(gen.skill.limit)}</span>
+          </div>
+          <button type="button" class="tk-skill-pop-close" data-close-skill-pop aria-label="收起技能说明">✕</button>
+        </div>
+        <p class="tk-skill-pop-desc">${UI.escapeHtml(gen.skill.description)}</p>
+      `;
+
+      // Position gracefully near the seat inside the shell without clipping
+      const shellRect = this.refs.shell.getBoundingClientRect();
+      const seatPos = this.getSeatDomCenter(seatId);
+      const isMobile = window.innerWidth <= 860;
+      if (isMobile || !seatPos) {
+        pop.style.left = '50%';
+        pop.style.top = '50%';
+        pop.style.transform = 'translate(-50%, -50%)';
+      } else {
+        const clampedX = Math.max(168, Math.min(shellRect.width - 168, seatPos.x));
+        const preferBelow = seatPos.y < shellRect.height * 0.45;
+        const clampedY = preferBelow
+          ? Math.min(shellRect.height - 96, seatPos.y + 108)
+          : Math.max(110, seatPos.y - 108);
+        pop.style.left = `${clampedX.toFixed(1)}px`;
+        pop.style.top = `${clampedY.toFixed(1)}px`;
+        pop.style.transform = 'translate(-50%, -50%)';
+      }
+      if (TKA) TKA.uiWoodClick();
+    },
+
+    // 2-stage center card showcase: fly from caster -> dwell 1.0s at center stage -> fly to discard pile
+    enqueueCardShowcase(ev, state, tk) {
+      if (!this.refs?.cardShowcase || !this.refs?.shell || !ev?.cardType) return;
+      const shellRect = this.refs.shell.getBoundingClientRect();
+      const from = this.getSeatDomCenter(ev.playerId) || { x: shellRect.width / 2, y: shellRect.height * 0.78 };
+      const isCounterOpen = state?.phase === 'COUNTER' || this.lastPhase === 'COUNTER';
+      const hasTopCenter = this.refs.ringBoard?.classList.contains('has-top-center');
+      const center = isCounterOpen
+        ? {
+            x: hasTopCenter ? Math.max(120, shellRect.width * 0.24) : shellRect.width / 2,
+            y: Math.max(118, shellRect.height * 0.26)
+          }
+        : { x: shellRect.width / 2, y: Math.max(122, shellRect.height * 0.34) };
+
+      let discardPos = { x: shellRect.width - 120, y: 26 };
+      if (this.refs.discardChip) {
+        const dRect = this.refs.discardChip.getBoundingClientRect();
+        if (dRect.width > 0) {
+          discardPos = {
+            x: dRect.left + dRect.width / 2 - shellRect.left,
+            y: dRect.top + dRect.height / 2 - shellRect.top
+          };
+        }
+      }
+
+      // If a prior card is currently dwelling at center, send it directly into the discard pile now
+      if (this.activeShowcaseEl && this.activeShowcaseEl.parentNode === this.refs.cardShowcase) {
+        const prev = this.activeShowcaseEl;
+        prev.classList.remove('is-dwelling');
+        prev.classList.add('is-to-discard');
+        this.fxTimers.after(() => prev.remove(), 380);
+      }
+
+      const def = this.cardDef(ev.cardType);
+      const actorName = ev.playerId ? this.shortName(state, tk, ev.playerId) : '';
+      const targetName =
+        ev.targetId && ev.targetId !== ev.playerId ? this.shortName(state, tk, ev.targetId) : '';
+      const subCopy = targetName ? `${actorName} → ${targetName}` : actorName || '战场出牌';
+      const hasRank = ev.suit && ev.rank;
+      const isRed = hasRank ? Art.isRedSuit(ev.suit) : false;
+
+      const el = document.createElement('div');
+      el.className = `tk-showcase-card is-kind-${def.kind || 'basic'}`;
+      el.style.setProperty('--sc-x0', `${from.x.toFixed(1)}px`);
+      el.style.setProperty('--sc-y0', `${from.y.toFixed(1)}px`);
+      el.style.setProperty('--sc-x1', `${center.x.toFixed(1)}px`);
+      el.style.setProperty('--sc-y1', `${center.y.toFixed(1)}px`);
+      el.style.setProperty('--sc-x2', `${discardPos.x.toFixed(1)}px`);
+      el.style.setProperty('--sc-y2', `${discardPos.y.toFixed(1)}px`);
+
+      el.innerHTML = `
+        <span class="tk-showcase-inner-border" aria-hidden="true"></span>
+        ${
+          hasRank
+            ? `<div class="tk-showcase-corner ${isRed ? 'is-red' : ''}"><span>${Art.formatRank(ev.rank)}</span>${Art.renderSuitSvg(ev.suit, 'tk-corner-suit')}</div>`
+            : ''
+        }
+        <div class="tk-showcase-art">${Art.renderCardArt(ev.cardType, 'tk-showcase-art-media')}</div>
+        <div class="tk-showcase-plaque">${UI.escapeHtml(def.name)}</div>
+        <div class="tk-showcase-sub">${UI.escapeHtml(subCopy)}</div>
+      `;
+
+      this.refs.cardShowcase.appendChild(el);
+      this.activeShowcaseEl = el;
+
+      // Stage 1: fly into center (0..260ms), Stage 2: dwell full 1000ms (260..1260ms)
+      requestAnimationFrame(() => {
+        el.classList.add('is-dwelling');
+      });
+
+      // Stage 3: fly into discard pile after 1.0s dwell (260ms enter + 1000ms dwell = 1260ms)
+      this.fxTimers.after(() => {
+        if (!el.parentNode) return;
+        el.classList.remove('is-dwelling');
+        el.classList.add('is-to-discard');
+        if (this.activeShowcaseEl === el) this.activeShowcaseEl = null;
+        if (this.refs?.discardChip) {
+          this.refs.discardChip.classList.remove('is-pile-bump');
+          void this.refs.discardChip.offsetWidth;
+          this.refs.discardChip.classList.add('is-pile-bump');
+        }
+      }, 1260);
+
+      this.fxTimers.after(() => {
+        if (el.parentNode) el.remove();
+      }, 1680);
+    },
+
     spawnFlyingCard(sourceId, targetId, cardType) {
       if (!this.refs?.flightLayer || !this.refs?.shell) return;
       const from = this.getSeatDomCenter(sourceId);
@@ -668,6 +987,11 @@
       const cx = midX - (dy / dist) * bend;
       const cy = midY + (dx / dist) * bend;
 
+      // Exact quadratic bezier midpoint t=0.5 for card-name tag
+      const labelX = 0.25 * from.x + 0.5 * cx + 0.25 * to.x;
+      const labelY = 0.25 * from.y + 0.5 * cy + 0.25 * to.y;
+      const cardTag = String(this.cardDef(cardType).name || cardType || '').split('·').pop();
+
       const angle = Math.atan2(to.y - cy, to.x - cx);
       const tipX = to.x - Math.cos(angle) * 28;
       const tipY = to.y - Math.sin(angle) * 28;
@@ -680,17 +1004,24 @@
       const isSlash = cardType === 'slash';
       const isAttack = ['slash', 'duel', 'fire', 'flood', 'borrow'].includes(cardType);
       const strokeColor = isSecondary ? '#e8ba54' : isAttack ? '#d62f29' : '#4a85bf';
+      const pillW = Math.max(44, cardTag.length * 16 + 18);
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       g.setAttribute('class', `tk-arrow-group ${isSlash ? 'is-blade-slash' : ''}`);
       g.innerHTML = `
         <path d="M ${from.x.toFixed(1)} ${from.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${tipX.toFixed(1)} ${tipY.toFixed(1)}"
-          fill="none" stroke="${isSlash ? '#ffcf6b' : strokeColor}" stroke-width="${isSlash ? 11 : 6}" opacity="0.4"
+          fill="none" stroke="${isSlash ? '#ffcf6b' : strokeColor}" stroke-width="${isSlash ? 11 : 6.5}" opacity="0.42"
           stroke-linecap="round" class="tk-blade-trail" />
         <path d="M ${from.x.toFixed(1)} ${from.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${tipX.toFixed(1)} ${tipY.toFixed(1)}"
-          fill="none" stroke="${strokeColor}" stroke-width="${isSlash ? 5.2 : 4.2}"
+          fill="none" stroke="${strokeColor}" stroke-width="${isSlash ? 5.2 : 4.4}"
           ${isSecondary ? 'stroke-dasharray="9 6"' : ''} stroke-linecap="round" class="tk-arrow-stroke" />
         <polygon points="${tipX.toFixed(1)},${tipY.toFixed(1)} ${leftX.toFixed(1)},${leftY.toFixed(1)} ${rightX.toFixed(1)},${rightY.toFixed(1)}"
           fill="${isSlash ? '#ffe399' : strokeColor}" stroke="${strokeColor}" stroke-width="1.5" class="tk-arrow-head" />
+        <g class="tk-arrow-badge">
+          <rect x="${(labelX - pillW / 2).toFixed(1)}" y="${(labelY - 12).toFixed(1)}" width="${pillW}" height="24" rx="5"
+            fill="#24150d" stroke="${isAttack ? '#f0b868' : '#8bc4f5'}" stroke-width="1.6" />
+          <text x="${labelX.toFixed(1)}" y="${(labelY + 5).toFixed(1)}" text-anchor="middle"
+            font-family="'Ma Shan Zheng','Noto Serif SC',serif" font-size="15" fill="#fff4d6">${UI.escapeHtml(cardTag)}</text>
+        </g>
         ${
           isSlash
             ? `
@@ -708,7 +1039,7 @@
       this.fxTimers.after(() => {
         to.el?.classList.remove('is-arrow-hit');
         g.remove();
-      }, 1350);
+      }, 1500);
     },
 
     spawnDodgeAfterimage(playerId) {
@@ -945,8 +1276,8 @@
           } else if (ev.type === 'turn') {
             TKA?.turnStartHorn();
           } else if (ev.type === 'play') {
-            if (ev.playerId) {
-              this.spawnFlyingCard(ev.playerId, ev.targetId || null, ev.cardType);
+            if (ev.playerId && ev.cardType) {
+              this.enqueueCardShowcase(ev, state, tk);
             }
             if (ev.playerId && ev.targetId && ev.playerId !== ev.targetId) {
               this.drawBladeTrajectory(ev.playerId, ev.targetId, ev.cardType, false);
@@ -975,10 +1306,13 @@
           } else if (ev.type === 'respond') {
             if (TKA) TKA.playCardByType(ev.cardType);
             else SFX.cardFlipCrisp();
+            if (ev.playerId && ev.cardType) {
+              this.enqueueCardShowcase(ev, state, tk);
+            }
             if (ev.cardType === 'dodge' && ev.playerId) {
               this.spawnDodgeAfterimage(ev.playerId);
-            } else if (ev.cardType === 'slash' && ev.playerId) {
-              this.spawnFlyingCard(ev.playerId, ev.targetId || null, 'slash');
+            } else if (ev.cardType === 'slash' && ev.playerId && ev.targetId && ev.playerId !== ev.targetId) {
+              this.drawBladeTrajectory(ev.playerId, ev.targetId, 'slash', false);
             }
           } else if (ev.type === 'damage') {
             if (TKA) TKA.playDamage(ev.amount || 1);
@@ -993,11 +1327,20 @@
               this.spawnHealAura(ev.playerId, ev.amount);
             }
           } else if (ev.type === 'dying') {
+            this.triggerDyingRedFlash();
             if (TKA) TKA.playDyingAlarm();
             else SFX.alertWarn();
           } else if (ev.type === 'death') {
             const seat = this.findSeat(tk, ev.playerId);
             const role = seat?.role || 'rebel';
+            if (ev.playerId) {
+              const deadEl = this.refs?.shell?.querySelector(`[data-tk-seat="${ev.playerId}"]`);
+              if (deadEl) {
+                deadEl.classList.remove('is-death-flipping');
+                void deadEl.offsetWidth;
+                deadEl.classList.add('is-death-flipping');
+              }
+            }
             if (TKA) {
               TKA.playDeathBell();
               const deathLine = TKA.speakGeneral(seat?.generalId, 'death');
@@ -1080,9 +1423,23 @@
         this.gameAliveBadge.textContent = `存活 ${aliveCount}/${(tk.seats || []).length}`;
       }
 
-      // Reset HP tracking on fresh match round so initial deal never plays shatter
+      // Reset HP & alive tracking on fresh match round so initial deal never plays shatter/flip
       if (this.seenRoundNumber !== state.roundNumber) {
         this.prevHpBySeat = {};
+        this.prevAliveBySeat = {};
+        this.justDiedSeatIds.clear();
+        this.selfSkillExpanded = false;
+        this.closeSkillPopover();
+      }
+
+      // Detect newly fallen seats to trigger 3D death-card flip & ash-gray transition
+      if (this.hasSeenState) {
+        (tk.seats || []).forEach((s) => {
+          if (this.prevAliveBySeat[s.playerId] === true && s.alive === false) {
+            this.justDiedSeatIds.add(s.playerId);
+            this.fxTimers.after(() => this.justDiedSeatIds.delete(s.playerId), 1250);
+          }
+        });
       }
 
       if (this.lastTurnId !== tk.turnId || this.lastPhase !== phase) {
@@ -1100,6 +1457,8 @@
         }
       }
 
+      this.refs?.shell?.classList.toggle('is-dying-alert', phase === 'DYING');
+
       this.syncCountdown(tk.deadlineAt, phase);
       this.renderTopRibbon(state, tk, phase);
       this.renderOpponentsRing(state, tk, self, phase);
@@ -1107,18 +1466,23 @@
       this.renderSelfDock(state, tk, self, phase);
       this.renderDyingOverlay(state, tk, self, phase);
       this.renderGeneralModal(state, tk, self, phase);
+      this.updateCountdownDisplay();
+      this.updateTurnCompass(state, tk);
 
-      // Snapshot HP AFTER rendering shatter diffs
+      // Snapshot HP & alive AFTER rendering shatter/death-flip diffs
       const nextHpMap = {};
+      const nextAliveMap = {};
       (tk.seats || []).forEach((s) => {
         if (typeof s.hp === 'number') nextHpMap[s.playerId] = s.hp;
+        nextAliveMap[s.playerId] = Boolean(s.alive);
       });
       this.prevHpBySeat = nextHpMap;
+      this.prevAliveBySeat = nextAliveMap;
 
       // Process authoritative events AFTER DOM seats exist
       this.processEvents(state, tk);
 
-      // Sync continuous battlefield BGM tension, low-HP heartbeat, own-turn prompt & victory/defeat audio
+      // Sync continuous battlefield BGM tension, low-HP heartbeat, counter gong, own-turn prompt & victory/defeat audio
       if (TKA) {
         TKA.setActive(this.visible);
         const mySeat = this.findSeat(tk, state.me?.id);
@@ -1127,6 +1491,14 @@
         const isIntense = phase === 'DYING' || phase === 'COUNTER' || isLordTurn || isSelfLow;
         TKA.setBattleIntensity(phase === 'GAME_OVER' ? false : isIntense);
         TKA.setHeartbeatState(phase === 'DYING' ? 'dying' : isSelfLow ? 'low' : 'off');
+
+        // Resonant bronze gong when Counter (无懈) window newly opens
+        if (this.hasSeenState && phase === 'COUNTER' && this.lastCounterTurnId !== tk.turnId) {
+          this.lastCounterTurnId = tk.turnId;
+          TKA.playCounterWindowGong();
+        } else if (phase !== 'COUNTER') {
+          this.lastCounterTurnId = null;
+        }
 
         // My-turn prompt chime when control newly lands on me
         const isMyActionNow =
@@ -1301,11 +1673,13 @@
       const targetCtx = this.getTargetingContext(tk, self, phase);
       const isMobile = window.innerWidth <= 860;
       const coords = RING_COORDS[orderedOpponents.length] || RING_COORDS[7];
+      const hasTopCenterSeat = [1, 3, 5, 7].includes(orderedOpponents.length);
+      this.refs.ringBoard?.classList.toggle('has-top-center', hasTopCenterSeat);
 
       this.refs.opponentsRing.className = `tk-opponents-ring count-${orderedOpponents.length}`;
       this.refs.opponentsRing.innerHTML = orderedOpponents
         .map((seat, idx) => {
-          const [x, y] = coords[idx] || [50, 22];
+          const [x, y] = coords[idx] || [50, 30];
           const player = this.findPlayer(state, seat.playerId);
           const gen = seat.generalId ? this.generalById[seat.generalId] : null;
           const fst = (seat.generalId && Art.GENERAL_STYLE[seat.generalId]) || {
@@ -1319,6 +1693,7 @@
           const canKick = isHost && isPlaying && player && !player.isBot && seat.playerId !== myId;
           const dist = myId && tk.distances?.[myId]?.[seat.playerId];
           const prevHp = this.hasSeenState ? this.prevHpBySeat[seat.playerId] : null;
+          const isJustDied = this.justDiedSeatIds.has(seat.playerId);
 
           const isSelectableTarget =
             (targetCtx.mode === 'target' ||
@@ -1345,7 +1720,7 @@
             <article
               class="tk-seat-card is-fac-${fst.factionKey} ${isTurn ? 'is-turn' : ''} ${
                 isActor ? 'is-actor' : ''
-              } ${!seat.alive ? 'is-dead' : ''} ${isLord ? 'is-lord' : ''} ${
+              } ${!seat.alive ? 'is-dead' : ''} ${isJustDied ? 'is-death-flipping' : ''} ${isLord ? 'is-lord' : ''} ${
                 isSelectableTarget || isSelectableVictim ? 'is-valid-target' : ''
               } ${isPickedSource ? 'is-picked-target' : ''}"
               data-tk-seat="${seat.playerId}"
@@ -1379,10 +1754,14 @@
                 <!-- Delay Seals hanging top-bottom-left if present -->
                 ${delayHtml ? `<div class="tk-port-delays">${delayHtml}</div>` : ''}
 
-                <!-- Bottom overlay plate inside portrait: Skill + Crimson Magatama HP + Counts -->
+                <!-- Bottom overlay plate inside portrait: Skill Icon Button + Crimson Magatama HP + Counts -->
                 <div class="tk-port-footer">
                   <div class="tk-port-skill-row">
-                    ${gen ? `<span class="tk-port-skill-pill">${UI.escapeHtml(gen.skill.name)}</span>` : ''}
+                    ${
+                      gen
+                        ? `<button type="button" class="tk-port-skill-pill" data-expand-skill="${seat.playerId}" title="点击展开「${UI.escapeHtml(gen.skill.name)}」全文">${Art.renderSkillIcon(seat.generalId, 'tk-skill-mini-ic')}<span>${UI.escapeHtml(gen.skill.name)}</span><em>▾</em></button>`
+                        : ''
+                    }
                     ${isTakeover ? '<span class="tk-chip is-takeover">托管</span>' : player?.isBot ? '<span class="tk-chip is-bot">电脑</span>' : ''}
                     ${player && !player.connected && !player.isBot ? '<span class="tk-chip is-off">离线</span>' : ''}
                     ${canKick ? `<button type="button" class="tk-kick-btn" data-kick-player="${seat.playerId}">移出</button>` : ''}
@@ -1410,9 +1789,16 @@
         });
       });
 
+      this.refs.opponentsRing.querySelectorAll('[data-expand-skill]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.openSkillPopover(state, tk, btn.dataset.expandSkill);
+        });
+      });
+
       this.refs.opponentsRing.querySelectorAll('.tk-seat-card').forEach((cardEl) => {
         cardEl.addEventListener('click', (e) => {
-          if (e.target.closest('[data-kick-player]')) return;
+          if (e.target.closest('[data-kick-player]') || e.target.closest('[data-expand-skill]')) return;
           const sid = cardEl.dataset.tkSeat;
           if (cardEl.classList.contains('is-valid-target')) {
             this.handleSeatTargetClick(state, tk, sid);
@@ -1466,18 +1852,50 @@
         const tgtName = tk.prompt?.targetId ? this.shortName(state, tk, tk.prompt.targetId) : '全场';
         const myNullify = (self?.legal || []).find((o) => o.action === 'respond');
         const canPass = (self?.legal || []).some((o) => o.action === 'pass');
+        const reqCnt = Math.max(1, Number(tk.requiredCount) || 0);
+        const subCnt = Math.max(0, Math.min(reqCnt, Number(tk.submittedCount) || 0));
+        const nowServer = Date.now() + (this.host?.getClockOffset?.() || 0);
+        const remMs = tk.deadlineAt ? Math.max(0, tk.deadlineAt - nowServer) : 6000;
+        const remSec = Math.max(0, Math.ceil(remMs / 1000));
+        const ratio = Math.max(0, Math.min(1, remMs / Math.max(1000, this.counterDurationMs || 6000)));
+        const initOffset = (138.23 * (1 - ratio)).toFixed(2);
+
+        // Privacy-strict anonymous medallions: shows exact submittedCount checkmarks without leaking WHO submitted or WHO holds Nullify
+        const sealsHtml = Array.from({ length: reqCnt }, (_, i) => {
+          const done = i < subCnt;
+          return `
+            <span class="tk-counter-seal ${done ? 'is-checked' : ''}" title="${done ? '已有 1 席完成表态（保密）' : '等待表态'}">
+              ${done ? Art.renderUiIcon('check', 'tk-check-svg') : '<i></i>'}
+            </span>
+          `;
+        }).join('');
 
         hub.innerHTML = `
           <div class="tk-hub-box is-counter">
-            <div class="tk-hub-title">破谕 · 无懈可击窗口</div>
-            <div class="tk-hub-desc">
-              <strong>${UI.escapeHtml(srcName)}</strong> 对 <strong>${UI.escapeHtml(tgtName)}</strong> 施放「<strong>${UI.escapeHtml(cardName)}</strong>」
+            <div class="tk-counter-top">
+              <div class="tk-counter-ring-wrap ${remSec <= 3 && remSec > 0 ? 'is-urgent' : ''}" aria-label="无懈窗口倒计时">
+                <svg class="tk-counter-ring-svg" viewBox="0 0 54 54">
+                  <circle class="tk-counter-ring-bg" cx="27" cy="27" r="22" />
+                  <circle class="tk-counter-ring-prog" id="tk-counter-ring-prog" cx="27" cy="27" r="22"
+                    stroke-dasharray="138.23" stroke-dashoffset="${initOffset}" />
+                </svg>
+                <span class="tk-counter-sec" id="tk-counter-sec">${remSec}</span>
+              </div>
+              <div class="tk-counter-copy">
+                <div class="tk-hub-title">破谕 · 无懈可击窗口</div>
+                <div class="tk-hub-desc">
+                  <strong>${UI.escapeHtml(srcName)}</strong> 对 <strong>${UI.escapeHtml(tgtName)}</strong> 施放「<strong>${UI.escapeHtml(cardName)}</strong>」
+                </div>
+              </div>
             </div>
-            <div class="tk-hub-progress">全桌表态进度：${tk.submittedCount} / ${tk.requiredCount}（保密）</div>
+            <div class="tk-counter-seals-row">
+              <div class="tk-counter-seals">${sealsHtml}</div>
+              <span class="tk-hub-progress">已表态 ${subCnt}/${reqCnt}（保密不泄牌）</span>
+            </div>
             <div class="tk-hub-btns">
               ${
                 self?.passed
-                  ? '<span class="tk-passed-note">你已放弃本次无懈，静候余众…</span>'
+                  ? `<span class="tk-passed-note">${Art.renderUiIcon('check', 'tk-xs-svg')} 你已表态，静候其余席位…</span>`
                   : `
                     ${
                       myNullify
@@ -1561,14 +1979,21 @@
         .join('');
 
       const roleShown = this.roleConcealed && self.role !== 'lord' ? 'hidden' : self.role;
+      const selfJustDied = this.justDiedSeatIds.has(mySeat.playerId);
+      const selfCounterChecked = phase === 'COUNTER' && Boolean(self.passed);
 
       this.refs.selfPanel.innerHTML = `
         <div class="tk-self-card is-fac-${fst.factionKey} ${isTurn ? 'is-turn' : ''} ${
           !mySeat.alive ? 'is-dead' : ''
-        } ${isVictimSelectable ? 'is-valid-target' : ''}" data-tk-seat="${mySeat.playerId}" data-player-id="${mySeat.playerId}">
+        } ${selfJustDied ? 'is-death-flipping' : ''} ${isVictimSelectable ? 'is-valid-target' : ''}" data-tk-seat="${mySeat.playerId}" data-player-id="${mySeat.playerId}">
           ${isTurn ? '<span class="tk-war-flag is-turn"><i></i>你的回合</span>' : isActor ? '<span class="tk-war-flag is-actor"><i></i>请你响应</span>' : ''}
+          ${
+            selfCounterChecked
+              ? `<span class="tk-self-checked-badge" title="你已完成本次无懈表态">${Art.renderUiIcon('check', 'tk-xs-svg')}<span>已表态</span></span>`
+              : ''
+          }
           <div class="tk-self-main">
-            <button type="button" class="tk-self-port-frame is-fac-${fst.factionKey}" id="tk-btn-self-inspect" title="点击查看武将完整技能">
+            <button type="button" class="tk-self-port-frame is-fac-${fst.factionKey}" id="tk-btn-self-inspect" title="点击查看武将完整详情与装备">
               ${Art.renderGeneralPortrait(mySeat.generalId, 'tk-self-port-media')}
               <span class="tk-fac-stamp is-fac-${fst.factionKey}">${fst.faction}</span>
               <span class="tk-self-port-name">${UI.escapeHtml(gen ? gen.name : '待选将')}</span>
@@ -1590,8 +2015,34 @@
 
               ${
                 gen
-                  ? `<div class="tk-self-skill-brief"><strong>【${UI.escapeHtml(gen.skill.name)}】</strong>${UI.escapeHtml(gen.skill.timing)} · 点立绘详览</div>`
-                  : '<div class="tk-self-skill-brief">三选一登坛后亮明武将技</div>'
+                  ? `
+                    <div class="tk-self-skill-wrap ${this.selfSkillExpanded ? 'is-expanded' : ''}">
+                      <button type="button" class="tk-self-skill-brief" id="tk-btn-toggle-self-skill" aria-expanded="${this.selfSkillExpanded ? 'true' : 'false'}">
+                        ${Art.renderSkillIcon(mySeat.generalId, 'tk-skill-mini-ic')}
+                        <span class="tk-self-skill-text">
+                          <strong>【${UI.escapeHtml(gen.skill.name)}】</strong>${UI.escapeHtml(gen.skill.description)}
+                        </span>
+                        <em class="tk-skill-toggle-lbl">${this.selfSkillExpanded ? '收起 ▴' : '全文 ▾'}</em>
+                      </button>
+                      ${
+                        this.selfSkillExpanded
+                          ? `
+                            <div class="tk-self-skill-full">
+                              <div class="tk-self-skill-full-head">
+                                ${Art.renderSkillIcon(mySeat.generalId, 'tk-skill-lg-ic')}
+                                <div>
+                                  <strong>【${UI.escapeHtml(gen.skill.name)}】</strong>
+                                  <span>${UI.escapeHtml(gen.skill.timing)} · ${UI.escapeHtml(gen.skill.limit)}</span>
+                                </div>
+                              </div>
+                              <p>${UI.escapeHtml(gen.skill.description)}</p>
+                            </div>
+                          `
+                          : ''
+                      }
+                    </div>
+                  `
+                  : '<div class="tk-self-skill-brief is-placeholder">三选一登坛后亮明武将技</div>'
               }
 
               <div class="tk-self-status-line">
@@ -1608,6 +2059,12 @@
 
       this.refs.selfPanel.querySelector('#tk-btn-self-inspect')?.addEventListener('click', () => {
         this.openInspectModal(state, tk, mySeat.playerId);
+      });
+      this.refs.selfPanel.querySelector('#tk-btn-toggle-self-skill')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.selfSkillExpanded = !this.selfSkillExpanded;
+        if (TKA) TKA.uiWoodClick();
+        this.render(this.host.getState());
       });
       this.refs.selfPanel.querySelector('#tk-btn-toggle-role')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1857,10 +2314,13 @@
 
       const n = hand.length;
       const mid = (n - 1) / 2;
-      const maxSpanDeg = Math.min(20, n * 2.4);
+      const maxSpanDeg = Math.min(22, n * 3.1);
       const stepDeg = n > 1 ? maxSpanDeg / (n - 1) : 0;
+      // Adaptive centered spread: generous breathing room for 1..5 cards, smooth overlap for dense 6..12+ hands
+      const fanOverlapPx = n <= 4 ? 8 : n <= 6 ? -8 : -Math.min(38, 8 + (n - 6) * 6);
 
       this.refs.handTray.className = `tk-hand-tray ${isMobile ? 'is-mobile-swipe' : 'is-fan-spread'}`;
+      this.refs.handTray.style.setProperty('--fan-overlap', `${fanOverlapPx}px`);
       this.refs.handTray.innerHTML = hand
         .map((card, idx) => {
           const def = this.cardDef(card.type);
@@ -1870,7 +2330,7 @@
             ? this.discardIds.has(card.id)
             : this.selectedCardId === card.id;
           const rot = isMobile ? 0 : (idx - mid) * stepDeg;
-          const arcY = isMobile ? 0 : Math.abs(idx - mid) * Math.min(4, 14 / Math.max(1, n));
+          const arcY = isMobile ? 0 : Math.pow(Math.abs(idx - mid), 1.25) * Math.min(5.2, 18 / Math.max(1, n));
           const fanStyle = isMobile
             ? ''
             : `style="--fan-rot:${rot.toFixed(2)}deg;--fan-y:${arcY.toFixed(1)}px;z-index:${isSelected ? 40 : idx + 2}"`;
@@ -2116,7 +2576,7 @@
                     </div>
                     <div class="tk-gen-choice-meta">
                       <div class="tk-gen-choice-skill">
-                        <span class="tk-skill-pill">${UI.escapeHtml(g.skill.name)}</span>
+                        <span class="tk-skill-pill">${Art.renderSkillIcon(gid, 'tk-skill-mini-ic')}${UI.escapeHtml(g.skill.name)}</span>
                         <small>${UI.escapeHtml(g.skill.timing)} · ${UI.escapeHtml(g.skill.limit)}</small>
                       </div>
                       <p class="tk-gen-choice-desc">${UI.escapeHtml(g.skill.description)}</p>
@@ -2189,7 +2649,7 @@
               ? `
                 <div class="tk-inspect-skill">
                   <div class="tk-inspect-skill-head">
-                    <span class="tk-skill-pill">${UI.escapeHtml(gen.skill.name)}</span>
+                    <span class="tk-skill-pill">${Art.renderSkillIcon(seat.generalId, 'tk-skill-mini-ic')}${UI.escapeHtml(gen.skill.name)}</span>
                     <span>${UI.escapeHtml(gen.skill.timing)} · ${UI.escapeHtml(gen.skill.limit)}</span>
                   </div>
                   <p>${UI.escapeHtml(gen.skill.description)}</p>

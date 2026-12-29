@@ -959,6 +959,17 @@
     synthDrum(sfxGain, t, { pitch: 118, endPitch: 38, dur: 0.4, vol: 0.4, click: 0.25, sendRev: 0.25 });
   }
 
+  function playCounterWindowGong() {
+    logCue('playCounterWindowGong');
+    if (!acquireSfxSlot('counterGong', 220, 1150)) return;
+    const c = ensureContext();
+    if (!c) return;
+    const t = c.currentTime;
+    // Authoritative war-court gong announcing the 6s Nullify window (无懈窗口出现铜锣声)
+    synthGong(sfxGain, t, { base: 245, dur: 1.28, vol: 0.42, sendRev: 0.58 });
+    synthDrum(sfxGain, t + 0.02, { pitch: 128, endPitch: 48, dur: 0.3, vol: 0.32, click: 0.25, sendRev: 0.22 });
+  }
+
   function playEquip(cardType = 'weapon') {
     logCue('playEquip', { cardType });
     if (!acquireSfxSlot('equip', 90, 560)) return;
@@ -1549,6 +1560,7 @@
     playArrows,
     playDuel,
     playNullify,
+    playCounterWindowGong,
     playEquip,
     playJudge,
     playTrickOther,

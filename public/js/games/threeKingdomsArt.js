@@ -236,6 +236,41 @@
     );
   }
 
+  // ==================== 12 GENERAL ORIGINAL SVG SKILL ICONS ====================
+  const SKILL_ICON_PATHS = {
+    // 刘备 · 春台 (jade goblet / benevolent giving)
+    liubei: `<path d="M12 22 C12 14 20 10 32 10 C44 10 52 14 52 22 L46 36 H18 Z" fill="#3da36d" stroke="#ffe194" stroke-width="3"/><path d="M24 36 L22 52 H42 L40 36" stroke="#ffe194" stroke-width="3"/><path d="M22 20 Q32 27 42 20" stroke="#fff4d1" stroke-width="2.6"/>`,
+    // 关羽 · 赤旌 (crimson crescent blade + banner)
+    guanyu: `<path d="M44 10 C54 18 54 34 42 42 L34 34 C42 29 42 20 38 14 Z" fill="#d9382e" stroke="#ffe194" stroke-width="2.8"/><path d="M14 54 L40 26" stroke="#f5d27a" stroke-width="4.2"/><path d="M24 34 L16 26 L26 22 Z" fill="#d9382e"/>`,
+    // 张飞 · 破阵 (serpent spear + crackling thunder)
+    zhangfei: `<path d="M14 50 L28 36 L22 30 L38 14 L50 14 L38 28 L44 34 L26 50 Z" fill="#e86a2c" stroke="#ffe399" stroke-width="2.6"/><path d="M18 18 L28 24 M46 46 L36 40" stroke="#ffd275" stroke-width="3"/>`,
+    // 诸葛亮 · 借星 (feather fan + Big Dipper stars)
+    zhugeliang: `<path d="M16 48 C18 24 32 12 52 14 C50 32 38 46 16 48 Z" fill="#3a8c66" stroke="#ffe399" stroke-width="2.8"/><path d="M14 52 L36 30" stroke="#f0c869" stroke-width="3.2"/><circle cx="24" cy="18" r="3" fill="#ffe694"/><circle cx="34" cy="14" r="2.6" fill="#ffe694"/><circle cx="48" cy="36" r="2.6" fill="#ffe694"/>`,
+    // 赵云 · 回锋 (silver dragon lance + parry arc)
+    zhaoyun: `<path d="M14 50 L48 16" stroke="#d8ecff" stroke-width="4"/><path d="M40 12 L52 12 L52 24 Z" fill="#e8f4ff" stroke="#78b8eb" stroke-width="2"/><path d="M18 22 A20 20 0 0 1 46 46" stroke="#ffe194" stroke-width="3.2"/>`,
+    // 曹操 · 敛锋 (sovereign imperial sword + crown)
+    caocao: `<path d="M14 26 L22 14 L32 22 L42 14 L50 26 V34 H14 Z" fill="#2d68ab" stroke="#ffd97d" stroke-width="2.8"/><path d="M32 34 V54 M24 44 H40" stroke="#ffe399" stroke-width="3.6"/>`,
+    // 司马懿 · 执筹 (tally seal & shadowed eye)
+    simayi: `<rect x="16" y="12" width="32" height="40" rx="5" fill="#284c7d" stroke="#d9b25f" stroke-width="3"/><path d="M22 26 Q32 18 42 26 Q32 34 22 26 Z" fill="#82bdf2" stroke="#ffe399" stroke-width="2"/><circle cx="32" cy="26" r="3.2" fill="#102038"/><path d="M24 42 H40" stroke="#ffe399" stroke-width="2.8"/>`,
+    // 夏侯惇 · 烈目 (blazing iron eye + retaliation spike)
+    xiahoudun: `<path d="M10 32 Q32 12 54 32 Q32 52 10 32 Z" fill="#1f3b66" stroke="#f09254" stroke-width="3"/><circle cx="32" cy="32" r="8" fill="#d9382e" stroke="#ffe194" stroke-width="2.2"/><path d="M18 14 L46 50" stroke="#ffe399" stroke-width="3"/>`,
+    // 孙权 · 整备 (Wu armored shield + gear crest)
+    sunquan: `<path d="M32 10 L50 18 V34 C50 45 42 52 32 56 C22 52 14 45 14 34 V18 Z" fill="#a82626" stroke="#ffe194" stroke-width="3"/><path d="M32 18 V46 M22 28 H42" stroke="#ffd97d" stroke-width="3.2"/>`,
+    // 周瑜 · 乘潮 (flame crest + river wave)
+    zhouyu: `<path d="M32 10 C42 20 46 28 38 38 C34 42 26 42 24 35 C20 26 26 18 32 10 Z" fill="#e6532a" stroke="#ffe399" stroke-width="2.6"/><path d="M10 46 Q21 38 32 46 T54 46" stroke="#7bc3f5" stroke-width="3.8"/><path d="M14 54 Q23 48 32 54 T50 54" stroke="#b5e0ff" stroke-width="2.8"/>`,
+    // 吕布 · 临锋 (twin-crescent Sky Piercer halberd)
+    lvbu: `<path d="M32 8 V56" stroke="#ffe399" stroke-width="4"/><path d="M32 12 C18 14 14 26 24 34 C19 26 22 19 32 19 Z" fill="#c94be0" stroke="#ffe399" stroke-width="2.2"/><path d="M32 12 C46 14 50 26 40 34 C45 26 42 19 32 19 Z" fill="#e03c3c" stroke="#ffe399" stroke-width="2.2"/>`,
+    // 貂蝉 · 沉月 (crescent moon + silk ribbon fan)
+    diaochan: `<path d="M38 12 A18 18 0 1 0 50 42 A14 14 0 1 1 38 12 Z" fill="#f5c96e" stroke="#fff3cf" stroke-width="2.2"/><path d="M14 48 Q28 38 44 48" stroke="#d98bf0" stroke-width="3.4"/>`
+  };
+
+  function renderSkillIcon(generalId, cls = 'tk-skill-svg') {
+    const inner =
+      SKILL_ICON_PATHS[generalId] ||
+      `<circle cx="32" cy="32" r="20" fill="#5c3d22" stroke="#f0c869" stroke-width="3"/><path d="M32 18 L36 28 L46 32 L36 36 L32 46 L28 36 L18 32 L28 28 Z" fill="#ffe399"/>`;
+    return svgWrap(inner, cls, '0 0 64 64');
+  }
+
   function renderUiIcon(name, cls = 'tk-ui-svg') {
     const map = {
       weapon: `<path d="M52 12L20 44L24 48L56 16Z" fill="currentColor"/><path d="M16 38L30 52" stroke="currentColor" stroke-width="4.5"/>`,
@@ -249,7 +284,9 @@
       hand: `<rect x="18" y="14" width="22" height="32" rx="3" stroke="currentColor" stroke-width="3.5"/><path d="M26 20H46V52H26" stroke="currentColor" stroke-width="3.5"/>`,
       deck: `<rect x="16" y="12" width="32" height="40" rx="4" fill="#3b2d22" stroke="currentColor" stroke-width="3.5"/><path d="M24 26H40M24 36H40" stroke="#e8c474" stroke-width="3"/>`,
       eye: `<path d="M10 32C18 18 46 18 54 32C46 46 18 46 10 32Z" stroke="currentColor" stroke-width="4"/><circle cx="32" cy="32" r="7" fill="currentColor"/>`,
-      peach: `<path d="M32 14C20 19 16 32 20 44C24 52 32 54 32 54C32 54 40 52 44 44C48 32 44 19 32 14Z" fill="#d94238" stroke="currentColor" stroke-width="2.5"/>`
+      peach: `<path d="M32 14C20 19 16 32 20 44C24 52 32 54 32 54C32 54 40 52 44 44C48 32 44 19 32 14Z" fill="#d94238" stroke="currentColor" stroke-width="2.5"/>`,
+      check: `<path d="M14 34 L27 46 L50 18" stroke="currentColor" stroke-width="6.5"/>`,
+      chevron: `<path d="M18 24 L32 40 L46 24" stroke="currentColor" stroke-width="5.5"/>`
     };
     return svgWrap(map[name] || map.scroll, cls, '0 0 64 64');
   }
@@ -259,6 +296,7 @@
     ROLE_STYLE,
     renderGeneralPortrait,
     renderCardArt,
+    renderSkillIcon,
     renderSuitSvg,
     formatRank,
     isRedSuit,
