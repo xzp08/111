@@ -2,6 +2,7 @@
   const UI = window.PlatformUI;
   const SFX = window.PlatformSFX;
   const Art = window.ThreeKingdomsArt;
+  const TKA = window.ThreeKingdomsAudio;
 
   const ROLE_NAMES = { lord: '主公', loyalist: '忠臣', rebel: '反贼', spy: '内奸' };
   const SLOT_NAMES = { weapon: '武器', armor: '防具', offHorse: '进攻马', defHorse: '防御马' };
@@ -95,6 +96,9 @@
       this.lastTurnId = null;
       this.lastPhase = null;
       this.lordBannerShownRound = 0;
+      this.gameoverSoundRound = 0;
+      this.lastActorId = null;
+      this.audioMixerOpen = false;
       this.prevHpBySeat = {};
 
       this.countdownInterval = null;
@@ -123,7 +127,10 @@
     setVisible(visible) {
       this.visible = Boolean(visible);
       if (this.root) this.root.classList.toggle('hidden', !visible);
+      if (TKA) TKA.setActive(this.visible);
       if (!visible) {
+        this.audioMixerOpen = false;
+        this.refs?.audioPopover?.classList.add('hidden');
         this.stopCountdown();
         this.hideOverlays();
       } else {
@@ -140,6 +147,7 @@
       if (this.refs?.floatLayer) this.refs.floatLayer.innerHTML = '';
       if (this.refs?.theaterLayer) this.refs.theaterLayer.innerHTML = '';
       if (this.refs?.stageFx) this.refs.stageFx.innerHTML = '';
+      if (this.refs?.voiceLayer) this.refs.voiceLayer.innerHTML = '';
       if (this.refs?.roleRevealFx) {
         this.refs.roleRevealFx.classList.add('hidden');
         this.refs.roleRevealFx.innerHTML = '';
@@ -167,7 +175,11 @@
       this.lastTurnId = null;
       this.lastPhase = null;
       this.lordBannerShownRound = 0;
+      this.gameoverSoundRound = 0;
+      this.lastActorId = null;
+      this.audioMixerOpen = false;
       this.prevHpBySeat = {};
+      if (TKA) TKA.setActive(false);
       this.deadlineAt = null;
       this.lastTickSec = null;
       if (this.root) this.root.innerHTML = '';
@@ -267,6 +279,10 @@
             <div class="tk-ribbon-right">
               <span class="tk-pile-chip" id="tk-draw-chip">${Art.renderUiIcon('deck', 'tk-inline-svg')}<span>牌堆 0</span></span>
               <span class="tk-pile-chip" id="tk-discard-chip">${Art.renderUiIcon('scroll', 'tk-inline-svg')}<span>弃牌 0</span></span>
+              <div class="tk-audio-ctl-wrap">
+                <button type="button" class="tk-audio-btn" id="tk-btn-audio-mixer" title="战乐、音效与武将语音音量控制">战乐</button>
+                <div class="tk-audio-popover hidden" id="tk-audio-popover" role="dialog" aria-label="三国风云音律混音台"></div>
+              </div>
               <span class="tk-timer-seal hidden" id="tk-timer-seal">
                 ${Art.renderUiIcon('clock', 'tk-inline-svg')}
                 <strong id="tk-timer-text">40s</strong>
@@ -311,6 +327,7 @@
           <svg class="tk-arrow-layer" id="tk-arrow-layer" aria-hidden="true"></svg>
           <div class="tk-flight-layer" id="tk-flight-layer" aria-hidden="true"></div>
           <div class="tk-float-layer" id="tk-float-layer" aria-hidden="true"></div>
+          <div class="tk-voice-layer" id="tk-voice-layer" aria-live="polite"></div>
           <div class="tk-stage-fx" id="tk-stage-fx" aria-live="polite"></div>
           <div class="tk-role-reveal-fx hidden" id="tk-role-reveal-fx" aria-live="assertive"></div>
           <div class="tk-dying-overlay hidden" id="tk-dying-overlay" role="dialog" aria-live="assertive"></div>
@@ -326,6 +343,8 @@
         activeCopy: this.root.querySelector('#tk-active-copy'),
         drawChip: this.root.querySelector('#tk-draw-chip'),
         discardChip: this.root.querySelector('#tk-discard-chip'),
+        audioBtn: this.root.querySelector('#tk-btn-audio-mixer'),
+        audioPopover: this.root.querySelector('#tk-audio-popover'),
         timerSeal: this.root.querySelector('#tk-timer-seal'),
         timerText: this.root.querySelector('#tk-timer-text'),
         arena: this.root.querySelector('#tk-arena'),
@@ -340,6 +359,7 @@
         arrowLayer: this.root.querySelector('#tk-arrow-layer'),
         flightLayer: this.root.querySelector('#tk-flight-layer'),
         floatLayer: this.root.querySelector('#tk-float-layer'),
+        voiceLayer: this.root.querySelector('#tk-voice-layer'),
         stageFx: this.root.querySelector('#tk-stage-fx'),
         roleRevealFx: this.root.querySelector('#tk-role-reveal-fx'),
         dyingOverlay: this.root.querySelector('#tk-dying-overlay'),
@@ -354,7 +374,153 @@
         }
       });
 
+      // Delegated wooden plaque click SFX on Three Kingdoms interactive buttons
+      this.refs.shell.addEventListener('click', (e) => {
+        if (!TKA) return;
+        TKA.unlock();
+        if (e.target.closest('.tk-audition-btn')) return;
+        if (
+          e.target.closest(
+            '.tk-btn, .tk-sub-chip, .tk-self-role-btn, .tk-audio-btn, .tk-audio-toggle-btn, .tk-market-card.is-pickable, .tk-gen-choice-card'
+          )
+        ) {
+          TKA.uiWoodClick();
+        }
+      });
+
+      // Audio mixer popover toggle & outside-click close
+      this.refs.audioBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audioMixerOpen = !this.audioMixerOpen;
+        this.renderAudioMixer();
+      });
+      this.refs.audioPopover?.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+      this.refs.shell.addEventListener('click', (e) => {
+        if (
+          this.audioMixerOpen &&
+          !e.target.closest('#tk-audio-popover') &&
+          !e.target.closest('#tk-btn-audio-mixer')
+        ) {
+          this.audioMixerOpen = false;
+          this.refs.audioPopover?.classList.add('hidden');
+        }
+      });
+      window.addEventListener('platform:sound-toggle', () => {
+        if (this.visible) this.renderAudioMixer();
+      });
+
       this.shellMounted = true;
+    },
+
+    renderAudioMixer() {
+      if (!this.refs?.audioPopover || !this.refs?.audioBtn || !TKA) return;
+      const p = TKA.getPrefs();
+      const allMuted = p.platformMuted || (!p.bgmEnabled && !p.sfxEnabled && !p.voiceEnabled);
+      this.refs.audioBtn.classList.toggle('is-muted', allMuted);
+      this.refs.audioBtn.classList.toggle('is-open', this.audioMixerOpen);
+      this.refs.audioBtn.textContent = allMuted ? '战乐·静' : p.intenseMode ? '战乐·急' : '战乐';
+
+      if (!this.audioMixerOpen) {
+        this.refs.audioPopover.classList.add('hidden');
+        return;
+      }
+
+      const auditionItems = [
+        ['slash', '出杀'],
+        ['dodge', '闪避'],
+        ['peach', '回桃'],
+        ['wine', '饮酒'],
+        ['fire', '火攻'],
+        ['flood', '水淹'],
+        ['arrows', '万箭'],
+        ['duel', '决斗'],
+        ['nullify', '无懈'],
+        ['equip', '装备'],
+        ['judge', '判定'],
+        ['skill', '将技'],
+        ['dying', '濒死'],
+        ['death', '阵亡'],
+        ['victory', '凯旋'],
+        ['defeat', '鼓衰']
+      ];
+
+      this.refs.audioPopover.classList.remove('hidden');
+      this.refs.audioPopover.innerHTML = `
+        <div class="tk-audio-head">
+          <strong>古风战场音律</strong>
+          <span class="tk-audio-layer-tag ${p.intenseMode ? 'is-intense' : ''}">${p.intenseMode ? '紧张层 · 急鼓' : '常态层 · 战鼓古筝'}</span>
+        </div>
+        ${p.platformMuted ? '<div class="tk-audio-muted-warn">顶部全局「静音」已开启，点击下方或顶部按钮恢复</div>' : ''}
+        <div class="tk-audio-rows">
+          <div class="tk-audio-row">
+            <button type="button" class="tk-audio-toggle-btn ${p.bgmEnabled && !p.platformMuted ? 'is-on' : ''}" data-tk-toggle="bgmEnabled">配乐</button>
+            <input type="range" min="0" max="100" value="${Math.round(p.bgmVolume * 100)}" data-tk-vol="bgmVolume" aria-label="战场配乐音量" />
+            <span class="tk-audio-pct">${Math.round(p.bgmVolume * 100)}%</span>
+          </div>
+          <div class="tk-audio-row">
+            <button type="button" class="tk-audio-toggle-btn ${p.sfxEnabled && !p.platformMuted ? 'is-on' : ''}" data-tk-toggle="sfxEnabled">音效</button>
+            <input type="range" min="0" max="100" value="${Math.round(p.sfxVolume * 100)}" data-tk-vol="sfxVolume" aria-label="兵器与状态音效音量" />
+            <span class="tk-audio-pct">${Math.round(p.sfxVolume * 100)}%</span>
+          </div>
+          <div class="tk-audio-row">
+            <button type="button" class="tk-audio-toggle-btn ${p.voiceEnabled && !p.platformMuted ? 'is-on' : ''}" data-tk-toggle="voiceEnabled">语音</button>
+            <input type="range" min="0" max="100" value="${Math.round(p.voiceVolume * 100)}" data-tk-vol="voiceVolume" aria-label="武将台词语音音量" />
+            <span class="tk-audio-pct">${Math.round(p.voiceVolume * 100)}%</span>
+          </div>
+        </div>
+        <div class="tk-audio-audition">
+          <div class="tk-audio-aud-title">战场音效试听</div>
+          <div class="tk-audio-aud-grid">
+            ${auditionItems.map(([id, lbl]) => `<button type="button" class="tk-audition-btn" data-tk-aud="${id}">${lbl}</button>`).join('')}
+          </div>
+        </div>
+      `;
+
+      this.refs.audioPopover.querySelectorAll('[data-tk-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.tkToggle;
+          TKA.unlock();
+          if (p.platformMuted && SFX?.toggle) {
+            SFX.toggle();
+            const topBtn = document.getElementById('btn-sound-toggle');
+            if (topBtn) {
+              topBtn.textContent = '🔊 音效';
+              topBtn.classList.remove('is-muted');
+            }
+            TKA.updatePrefs({ [key]: true });
+            TKA.uiWoodClick();
+          } else {
+            const nextVal = !TKA.getPrefs()[key];
+            TKA.updatePrefs({ [key]: nextVal });
+            if (nextVal) TKA.uiWoodClick();
+          }
+          this.renderAudioMixer();
+        });
+      });
+
+      this.refs.audioPopover.querySelectorAll('[data-tk-vol]').forEach((input) => {
+        input.addEventListener('input', () => {
+          const key = input.dataset.tkVol;
+          const val = Number(input.value) / 100;
+          TKA.updatePrefs({ [key]: val });
+          const pct = input.nextElementSibling;
+          if (pct) pct.textContent = `${Math.round(val * 100)}%`;
+        });
+      });
+
+      this.refs.audioPopover.querySelectorAll('[data-tk-aud]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cue = btn.dataset.tkAud;
+          const st = this.host?.getState?.();
+          const mySeat = st?.threeKingdoms ? this.findSeat(st.threeKingdoms, st.me?.id) : null;
+          const spokenLine = TKA.audition(cue, mySeat?.generalId || null);
+          if (spokenLine) {
+            this.spawnVoiceBubble(st?.me?.id || null, spokenLine, cue === 'death' ? 'death' : 'skill');
+          }
+        });
+      });
     },
 
     // ==================== COUNTDOWN SYNC ====================
@@ -379,9 +545,15 @@
       const dyingTimer = this.refs?.dyingOverlay?.querySelector('#tk-dying-sec');
       if (dyingTimer) dyingTimer.textContent = `${remSec}s`;
 
-      if (urgent && this.lastTickSec !== remSec) {
+      const isDying = this.lastPhase === 'DYING';
+      if ((urgent || (isDying && remSec > 0)) && this.lastTickSec !== remSec) {
         this.lastTickSec = remSec;
-        SFX.tick(remSec <= 3);
+        if (TKA) {
+          if (isDying) TKA.playDyingTick(remSec <= 3);
+          else TKA.countdownTick(remSec <= 3);
+        } else {
+          SFX.tick(remSec <= 3);
+        }
       }
     },
 
@@ -652,6 +824,21 @@
       }, 1750);
     },
 
+    spawnVoiceBubble(playerId, lineText, kind = 'skill') {
+      if (!this.refs?.voiceLayer || !lineText) return;
+      const pos = this.getSeatDomCenter(playerId);
+      const shellRect = this.refs.shell?.getBoundingClientRect?.();
+      const x = pos ? Math.max(110, Math.min((shellRect?.width || 600) - 110, pos.x)) : (shellRect?.width || 600) / 2;
+      const y = pos ? Math.max(72, pos.y - 68) : 160;
+      const el = document.createElement('div');
+      el.className = `tk-voice-bubble is-voice-${kind}`;
+      el.style.left = `${x.toFixed(1)}px`;
+      el.style.top = `${y.toFixed(1)}px`;
+      el.innerHTML = `<span class="tk-voice-quote">「${UI.escapeHtml(lineText)}」</span>`;
+      this.refs.voiceLayer.appendChild(el);
+      this.fxTimers.after(() => el.remove(), kind === 'death' ? 2800 : 2350);
+    },
+
     showStageBanner(html, durationMs = 1800) {
       if (!this.refs?.stageFx) return;
       const item = document.createElement('div');
@@ -696,7 +883,8 @@
           </div>
         </div>
       `;
-      SFX.waxSeal();
+      if (TKA) TKA.selectGeneralDrum();
+      else SFX.waxSeal();
       this.fxTimers.after(() => {
         if (this.refs?.roleRevealFx) {
           this.refs.roleRevealFx.classList.add('hidden');
@@ -752,7 +940,11 @@
         const stagger = idx * 145;
         this.fxTimers.after(() => {
           if (!this.visible) return;
-          if (ev.type === 'play') {
+          if (ev.type === 'general') {
+            TKA?.selectGeneralDrum();
+          } else if (ev.type === 'turn') {
+            TKA?.turnStartHorn();
+          } else if (ev.type === 'play') {
             if (ev.playerId) {
               this.spawnFlyingCard(ev.playerId, ev.targetId || null, ev.cardType);
             }
@@ -766,7 +958,7 @@
               this.spawnTrickTheater(ev.cardType, ev.text);
             }
             const def = this.cardDef(ev.cardType);
-            if (['slash', 'duel', 'arrows', 'borrow'].includes(ev.cardType)) SFX.daggerDrop();
+            if (TKA) TKA.playCardByType(ev.cardType);
             else SFX.playCard();
             this.showStageBanner(
               `
@@ -781,28 +973,38 @@
               1750
             );
           } else if (ev.type === 'respond') {
-            SFX.cardFlipCrisp();
+            if (TKA) TKA.playCardByType(ev.cardType);
+            else SFX.cardFlipCrisp();
             if (ev.cardType === 'dodge' && ev.playerId) {
               this.spawnDodgeAfterimage(ev.playerId);
             } else if (ev.cardType === 'slash' && ev.playerId) {
               this.spawnFlyingCard(ev.playerId, ev.targetId || null, 'slash');
             }
           } else if (ev.type === 'damage') {
-            SFX.questFail();
+            if (TKA) TKA.playDamage(ev.amount || 1);
+            else SFX.questFail();
             if (ev.targetId && ev.amount) {
               this.spawnFloatingNumber(ev.targetId, `-${ev.amount}`, 'damage');
             }
           } else if (ev.type === 'heal') {
-            SFX.starDing();
+            if (TKA) TKA.playHeal();
+            else SFX.starDing();
             if (ev.playerId && ev.amount) {
               this.spawnHealAura(ev.playerId, ev.amount);
             }
           } else if (ev.type === 'dying') {
-            SFX.alertWarn();
+            if (TKA) TKA.playDyingAlarm();
+            else SFX.alertWarn();
           } else if (ev.type === 'death') {
             const seat = this.findSeat(tk, ev.playerId);
             const role = seat?.role || 'rebel';
-            SFX.nopeSlam();
+            if (TKA) {
+              TKA.playDeathBell();
+              const deathLine = TKA.speakGeneral(seat?.generalId, 'death');
+              if (deathLine) this.spawnVoiceBubble(ev.playerId, deathLine, 'death');
+            } else {
+              SFX.nopeSlam();
+            }
             this.showRoleRevealBanner(
               role,
               `${this.displayName(state, tk, ev.playerId)} 阵亡`,
@@ -811,7 +1013,8 @@
               true
             );
           } else if (ev.type === 'judge') {
-            SFX.cardFlip();
+            if (TKA) TKA.playJudge(ev.cardType);
+            else SFX.cardFlip();
             const isRed = Art.isRedSuit(ev.suit);
             this.showStageBanner(
               `
@@ -826,7 +1029,8 @@
               2100
             );
           } else if (ev.type === 'cancel') {
-            SFX.nopeSlam();
+            if (TKA) TKA.playNullify();
+            else SFX.nopeSlam();
             this.showStageBanner(
               `
               <div class="tk-callout-seal">
@@ -839,8 +1043,18 @@
             `,
               1950
             );
-          } else if (ev.type === 'skill' || ev.type === 'armor' || ev.type === 'weapon') {
-            SFX.abilityPop();
+          } else if (ev.type === 'skill') {
+            const seat = this.findSeat(tk, ev.playerId);
+            const line = TKA ? TKA.speakGeneral(seat?.generalId, 'skill') : null;
+            if (line) this.spawnVoiceBubble(ev.playerId, line, 'skill');
+            else if (!TKA) SFX.abilityPop();
+            this.showStageBanner(
+              `<div class="tk-callout-strip">${UI.escapeHtml(ev.text)}</div>`,
+              1850
+            );
+          } else if (ev.type === 'armor' || ev.type === 'weapon') {
+            if (TKA) TKA.playEquip(ev.cardType);
+            else SFX.abilityPop();
             this.showStageBanner(
               `<div class="tk-callout-strip">${UI.escapeHtml(ev.text)}</div>`,
               1700
@@ -904,9 +1118,45 @@
       // Process authoritative events AFTER DOM seats exist
       this.processEvents(state, tk);
 
+      // Sync continuous battlefield BGM tension, low-HP heartbeat, own-turn prompt & victory/defeat audio
+      if (TKA) {
+        TKA.setActive(this.visible);
+        const mySeat = this.findSeat(tk, state.me?.id);
+        const isLordTurn = Boolean(tk.activeId && tk.lordId && tk.activeId === tk.lordId && phase !== 'GAME_OVER');
+        const isSelfLow = Boolean(mySeat && mySeat.alive && mySeat.hp <= 1 && phase !== 'GAME_OVER');
+        const isIntense = phase === 'DYING' || phase === 'COUNTER' || isLordTurn || isSelfLow;
+        TKA.setBattleIntensity(phase === 'GAME_OVER' ? false : isIntense);
+        TKA.setHeartbeatState(phase === 'DYING' ? 'dying' : isSelfLow ? 'low' : 'off');
+
+        // My-turn prompt chime when control newly lands on me
+        const isMyActionNow =
+          Boolean(state.me?.id) &&
+          tk.actorId === state.me.id &&
+          ['PLAY', 'RESPOND', 'DYING', 'HARVEST', 'DISCARD'].includes(phase);
+        if (
+          this.hasSeenState &&
+          isMyActionNow &&
+          (this.lastActorId !== state.me.id || this.lastTurnId !== tk.turnId)
+        ) {
+          TKA.myTurnCue();
+        }
+
+        // Game Over victory horn vs defeat suona/fading drum
+        if (phase === 'GAME_OVER' && this.gameoverSoundRound !== state.roundNumber) {
+          this.gameoverSoundRound = state.roundNumber;
+          if (self && self.won === false) {
+            TKA.playDefeatDirge();
+          } else {
+            TKA.playVictoryFanfare();
+          }
+        }
+        this.renderAudioMixer();
+      }
+
       this.hasSeenState = true;
       this.lastTurnId = tk.turnId;
       this.lastPhase = phase;
+      this.lastActorId = tk.actorId || null;
     },
 
     // ==================== TOP COMMAND RIBBON ====================
@@ -1363,7 +1613,8 @@
         e.stopPropagation();
         if (self.role === 'lord') return;
         this.roleConcealed = !this.roleConcealed;
-        SFX.cardFlip();
+        if (TKA) TKA.uiWoodClick();
+        else SFX.cardFlip();
         this.render(this.host.getState());
       });
       if (isVictimSelectable) {
@@ -1676,7 +1927,8 @@
             } else if (this.discardIds.size < self.discardCount) {
               this.discardIds.add(cid);
             }
-            SFX.voteCast();
+            if (TKA) TKA.uiWoodClick();
+            else SFX.voteCast();
             this.render(this.host.getState());
             return;
           }
@@ -1702,7 +1954,8 @@
             }
             this.selectedCardId = cid;
             this.selectedTargetId = null;
-            SFX.voteCast();
+            if (TKA) TKA.uiWoodClick();
+            else SFX.voteCast();
             this.render(this.host.getState());
           }
         });
@@ -1717,7 +1970,8 @@
         this.submitAction('play_card', { cardId: this.selectedCardId, targetId: seatId });
       } else if ((ctx.mode === 'zone' || ctx.mode === 'borrow_target') && ctx.validTargetIds.has(seatId)) {
         this.selectedTargetId = seatId;
-        SFX.voteCast();
+        if (TKA) TKA.uiWoodClick();
+        else SFX.voteCast();
         this.render(this.host.getState());
       } else if (ctx.mode === 'borrow_victim' && ctx.validVictimIds.has(seatId)) {
         this.submitAction('play_card', {

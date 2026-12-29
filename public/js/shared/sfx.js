@@ -73,6 +73,9 @@
       try {
         localStorage.setItem(SFX_KEY, soundEnabled ? '1' : '0');
       } catch (_) {}
+      try {
+        window.dispatchEvent(new CustomEvent('platform:sound-toggle', { detail: { enabled: soundEnabled } }));
+      } catch (_) {}
       if (soundEnabled) this.emote();
       return soundEnabled;
     },

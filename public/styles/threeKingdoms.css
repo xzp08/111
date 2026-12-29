@@ -2574,6 +2574,201 @@
   color: #e8d4b0;
 }
 
+/* ==================== GUOFENG AUDIO MIXER & VOICE BUBBLES ==================== */
+.tk-audio-ctl-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.tk-audio-btn {
+  padding: 2px 9px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #543721, #301d11);
+  border: 1.5px solid #c99a42;
+  color: #ffe8b5;
+  font-family: 'Noto Serif SC', Georgia, serif;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 148, 0.28);
+}
+.tk-audio-btn:hover,
+.tk-audio-btn.is-open {
+  border-color: #ffe085;
+  filter: brightness(1.12);
+}
+.tk-audio-btn.is-muted {
+  background: linear-gradient(180deg, #3a2d25, #211812);
+  border-color: #7d6647;
+  color: #b5a082;
+}
+
+.tk-audio-popover {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 60;
+  width: min(304px, 88vw);
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #322014, #1b110a);
+  border: 2px solid #c99842;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 150, 0.3),
+    0 14px 36px rgba(0, 0, 0, 0.85);
+  color: #f5e6c8;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.tk-audio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: 1px solid rgba(201, 152, 66, 0.38);
+  padding-bottom: 6px;
+}
+.tk-audio-head strong {
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 18px;
+  font-weight: 400;
+  color: #ffe39e;
+}
+.tk-audio-layer-tag {
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: rgba(168, 126, 54, 0.24);
+  border: 1px solid #a87e36;
+  color: #f2d594;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.tk-audio-layer-tag.is-intense {
+  background: rgba(186, 36, 32, 0.45);
+  border-color: #f08978;
+  color: #ffe8e0;
+}
+.tk-audio-muted-warn {
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(158, 30, 30, 0.35);
+  border: 1px solid #d96b62;
+  color: #ffdcd6;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.tk-audio-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.tk-audio-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 7px;
+}
+.tk-audio-toggle-btn {
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1px solid #7d623e;
+  background: #241810;
+  color: #a89274;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.tk-audio-toggle-btn.is-on {
+  background: linear-gradient(180deg, #9c6f26, #664512);
+  border-color: #f0c96e;
+  color: #fff8e2;
+}
+.tk-audio-row input[type='range'] {
+  width: 100%;
+  accent-color: #d9a441;
+  cursor: pointer;
+}
+.tk-audio-pct {
+  text-align: right;
+  font-size: 11px;
+  font-weight: 800;
+  color: #e6cfa4;
+  font-variant-numeric: tabular-nums;
+}
+.tk-audio-audition {
+  border-top: 1px solid rgba(201, 152, 66, 0.32);
+  padding-top: 7px;
+}
+.tk-audio-aud-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #d9be92;
+  margin-bottom: 5px;
+}
+.tk-audio-aud-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.tk-audition-btn {
+  padding: 4px 2px;
+  border-radius: 4px;
+  border: 1px solid #8f6b36;
+  background: linear-gradient(180deg, #472e1c, #2b1a0f);
+  color: #f7e4be;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tk-audition-btn:hover {
+  border-color: #ffd982;
+  background: linear-gradient(180deg, #694326, #422714);
+}
+
+/* General Original Voice Line Bubble (武将技能/阵亡台词气泡) */
+.tk-voice-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 36;
+  overflow: hidden;
+}
+.tk-voice-bubble {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 248px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgba(44, 28, 17, 0.96), rgba(22, 13, 8, 0.96));
+  border: 2px solid #e6b85a;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.78);
+  color: #fff4d6;
+  text-align: center;
+  animation: tkVoicePop 2.3s ease both;
+}
+.tk-voice-bubble.is-voice-death {
+  background: linear-gradient(180deg, rgba(64, 16, 16, 0.96), rgba(28, 8, 8, 0.96));
+  border-color: #f08275;
+  color: #ffe8e2;
+  animation-duration: 2.75s;
+}
+.tk-voice-quote {
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 16.5px;
+  line-height: 1.28;
+  letter-spacing: 0.04em;
+}
+@keyframes tkVoicePop {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.86); }
+  12% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+  20% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, -58%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -74%) scale(0.96); }
+}
+
 /* ==================== MOBILE PORTRAIT (390×844) ==================== */
 @media (max-width: 860px) {
   .theme-three-kingdoms .table-column {
@@ -2609,6 +2804,17 @@
   }
   .tk-active-copy {
     font-size: 11px;
+  }
+  .tk-audio-popover {
+    position: fixed;
+    top: 86px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(330px, 94vw);
+    max-height: 76vh;
+    overflow-y: auto;
+    z-index: 80;
   }
   .tk-arena {
     flex: none;

@@ -1118,7 +1118,7 @@
       els.modalGameover.classList.remove('hidden');
       if (state.roundNumber > lastFinishedRoundCelebrated) {
         lastFinishedRoundCelebrated = state.roundNumber;
-        SFX.win();
+        if (state.gameType !== 'three_kingdoms') SFX.win();
       }
       UI.startConfetti(els.confettiLayer);
 
