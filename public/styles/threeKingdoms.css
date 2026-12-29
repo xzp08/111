@@ -1,6 +1,6 @@
 /* ==================== 《三国风云》(THREE KINGDOMS) ==================== */
-/* Authentic Guofeng Aesthetic: 宣纸 (Xuan Paper) · 水墨 (Ink Wash) · 朱砂 (Cinnabar) · 青玉 (Celadon Jade) */
-/* Strictly ZERO dark-gradient neon templates, ZERO glowing pulses, ZERO dot grids, ZERO emoji icons */
+/* Authentic Heavy Impasto Guofeng (三国杀移动版 + 三国志厚重写实国风) */
+/* Dark Carved Walnut War-Table · Ink Mountains · Faction Portrait Cards · Xuan-Paper Gilded Cards · Crimson Magatama HP */
 
 .theme-three-kingdoms #table-arena,
 .theme-three-kingdoms #hand-dock,
@@ -12,43 +12,129 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+  padding: 4px 6px 6px;
+  background: #140e0a;
 }
 
-/* Override topbar & sidebar softly into warm walnut & Xuan-paper ink frame */
+/* ==================== MILITARY TENT BANNER TOPBAR (军帐横幅) ==================== */
 .theme-three-kingdoms .game-topbar {
-  background: #2b2119;
-  border-bottom-color: #7d5b36;
+  background: linear-gradient(180deg, #3b2416 0%, #24150d 62%, #180e08 100%);
+  border-bottom: 2.5px solid #b88a3d;
+  box-shadow:
+    inset 0 1px 0 rgba(242, 203, 121, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.65);
+  position: relative;
+}
+.theme-three-kingdoms .game-topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, #d9a94e 0 14px, transparent 14px 20px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.theme-three-kingdoms .room-ticket-mini,
+.theme-three-kingdoms .wood-chip {
+  background: linear-gradient(180deg, #422b1b, #28190f);
+  border: 1.5px solid #a67c37;
+  color: #f7e4bc;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 150, 0.22);
+}
+.theme-three-kingdoms #game-name-badge {
+  font-family: 'Noto Serif SC', Georgia, serif;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ffe3a3;
+  border-color: #c99a42;
+}
+.theme-three-kingdoms .game-topbar .btn-wood {
+  background: linear-gradient(180deg, #573923 0%, #362113 100%);
+  border: 1.5px solid #b88b3d;
+  color: #fae8c3;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 148, 0.26), 0 2px 5px rgba(0, 0, 0, 0.45);
+  font-family: 'Noto Serif SC', serif;
+  font-weight: 700;
+}
+.theme-three-kingdoms .game-topbar .btn-wood:hover {
+  background: linear-gradient(180deg, #6b462b 0%, #452b18 100%);
+  border-color: #e3b964;
+}
+/* Cinnabar red danger button (退出) */
+.theme-three-kingdoms .game-topbar .btn-danger-outline {
+  background: linear-gradient(180deg, #a62222 0%, #6e1212 100%);
+  border: 1.5px solid #e07b6b;
+  color: #fff2de;
+  font-family: 'Noto Serif SC', serif;
+  font-weight: 900;
+  box-shadow: inset 0 1px 0 rgba(255, 200, 184, 0.3), 0 2px 6px rgba(0, 0, 0, 0.48);
+}
+.theme-three-kingdoms .game-topbar .btn-danger-outline:hover {
+  background: linear-gradient(180deg, #bf2828 0%, #821717 100%);
+}
+
+/* ==================== COLLAPSIBLE LOG / GUIDE DRAWER (DESKTOP & MOBILE!) ==================== */
+/* Collapsed by default on desktop so the war-table takes 100% width; opens smoothly on click */
+.theme-three-kingdoms #btn-mobile-log,
+.theme-three-kingdoms #btn-close-sidebar {
+  display: inline-flex !important;
+}
+.theme-three-kingdoms #sidebar-backdrop {
+  position: fixed;
+  inset: 46px 0 0 0;
+  background: rgba(10, 6, 4, 0.62);
+  z-index: 65;
 }
 .theme-three-kingdoms #sidebar-panel,
 .theme-three-kingdoms .sidebar-panel {
-  background: #efe4ce !important;
+  position: fixed !important;
+  top: 46px !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: min(336px, 90vw) !important;
+  height: calc(100dvh - 46px) !important;
+  max-height: calc(100dvh - 46px) !important;
+  transform: translateX(104%) !important;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  z-index: 72 !important;
+  background: #241911 !important;
   background-image: none !important;
-  color: #261e17 !important;
-  border-left: 2.5px solid #8a6c48 !important;
+  color: #f3e4c6 !important;
+  border-left: 2.5px solid #a87f3a !important;
+  box-shadow: -10px 0 32px rgba(0, 0, 0, 0.72) !important;
+}
+.theme-three-kingdoms #sidebar-panel.open,
+.theme-three-kingdoms .sidebar-panel.open {
+  transform: translateX(0) !important;
 }
 .theme-three-kingdoms .sidebar-header {
-  background: #e4d4b5 !important;
+  background: linear-gradient(180deg, #382417, #24160d) !important;
   background-image: none !important;
-  border-bottom: 1.5px solid #b89e78 !important;
+  border-bottom: 1.5px solid #8a6530 !important;
 }
 .theme-three-kingdoms .sidebar-tab {
-  color: #544637 !important;
+  color: #c4ae89 !important;
   background: transparent !important;
 }
 .theme-three-kingdoms .sidebar-tab.active {
-  color: #8f1c1c !important;
-  background: #fbf4e4 !important;
-  border-bottom-color: #b52828 !important;
+  color: #ffe29e !important;
+  background: rgba(168, 124, 52, 0.22) !important;
+  border-bottom-color: #d9a441 !important;
 }
 .theme-three-kingdoms .log-item {
-  background: rgba(255, 250, 238, 0.92) !important;
-  color: #2b221a !important;
-  border-color: #cbb590 !important;
+  background: rgba(45, 31, 21, 0.92) !important;
+  color: #f2e2c4 !important;
+  border-color: #6b4e2d !important;
 }
 .theme-three-kingdoms .log-time {
-  color: #7d6b54;
+  color: #bfa57a;
 }
 
+/* ==================== WAR-TABLE ROOT CONTAINER ==================== */
 .kingdoms-game-root {
   flex: 1;
   min-height: 0;
@@ -58,28 +144,19 @@
   flex-direction: column;
   position: relative;
   overflow: hidden;
-  border-radius: 12px;
-  border: 3px solid #6b4f31;
-  color: #211c17;
-  /* Warm Xuan rice paper texture (static paper fiber lines + subtle tea-stained vignette) */
-  background-color: #f3ead6;
+  border-radius: 10px;
+  border: 3px solid #7d592b;
+  color: #f5e7cb;
+  /* Dark aged walnut war-table with carved mountain-river war map & heavy dark vignette */
+  background-color: #1c120b;
   background-image:
-    radial-gradient(ellipse 88% 78% at 50% 48%, rgba(255, 251, 240, 0.65), rgba(217, 200, 168, 0.45)),
-    repeating-linear-gradient(
-      0deg,
-      rgba(92, 72, 46, 0.032) 0px,
-      rgba(92, 72, 46, 0.032) 1px,
-      transparent 1px,
-      transparent 22px
-    ),
-    repeating-linear-gradient(
-      90deg,
-      rgba(92, 72, 46, 0.025) 0px,
-      rgba(92, 72, 46, 0.025) 1px,
-      transparent 1px,
-      transparent 38px
-    );
-  box-shadow: inset 0 0 28px rgba(72, 52, 28, 0.24);
+    radial-gradient(ellipse 84% 76% at 50% 44%, rgba(36, 22, 12, 0.14) 0%, rgba(12, 7, 4, 0.76) 100%),
+    url('/art/tk/bg_tabletop.jpg');
+  background-size: cover;
+  background-position: center;
+  box-shadow:
+    inset 0 0 64px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px rgba(217, 170, 82, 0.35);
 }
 
 .tk-shell {
@@ -87,21 +164,34 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px 9px 7px;
+  gap: 5px;
+  padding: 5px 8px 6px;
   position: relative;
   overflow: hidden;
 }
+.tk-shell.is-screen-tremor {
+  animation: tkScreenTremor 0.38s ease both;
+}
+@keyframes tkScreenTremor {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-4px, 2px); }
+  45% { transform: translate(4px, -2px); }
+  70% { transform: translate(-2px, 1px); }
+}
 
-.tk-ink-backdrop {
+.tk-mountain-horizon {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 130px;
-  height: 220px;
-  width: 100%;
+  top: 0;
+  height: 155px;
   pointer-events: none;
   z-index: 0;
+  opacity: 0.72;
+}
+.tk-mountain-horizon svg {
+  width: 100%;
+  height: 100%;
 }
 
 .tk-inline-svg {
@@ -115,21 +205,20 @@
   flex-shrink: 0;
 }
 
-/* ==================== TOP SCROLL RIBBON ==================== */
+/* ==================== MILITARY COMMAND STATUS RIBBON ==================== */
 .tk-top-ribbon {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 5px 10px;
-  border-radius: 7px;
-  background: #fbf4e4;
-  border: 2px solid #8a6c46;
-  box-shadow: 0 2px 6px rgba(48, 34, 18, 0.14);
-  z-index: 4;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(46, 29, 18, 0.94), rgba(26, 16, 10, 0.94));
+  border: 1.5px solid #9c7435;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.55);
+  z-index: 5;
 }
-
 .tk-ribbon-left,
 .tk-ribbon-right {
   display: flex;
@@ -140,85 +229,76 @@
 }
 
 .tk-phase-seal {
-  padding: 3px 9px;
+  padding: 2px 10px;
   border-radius: 4px;
-  background: #b52828;
-  border: 1.5px solid #781515;
-  color: #fff6e6;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #b52424, #7a1313);
+  border: 1.5px solid #e8bc68;
+  color: #fff6e0;
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
 }
 .tk-phase-seal.is-phase-select_general,
 .tk-phase-seal.is-phase-harvest {
-  background: #8f6420;
-  border-color: #5e3f10;
+  background: linear-gradient(180deg, #a67421, #6b470f);
 }
 .tk-phase-seal.is-phase-counter,
 .tk-phase-seal.is-phase-respond {
-  background: #2f4c6e;
-  border-color: #1c314a;
-}
-.tk-phase-seal.is-phase-dying {
-  background: #8f1414;
-  border-color: #4a0707;
+  background: linear-gradient(180deg, #244f82, #153154);
 }
 .tk-phase-seal.is-phase-game_over {
-  background: #29634b;
-  border-color: #173d2d;
+  background: linear-gradient(180deg, #1f6b47, #113d28);
 }
 
 .tk-turn-pill {
   padding: 2px 8px;
   border-radius: 4px;
-  background: #eadcc0;
-  border: 1px solid #9e825a;
-  color: #3d2e1e;
-  font-family: 'Noto Serif SC', Georgia, serif;
+  background: rgba(168, 126, 54, 0.2);
+  border: 1px solid #9e7638;
+  color: #f5d896;
+  font-family: 'Noto Serif SC', serif;
   font-size: 12px;
   font-weight: 800;
 }
-
 .tk-active-copy {
   font-size: 12.5px;
   font-weight: 700;
-  color: #2b221a;
+  color: #f5e6c8;
 }
-
 .tk-pile-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
   border-radius: 4px;
-  background: #eee1c6;
-  border: 1px solid #a88d65;
-  color: #3d2f21;
+  background: rgba(24, 15, 9, 0.8);
+  border: 1px solid #8a6734;
+  color: #ebcfa0;
   font-size: 12px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
-
 .tk-timer-seal {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 2px 9px;
   border-radius: 4px;
-  background: #efe0bd;
-  border: 1.5px solid #9c6e26;
-  color: #4a2f0c;
+  background: linear-gradient(180deg, #6e4e1c, #422d0d);
+  border: 1.5px solid #e3b85e;
+  color: #fff2cc;
   font-size: 13px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
 .tk-timer-seal.is-urgent {
-  background: #b52828;
-  border-color: #6b1111;
-  color: #fff6e6;
+  background: linear-gradient(180deg, #c22323, #7a1111);
+  border-color: #ffd180;
+  color: #fff8e6;
 }
 
-/* ==================== CIRCULAR RING TABLETOP ARENA ==================== */
+/* ==================== WAR-TABLE ARENA & FACTION PORTRAIT SEATS ==================== */
 .tk-arena {
   flex: 1;
   min-height: 0;
@@ -231,39 +311,28 @@
   flex: 1;
   min-height: 0;
   position: relative;
-  border-radius: 14px;
-  border: 2px solid #9c815c;
-  background: rgba(248, 240, 222, 0.72);
-  box-shadow: inset 0 0 26px rgba(84, 62, 34, 0.14);
+  border-radius: 10px;
+  border: 1.5px solid rgba(196, 152, 74, 0.34);
+  background: radial-gradient(ellipse 76% 72% at 50% 48%, rgba(74, 48, 25, 0.14), rgba(10, 6, 4, 0.45));
   overflow: hidden;
 }
 
-/* Subtle elliptical ink-scroll tabletop ring watermark */
-.tk-ring-compass {
+.tk-table-medallion {
   position: absolute;
-  inset: 14% 16%;
-  border-radius: 50%;
-  border: 2px dashed rgba(105, 82, 52, 0.34);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  width: min(350px, 42vw);
+  height: min(350px, 42vw);
   pointer-events: none;
+  z-index: 1;
 }
-.tk-compass-inner {
-  position: absolute;
-  inset: 14px;
-  border-radius: 50%;
-  border: 1px solid rgba(138, 108, 70, 0.22);
-}
-.tk-watermark-char {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 112px;
-  font-weight: 900;
-  color: rgba(84, 64, 42, 0.075);
-  user-select: none;
+.tk-medallion-svg {
+  width: 100%;
+  height: 100%;
 }
 
-/* Opponent Ring Layer */
+/* Opponent Portrait Card Ring */
 .tk-opponents-ring {
   position: absolute;
   inset: 0;
@@ -271,360 +340,561 @@
   z-index: 3;
 }
 
+/* Faction-colored portrait card theme variables: 蜀绿 / 魏蓝 / 吴红 / 群紫 */
+.is-fac-shu {
+  --fac-main: #1e7548;
+  --fac-bright: #49b87c;
+  --fac-deep: #0e3822;
+}
+.is-fac-wei {
+  --fac-main: #1d4e8a;
+  --fac-bright: #5a9ae0;
+  --fac-deep: #0e2645;
+}
+.is-fac-wu {
+  --fac-main: #a32222;
+  --fac-bright: #e05c55;
+  --fac-deep: #4f0e0e;
+}
+.is-fac-qun {
+  --fac-main: #6a3087;
+  --fac-bright: #b473d4;
+  --fac-deep: #321342;
+}
+.is-fac-none {
+  --fac-main: #7d623e;
+  --fac-bright: #c4a064;
+  --fac-deep: #2b2016;
+}
+
 .tk-seat-card {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 212px;
-  padding: 6px 7px;
-  border-radius: 8px;
-  background: #faf3e3;
-  border: 2px solid #7d6242;
-  box-shadow: 0 3px 10px rgba(42, 30, 18, 0.2);
-  color: #211c17;
+  width: 162px;
+  padding: 4px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--fac-main), var(--fac-deep));
+  border: 2.5px solid var(--fac-bright);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 232, 173, 0.38),
+    0 8px 20px rgba(0, 0, 0, 0.72);
+  color: #f7ebd2;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  gap: 3px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 .tk-opponents-ring.count-6 .tk-seat-card,
 .tk-opponents-ring.count-7 .tk-seat-card {
-  width: 194px;
-  padding: 5px 6px;
+  width: 138px;
+  padding: 3px;
 }
 
-.tk-seat-card.is-lord {
-  border-color: #b8842a;
-}
+/* Active Turn Seat: Golden Halo + War Banner Flag */
 .tk-seat-card.is-turn {
-  border: 2.5px solid #b52828;
-  box-shadow: 0 0 0 2px rgba(181, 40, 40, 0.28), 0 4px 12px rgba(42, 30, 18, 0.26);
+  border-color: #ffd56e;
+  box-shadow:
+    0 0 0 3px rgba(245, 198, 86, 0.65),
+    0 0 22px rgba(245, 186, 66, 0.52),
+    0 10px 24px rgba(0, 0, 0, 0.8);
+  z-index: 8;
 }
 .tk-seat-card.is-actor:not(.is-turn) {
-  border: 2.5px solid #2f4c6e;
-  box-shadow: 0 0 0 2px rgba(47, 76, 110, 0.26);
+  border-color: #7cc0ff;
+  box-shadow:
+    0 0 0 3px rgba(84, 158, 230, 0.55),
+    0 10px 22px rgba(0, 0, 0, 0.78);
+  z-index: 8;
 }
 .tk-seat-card.is-valid-target {
-  border: 2.5px solid #b52828;
-  background: #fff6ec;
+  border-color: #ff6e54;
   cursor: pointer;
-  box-shadow: 0 0 0 3px rgba(181, 40, 40, 0.35), 0 5px 14px rgba(130, 24, 24, 0.24);
+  box-shadow:
+    0 0 0 3px rgba(224, 58, 43, 0.75),
+    0 0 20px rgba(217, 50, 38, 0.55),
+    0 10px 24px rgba(0, 0, 0, 0.82);
+  z-index: 9;
 }
 .tk-seat-card.is-valid-target:hover {
-  transform: translate(-50%, -53%) scale(1.03);
+  transform: translate(-50%, -53%) scale(1.04);
 }
 .tk-seat-card.is-picked-target {
-  border: 2.5px solid #be8c32;
-  background: #fdf2d6;
+  border-color: #ffe07d;
+  box-shadow: 0 0 0 3px rgba(255, 212, 92, 0.8), 0 10px 24px rgba(0, 0, 0, 0.8);
 }
 .tk-seat-card.is-dead {
-  filter: grayscale(0.75);
-  opacity: 0.78;
-  background: #e6dfd1;
-}
-.tk-seat-card.is-arrow-hit {
-  border-color: #b52828;
+  filter: grayscale(0.86) brightness(0.72);
+  opacity: 0.86;
 }
 .tk-seat-card.is-damage-shake {
-  animation: tkHitShake 0.48s ease both;
+  animation: tkHitShake 0.46s ease both;
+}
+.tk-seat-card.is-dodge-dash {
+  animation: tkDodgeDash 0.44s ease both;
 }
 
 @keyframes tkHitShake {
   0%, 100% { transform: translate(-50%, -50%); }
-  20% { transform: translate(calc(-50% - 7px), -50%); }
-  45% { transform: translate(calc(-50% + 7px), -50%); }
+  20% { transform: translate(calc(-50% - 9px), -50%) rotate(-2deg); }
+  45% { transform: translate(calc(-50% + 9px), -50%) rotate(2deg); }
+  70% { transform: translate(calc(-50% - 5px), -50%); }
+}
+@keyframes tkDodgeDash {
+  0%, 100% { transform: translate(-50%, -50%); }
+  35% { transform: translate(calc(-50% + 14px), -52%) skewX(-6deg); }
   70% { transform: translate(calc(-50% - 4px), -50%); }
 }
 
-.tk-seat-flag {
+/* War Banner Flag on Active Seat */
+.tk-war-flag {
   position: absolute;
-  top: -11px;
+  top: -14px;
   left: 8px;
-  padding: 1px 7px;
-  border-radius: 3px;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 10.5px;
-  font-weight: 900;
-  color: #fff6e6;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 3px 6px 6px 2px;
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: #fff6de;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65);
 }
-.tk-seat-flag.is-turn {
-  background: #b52828;
-  border: 1px solid #781515;
+.tk-war-flag i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffe599;
 }
-.tk-seat-flag.is-actor {
-  background: #2f4c6e;
-  border: 1px solid #1b2f47;
+.tk-war-flag.is-turn {
+  background: linear-gradient(90deg, #b82520, #8a1612);
+  border: 1.5px solid #ffd56e;
+}
+.tk-war-flag.is-actor {
+  background: linear-gradient(90deg, #24578f, #16365c);
+  border: 1.5px solid #96cbff;
 }
 
 .tk-target-prompt {
   position: absolute;
-  top: -11px;
-  right: 8px;
-  padding: 1px 7px;
-  border-radius: 3px;
-  background: #b52828;
-  color: #fff6e6;
+  top: -13px;
+  right: 6px;
+  z-index: 12;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #cf2b25, #871612);
+  border: 1px solid #ffd88a;
+  color: #fff6e0;
   font-size: 10.5px;
   font-weight: 900;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
 }
 .tk-target-prompt.is-victim {
-  background: #8f6420;
+  background: linear-gradient(180deg, #b88121, #754e0f);
 }
 
 .tk-dead-seal {
   position: absolute;
   inset: 0;
+  z-index: 14;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 26px;
-  font-weight: 900;
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 36px;
   letter-spacing: 0.16em;
-  color: rgba(140, 26, 26, 0.72);
-  transform: rotate(-12deg);
-  text-shadow: 0 1px 0 rgba(255, 248, 232, 0.8);
+  color: rgba(214, 48, 42, 0.88);
+  transform: rotate(-14deg);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
 }
 
-.tk-seat-top {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-}
-
-.tk-seat-port-btn {
-  width: 48px;
-  height: 52px;
-  padding: 0;
-  border: none;
-  background: transparent;
+/* Vertical Half-Body Portrait Stage inside Seat Card */
+.tk-seat-portrait-stage {
+  position: relative;
+  width: 100%;
+  height: 158px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #140f0b;
+  border: 1px solid rgba(255, 224, 153, 0.34);
   cursor: pointer;
-  flex-shrink: 0;
 }
-.tk-seat-port-svg {
+.tk-opponents-ring.count-6 .tk-seat-portrait-stage,
+.tk-opponents-ring.count-7 .tk-seat-portrait-stage {
+  height: 142px;
+}
+
+.tk-seat-port-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
+}
+.tk-port-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(12, 8, 6, 0.62) 0%, rgba(12, 8, 6, 0.04) 32%, rgba(12, 8, 6, 0.14) 55%, rgba(10, 7, 5, 0.92) 100%);
+  pointer-events: none;
+}
+
+.tk-port-topleft {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  right: 32px;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  z-index: 3;
+}
+.tk-fac-stamp {
+  width: 21px;
+  height: 21px;
+  border-radius: 4px;
+  background: var(--fac-main);
+  border: 1.4px solid #f5ce73;
+  color: #fff6dc;
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
+}
+.tk-port-nameplate {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+.tk-seat-gen {
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: #fff4d6;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tk-seat-nick {
+  font-size: 10px;
+  color: #d6c3a3;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Imperial Role Token hanging top-right */
+.tk-seat-token-hang {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 25px;
+  height: 33px;
+  z-index: 4;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
+}
+.tk-mini-token {
   width: 100%;
   height: 100%;
   display: block;
 }
 
-.tk-seat-meta {
-  flex: 1;
-  min-width: 0;
+.tk-port-delays {
+  position: absolute;
+  top: 40px;
+  right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 4;
+}
+
+/* Portrait Bottom Plate: Skill + Crimson Magatamas + Hand/Dist */
+.tk-port-footer {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-
-.tk-seat-head-row {
+.tk-port-skill-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.tk-seat-gen {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 13.5px;
-  font-weight: 900;
-  color: #211c17;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tk-mini-seal {
-  width: 20px;
-  height: 20px;
-  display: block;
-  flex-shrink: 0;
-}
-
-.tk-seat-nick-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
+  gap: 3px;
   flex-wrap: wrap;
 }
-.tk-seat-nick {
-  font-size: 11px;
-  color: #665847;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 86px;
+.tk-port-skill-pill {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: rgba(20, 13, 9, 0.82);
+  border: 1px solid rgba(232, 188, 102, 0.65);
+  color: #f7d98c;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 10px;
+  font-weight: 800;
 }
-
 .tk-chip {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   padding: 0 4px;
   border-radius: 3px;
-  border: 1px solid #9c8667;
-  background: #ede0c7;
-  color: #4a3b2a;
+  border: 1px solid #8a7352;
+  background: rgba(34, 24, 16, 0.88);
+  color: #ebd6b0;
 }
 .tk-chip.is-takeover {
-  background: #f5e2b5;
-  border-color: #b58328;
-  color: #5c3a0a;
+  background: #6b4c14;
+  border-color: #e8bc64;
+  color: #fff2cc;
 }
 .tk-chip.is-off {
-  background: #f7d9d9;
-  border-color: #b52828;
-  color: #821818;
+  background: #7a1717;
+  border-color: #e8827a;
+  color: #ffecec;
 }
-
 .tk-kick-btn {
   padding: 0 5px;
   border-radius: 3px;
-  border: 1px solid #b52828;
-  background: #f7e1df;
-  color: #8f1c1c;
-  font-size: 10px;
+  border: 1px solid #f08a7e;
+  background: #9e1f1f;
+  color: #fff4e0;
+  font-size: 9.5px;
   font-weight: 800;
   cursor: pointer;
 }
 .tk-kick-btn:hover {
-  background: #b52828;
-  color: #fff6e6;
-}
-
-/* Jade HP Orbs */
-.tk-jade-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex-wrap: wrap;
-}
-.tk-jade-orb {
-  width: 17px;
-  height: 17px;
-  display: block;
-}
-.tk-jade-orb.is-compact {
-  width: 13px;
-  height: 13px;
-}
-.tk-hp-empty {
-  font-size: 10.5px;
-  color: #7d6d58;
-}
-.tk-hp-dying-num {
-  margin-left: 3px;
-  font-size: 11px;
-  font-weight: 900;
-  color: #b52828;
+  background: #c72828;
 }
 
 .tk-seat-nums {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #4f4132;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #f2e0be;
+  font-variant-numeric: tabular-nums;
 }
 .tk-num-pill {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 0 4px;
+  padding: 0 5px;
   border-radius: 3px;
-  background: #efe3cb;
-  border: 1px solid #c2ae8b;
+  background: rgba(24, 16, 10, 0.84);
+  border: 1px solid rgba(196, 152, 74, 0.55);
+  color: #f7e2b8;
+}
+.tk-num-pill b {
+  font-weight: 900;
+  color: #ffe299;
 }
 .tk-num-pill.is-dist {
-  background: #e3ecf2;
-  border-color: #8aa5bd;
-  color: #26425e;
+  border-color: rgba(114, 174, 232, 0.65);
+  color: #c7e2ff;
 }
 
-/* Equipment & Delay Zones inside Seat */
-.tk-seat-zones {
-  display: flex;
+/* ==================== CRIMSON JADE MAGATAMA HP + SHATTER ANIMATION ==================== */
+.tk-gouyu-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
   flex-wrap: wrap;
-  gap: 3px;
-  padding-top: 3px;
-  border-top: 1px dashed #c4b18e;
 }
-.tk-eq-tag,
+.tk-gouyu-wrap {
+  position: relative;
+  width: 21px;
+  height: 21px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.tk-gouyu-wrap.is-compact {
+  width: 16px;
+  height: 16px;
+}
+.tk-gouyu-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.78));
+}
+.tk-gouyu-wrap.is-shattering .tk-gouyu-svg {
+  animation: tkGouyuCrack 0.55s ease-out both;
+}
+@keyframes tkGouyuCrack {
+  0% { transform: scale(1.35) rotate(-14deg); filter: brightness(1.8); }
+  45% { transform: scale(0.84) rotate(10deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.tk-shard {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  background: #e8352e;
+  border: 1px solid #ffd982;
+  border-radius: 1px;
+  pointer-events: none;
+  animation: tkShardBurst 0.65s ease-out forwards;
+}
+.tk-shard.s1 { --sx: -16px; --sy: -14px; }
+.tk-shard.s2 { --sx: 16px; --sy: -10px; }
+.tk-shard.s3 { --sx: 4px; --sy: 16px; }
+@keyframes tkShardBurst {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.2) rotate(0deg); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(0.3) rotate(140deg); }
+}
+.tk-hp-empty {
+  font-size: 10.5px;
+  color: #c2ae8c;
+}
+.tk-hp-dying-num {
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #9e1818;
+  color: #fff2db;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+/* ==================== CARVED WEAPON RACK (兵器架格位：装备小图) ==================== */
+.tk-weapon-rack {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #1b120b, #120c07);
+  border: 1px solid rgba(191, 146, 71, 0.45);
+}
+.tk-rack-slot {
+  position: relative;
+  height: 30px;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tk-weapon-rack.is-self-rack .tk-rack-slot {
+  height: 36px;
+}
+.tk-rack-slot.is-empty {
+  background: rgba(44, 30, 19, 0.56);
+  border: 1px dashed rgba(158, 124, 72, 0.35);
+  color: rgba(186, 152, 98, 0.36);
+}
+.tk-rack-ghost-ic {
+  width: 16px;
+  height: 16px;
+}
+.tk-rack-slot.is-filled {
+  border: 1.5px solid #d9a74c;
+  background: #2b1d12;
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.55);
+}
+.tk-rack-art-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tk-rack-badge {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(18, 12, 8, 0.88);
+  border: 1px solid rgba(235, 190, 96, 0.65);
+  color: #ffe39e;
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
 .tk-delay-tag {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 1px 5px;
   border-radius: 3px;
-  font-size: 10px;
-  font-weight: 800;
-  background: #ede1c6;
-  border: 1px solid #9c8058;
-  color: #36291c;
-}
-.tk-eq-tag.is-weapon {
-  background: #f5e1db;
-  border-color: #b56054;
-  color: #6b1d18;
-}
-.tk-eq-tag.is-armor {
-  background: #dfe9e6;
-  border-color: #5b8c7c;
-  color: #1c4738;
+  font-size: 9.5px;
+  font-weight: 900;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
 }
 .tk-delay-tag.is-detain {
-  background: #f5d8d6;
-  border-color: #b52828;
-  color: #821616;
+  background: #8f1d1d;
+  border: 1px solid #f0a497;
+  color: #fff0eb;
 }
 .tk-delay-tag.is-storm {
-  background: #e0deec;
-  border-color: #5e4b8a;
-  color: #342459;
+  background: #3d2c66;
+  border: 1px solid #c9b5f5;
+  color: #f5f0ff;
 }
 
-/* ==================== CENTER TABLE HUB ==================== */
+/* ==================== CENTER BAMBOO CHRONICLE / HARVEST / COUNTER HUB ==================== */
 .tk-center-hub {
   position: absolute;
   left: 50%;
-  top: 52%;
+  top: 66%;
   transform: translate(-50%, -50%);
-  width: min(390px, 46%);
+  width: min(410px, 46%);
   z-index: 4;
 }
-
 .tk-hub-box {
-  padding: 9px 12px;
-  border-radius: 9px;
-  background: rgba(251, 245, 232, 0.94);
-  border: 2px solid #8a6c46;
-  box-shadow: 0 4px 14px rgba(42, 30, 16, 0.18);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(42, 27, 17, 0.92), rgba(24, 15, 9, 0.94));
+  border: 2px solid #a87e3b;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 150, 0.24),
+    0 8px 24px rgba(0, 0, 0, 0.68);
   text-align: center;
+  color: #f5e6c8;
 }
 .tk-hub-box.is-counter {
-  border-color: #2f4c6e;
-  background: #f2f5f8;
+  border-color: #63a4e8;
+  background: linear-gradient(180deg, rgba(22, 42, 69, 0.96), rgba(13, 25, 43, 0.96));
 }
 .tk-hub-box.is-harvest {
-  border-color: #b58328;
-  background: #fcf4e0;
+  border-color: #e6b853;
+  background: linear-gradient(180deg, rgba(56, 36, 16, 0.96), rgba(32, 20, 9, 0.96));
 }
-
 .tk-hub-title {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 13px;
-  font-weight: 900;
-  color: #6b1d18;
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  color: #ffd982;
   margin-bottom: 5px;
 }
 .tk-hub-desc {
   font-size: 12.5px;
-  color: #261e17;
+  color: #f7ead0;
   margin-bottom: 4px;
 }
 .tk-hub-progress {
   font-size: 11.5px;
-  color: #594c3c;
+  color: #c9b38c;
   margin-bottom: 7px;
 }
 .tk-hub-btns {
@@ -636,7 +906,7 @@
 .tk-passed-note {
   font-size: 12px;
   font-weight: 700;
-  color: #695b49;
+  color: #c9b591;
 }
 
 .tk-chronicle-list {
@@ -647,11 +917,14 @@
 }
 .tk-chronicle-line {
   font-size: 12px;
-  color: #3b3024;
-  padding: 2px 6px;
-  border-left: 2.5px solid #b8986b;
-  background: rgba(235, 222, 196, 0.55);
+  color: #f0dfbe;
+  padding: 2px 7px;
+  border-left: 3px solid #c99438;
+  background: rgba(168, 126, 56, 0.14);
   border-radius: 0 4px 4px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Open Harvest Market Cards */
@@ -663,12 +936,12 @@
 }
 .tk-market-card {
   position: relative;
-  width: 66px;
+  width: 72px;
   padding: 4px 4px 5px;
   border-radius: 6px;
-  background: #fcf6e8;
-  border: 1.5px solid #8a6d48;
-  color: #211c17;
+  background: linear-gradient(180deg, #faf0da, #e3d0ab);
+  border: 2px solid #b5883b;
+  color: #241910;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -677,84 +950,120 @@
 }
 .tk-market-card.is-pickable {
   cursor: pointer;
-  border-color: #b52828;
+  border-color: #d9362b;
+  box-shadow: 0 0 12px rgba(242, 186, 74, 0.45);
 }
 .tk-market-card.is-pickable:hover {
-  transform: translateY(-4px);
-  background: #fff8e6;
+  transform: translateY(-5px) scale(1.04);
 }
 .tk-market-art {
-  width: 34px;
-  height: 34px;
+  width: 46px;
+  height: 46px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 8px;
+  border: 1px solid #9e7a42;
 }
-.tk-market-svg {
+.tk-market-media {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .tk-market-name {
-  font-size: 10.5px;
-  font-weight: 900;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 13px;
   line-height: 1.1;
 }
 
-/* ==================== BOTTOM SELF DOCK & FAN-SPREAD HAND ==================== */
+/* ==================== BOTTOM SELF COMMAND PANEL & PHYSICAL HAND CARDS ==================== */
 .tk-self-dock {
   display: grid;
-  grid-template-columns: 274px minmax(0, 1fr);
+  grid-template-columns: 326px minmax(0, 1fr);
   gap: 8px;
   align-items: stretch;
-  z-index: 5;
+  z-index: 6;
 }
 
 .tk-self-card {
   position: relative;
-  padding: 7px 9px;
-  border-radius: 9px;
-  background: #fbf4e4;
-  border: 2px solid #7d613e;
-  box-shadow: 0 3px 10px rgba(42, 30, 18, 0.18);
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(46, 29, 18, 0.96), rgba(24, 15, 9, 0.98));
+  border: 2.5px solid var(--fac-bright);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 148, 0.25),
+    0 6px 20px rgba(0, 0, 0, 0.72);
   display: flex;
   flex-direction: column;
-  gap: 5px;
 }
 .tk-self-card.is-turn {
-  border: 2.5px solid #b52828;
+  border-color: #ffd56e;
+  box-shadow:
+    0 0 0 2.5px rgba(245, 196, 82, 0.65),
+    0 0 18px rgba(240, 182, 62, 0.42),
+    0 6px 20px rgba(0, 0, 0, 0.78);
 }
 .tk-self-card.is-valid-target {
-  border: 2.5px solid #b52828;
-  background: #fff3e8;
+  border-color: #ff6952;
   cursor: pointer;
 }
 .tk-self-card.is-dead {
-  filter: grayscale(0.7);
+  filter: grayscale(0.76);
 }
 .tk-self-card.is-damage-shake {
   animation: tkSelfShake 0.48s ease both;
 }
 @keyframes tkSelfShake {
   0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-7px); }
-  55% { transform: translateX(7px); }
+  25% { transform: translateX(-8px); }
+  55% { transform: translateX(8px); }
   80% { transform: translateX(-4px); }
 }
 
-.tk-self-top {
+.tk-self-main {
   display: flex;
-  gap: 8px;
+  gap: 9px;
+  height: 100%;
+  align-items: stretch;
 }
-.tk-self-port-btn {
-  width: 60px;
-  height: 65px;
+.tk-self-port-frame {
+  position: relative;
+  width: 108px;
+  min-height: 148px;
   padding: 0;
-  border: none;
-  background: transparent;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 2px solid var(--fac-bright);
+  background: #140d09;
   cursor: pointer;
   flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
 }
-.tk-self-port-svg {
+.tk-self-port-media {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
   display: block;
+}
+.tk-self-port-frame .tk-fac-stamp {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+}
+.tk-self-port-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 4px 4px;
+  background: linear-gradient(180deg, transparent, rgba(10, 6, 4, 0.94));
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 19px;
+  color: #fff2d1;
+  text-shadow: 0 2px 4px #000;
+  text-align: center;
 }
 
 .tk-self-info {
@@ -762,116 +1071,85 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  justify-content: space-between;
+  gap: 4px;
 }
-.tk-self-name-line {
+.tk-self-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-}
-.tk-self-name-line strong {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 15px;
-  font-weight: 900;
+  gap: 5px;
 }
 .tk-self-role-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 1px 6px 1px 2px;
-  border-radius: 4px;
-  border: 1px solid #9c8058;
-  background: #efe3cb;
-  color: #36281b;
-  font-size: 11px;
+  padding: 2px 7px 2px 3px;
+  border-radius: 5px;
+  border: 1.5px solid #b58a3c;
+  background: linear-gradient(180deg, #422b1b, #26170e);
+  color: #fae5ba;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 11.5px;
   font-weight: 800;
   cursor: pointer;
 }
+.tk-self-role-btn:hover {
+  border-color: #f0c569;
+}
+.tk-self-token-svg {
+  width: 19px;
+  height: 25px;
+  display: block;
+}
+.tk-self-stats-pills {
+  display: inline-flex;
+  gap: 4px;
+}
+
 .tk-self-skill-brief {
-  font-size: 10.5px;
-  color: #544535;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #d9c5a0;
+  white-space: normal;
 }
 .tk-self-skill-brief strong {
-  color: #8f1c1c;
+  color: #ffd578;
 }
-.tk-self-meta-line {
+.tk-self-status-line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
-  font-size: 11px;
-  font-weight: 700;
-  color: #4f4132;
+  min-height: 16px;
 }
 .tk-wine-pill {
-  padding: 0 5px;
+  padding: 1px 6px;
   border-radius: 3px;
-  background: #b52828;
-  color: #fff6e6;
+  background: #a31f1f;
+  border: 1px solid #f0b965;
+  color: #fff5de;
   font-size: 10px;
-}
-.tk-you-act-pill {
-  padding: 0 5px;
-  border-radius: 3px;
-  background: #29634b;
-  color: #f0fbf5;
-  font-size: 10px;
-}
-
-.tk-self-equip-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
-}
-.tk-self-eq-slot {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 10.5px;
   font-weight: 800;
-  border: 1px solid #b59e78;
-  background: #efe4cc;
-  color: #3b2d1f;
-  min-width: 0;
 }
-.tk-self-eq-slot.is-empty {
-  opacity: 0.58;
-  border-style: dashed;
-  font-weight: 600;
-}
-.tk-eq-slot-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .tk-self-delays {
-  display: flex;
-  align-items: center;
+  display: inline-flex;
   gap: 4px;
-  flex-wrap: wrap;
-  font-size: 11px;
-  font-weight: 800;
-  color: #6b1d18;
 }
 
-/* Hand Zone & Action Controls */
+/* Hand Zone Panel (Dark Wood Desk Tray) */
 .tk-hand-zone {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 7px 10px 6px;
-  border-radius: 9px;
-  background: #fbf4e4;
-  border: 2px solid #7d613e;
-  box-shadow: 0 3px 10px rgba(42, 30, 18, 0.16);
+  padding: 7px 11px 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(44, 28, 17, 0.94), rgba(22, 14, 9, 0.96));
+  border: 2px solid #966e32;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 150, 0.22),
+    0 6px 20px rgba(0, 0, 0, 0.68);
 }
 
 .tk-action-bar {
@@ -884,10 +1162,10 @@
 .tk-action-copy {
   font-size: 12.5px;
   font-weight: 700;
-  color: #33271c;
+  color: #f2e2c4;
 }
 .tk-action-copy.is-warn {
-  color: #9c1f1f;
+  color: #ff9c8a;
 }
 .tk-action-btns {
   display: flex;
@@ -897,7 +1175,7 @@
 }
 .tk-no-card-note {
   font-size: 11.5px;
-  color: #7d6a54;
+  color: #c7b08a;
   font-weight: 700;
 }
 
@@ -908,103 +1186,95 @@
   flex-wrap: wrap;
   padding: 5px 8px;
   border-radius: 6px;
-  background: #f2e5cb;
-  border: 1.5px solid #b58946;
+  background: rgba(20, 12, 7, 0.85);
+  border: 1.5px solid #b88a3b;
 }
 .tk-sub-label {
   font-size: 11.5px;
   font-weight: 800;
-  color: #5c3e18;
+  color: #f5d489;
 }
 .tk-sub-chip {
   padding: 4px 10px;
-  border-radius: 5px;
-  border: 1.5px solid #9c2b2b;
-  background: #fff8ec;
-  color: #7d1818;
+  border-radius: 4px;
+  border: 1.5px solid #e07b6b;
+  background: linear-gradient(180deg, #9c221f, #691412);
+  color: #fff4de;
+  font-family: 'Noto Serif SC', serif;
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
 }
 .tk-sub-chip:hover {
-  background: #b52828;
-  color: #fff6e6;
+  filter: brightness(1.15);
 }
 .tk-sub-chip.is-zone {
-  border-color: #2f4c6e;
-  color: #1f3957;
-}
-.tk-sub-chip.is-zone:hover {
-  background: #2f4c6e;
-  color: #f4f8fc;
+  border-color: #7eb8f0;
+  background: linear-gradient(180deg, #275385, #163354);
 }
 .tk-sub-chip.is-back {
-  border-color: #7d6c57;
-  color: #524536;
-  background: #eadcc0;
+  border-color: #9e7d4a;
+  background: linear-gradient(180deg, #473220, #2b1d12);
+  color: #e8d3b0;
 }
 
-/* Buttons (Traditional Seal / Ink Styling) */
+/* ==================== WOOD PLAQUE & BRONZE SEAL BUTTONS (木牌 / 铜印 / 朱砂红) ==================== */
 .tk-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 6px 13px;
-  border-radius: 6px;
-  border: 1.5px solid #362b22;
-  font-family: 'Noto Serif SC', Georgia, serif;
+  padding: 6px 14px;
+  border-radius: 5px;
+  font-family: 'Noto Serif SC', serif;
   font-size: 12.5px;
   font-weight: 900;
+  letter-spacing: 0.04em;
   cursor: pointer;
   transition: transform 0.12s ease, filter 0.12s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 178, 0.3), 0 3px 8px rgba(0, 0, 0, 0.52);
 }
 .tk-btn:hover:not(:disabled) {
-  filter: brightness(1.06);
+  filter: brightness(1.12);
   transform: translateY(-1px);
 }
 .tk-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.44;
   cursor: not-allowed;
 }
 .tk-btn-lg {
-  padding: 10px 18px;
-  font-size: 14px;
+  padding: 10px 20px;
+  font-size: 14.5px;
 }
 .tk-btn-cinnabar {
-  background: #b52828;
-  border-color: #6b1111;
-  color: #fff8eb;
+  background: linear-gradient(180deg, #bf2622 0%, #7d1412 100%);
+  border: 1.5px solid #f0b17a;
+  color: #fff7e6;
 }
 .tk-btn-jade {
-  background: #297354;
-  border-color: #164531;
-  color: #f2fcf7;
+  background: linear-gradient(180deg, #267d54 0%, #144a30 100%);
+  border: 1.5px solid #8be0b4;
+  color: #effcf5;
 }
-.tk-btn-gold {
-  background: #b38029;
-  border-color: #6e4c11;
+.tk-btn-bronze {
+  background: linear-gradient(180deg, #ba8932 0%, #785214 100%);
+  border: 1.5px solid #ffe094;
   color: #fff8e6;
 }
-.tk-btn-ink {
-  background: #362d26;
-  border-color: #1c1612;
-  color: #f7ebd4;
-}
-.tk-btn-ghost {
-  background: #efe2c8;
-  border-color: #8f7451;
-  color: #3d2e1e;
+.tk-btn-wood {
+  background: linear-gradient(180deg, #5c3d24 0%, #362213 100%);
+  border: 1.5px solid #b58b47;
+  color: #f7e6c4;
 }
 
-/* Fan-Spread Hand Cards (Desktop) */
+/* ==================== PHYSICAL XUAN-PAPER GILDED HAND CARDS ==================== */
 .tk-hand-tray {
   flex: 1;
-  min-height: 124px;
+  min-height: 152px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 12px 10px 8px;
+  padding: 16px 14px 6px;
   overflow: visible;
 }
 .tk-hand-tray.is-fan-spread {
@@ -1013,156 +1283,293 @@
 }
 .tk-hand-empty {
   margin: auto;
-  font-size: 12.5px;
-  color: #7d6d58;
+  font-size: 13px;
+  color: #bfa67e;
   font-weight: 700;
 }
 
 .tk-hand-card {
   position: relative;
-  width: 84px;
-  height: 114px;
+  width: 104px;
+  height: 144px;
   flex-shrink: 0;
-  margin-left: -14px;
-  padding: 5px 5px 5px;
+  margin-left: -12px;
+  padding: 5px 5px 4px;
   border-radius: 8px;
-  background: #fcf6e8;
-  border: 2px solid #7d613e;
-  box-shadow: 0 3px 8px rgba(42, 30, 16, 0.22);
-  color: #211c17;
+  /* Xuan-paper card stock + subtle paper fiber */
+  background:
+    repeating-linear-gradient(0deg, rgba(110, 82, 46, 0.04) 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, #fbf3df 0%, #eeddbb 56%, #dec699 100%);
+  border: 2.5px solid #c79844;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 250, 232, 0.72),
+    0 6px 16px rgba(0, 0, 0, 0.62);
+  color: #211810;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
   transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
   transform-origin: bottom center;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, filter 0.16s ease;
   cursor: default;
 }
 .tk-hand-card:first-child {
   margin-left: 0;
 }
+
+.tk-card-inner-frame {
+  position: absolute;
+  inset: 3px;
+  border-radius: 5px;
+  border: 1px solid rgba(176, 132, 54, 0.58);
+  pointer-events: none;
+}
+
 .tk-hand-card.is-kind-trick {
-  background: #f5f0e2;
-  border-color: #46627d;
+  border-color: #5e89b5;
 }
 .tk-hand-card.is-kind-delay {
-  background: #f3e6e4;
-  border-color: #8f3434;
+  border-color: #b54545;
 }
 .tk-hand-card.is-kind-equipment {
-  background: #edf2eb;
-  border-color: #4d7862;
+  border-color: #4f946e;
 }
+
+/* Clear playable vs unplayable luminance contrast */
 .tk-hand-card.is-playable {
   cursor: pointer;
-  border-color: #9e4b2b;
+  filter: none;
+  border-color: #e3b354;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 250, 232, 0.85),
+    0 0 10px rgba(232, 180, 74, 0.32),
+    0 6px 16px rgba(0, 0, 0, 0.65);
 }
 .tk-hand-card.is-playable:hover {
-  transform: translateY(-18px) rotate(0deg) scale(1.06);
+  transform: translateY(-22px) rotate(0deg) scale(1.1);
   z-index: 60 !important;
-  border-color: #b52828;
-  box-shadow: 0 10px 20px rgba(56, 30, 14, 0.3);
+  border-color: #ffe085;
+  box-shadow:
+    0 0 0 2px rgba(255, 214, 102, 0.7),
+    0 0 20px rgba(255, 198, 74, 0.55),
+    0 14px 26px rgba(0, 0, 0, 0.78);
 }
 .tk-hand-card.is-selected {
-  transform: translateY(-20px) rotate(0deg) scale(1.06);
-  z-index: 65 !important;
-  border: 2.5px solid #b52828;
-  box-shadow: 0 0 0 2px rgba(181, 40, 40, 0.3), 0 10px 20px rgba(72, 20, 16, 0.3);
+  transform: translateY(-26px) rotate(0deg) scale(1.12);
+  z-index: 68 !important;
+  border: 2.5px solid #ffe48f;
+  box-shadow:
+    0 0 0 3px rgba(255, 212, 92, 0.85),
+    0 0 24px rgba(245, 184, 58, 0.68),
+    0 16px 28px rgba(0, 0, 0, 0.82);
 }
 .tk-hand-card.is-dim {
-  opacity: 0.56;
+  filter: brightness(0.55) saturate(0.62);
+  opacity: 0.86;
 }
 
 .tk-card-corner {
   position: absolute;
-  top: 4px;
-  left: 5px;
+  top: 5px;
+  left: 6px;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: center;
   line-height: 1;
+  padding: 2px 3px;
+  border-radius: 3px;
+  background: rgba(252, 245, 227, 0.88);
   font-family: Georgia, serif;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
-  color: #211c17;
+  color: #1f1914;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
 }
 .tk-card-corner.is-red {
-  color: #b52828;
+  color: #b82222;
 }
 .tk-corner-suit {
   width: 11px;
   height: 11px;
 }
 
-.tk-card-art-frame {
-  width: 48px;
-  height: 48px;
-  margin-top: 8px;
-}
-.tk-card-art-svg {
-  width: 100%;
-  height: 100%;
+.tk-card-kind-chip {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  z-index: 4;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(36, 24, 15, 0.82);
+  color: #f7dfa6;
+  font-size: 9px;
+  font-weight: 800;
 }
 
+.tk-card-art-frame {
+  width: 88px;
+  height: 92px;
+  margin-top: 4px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1.5px solid #96723b;
+  background: #ebd8b4;
+  box-shadow: inset 0 0 8px rgba(42, 28, 14, 0.25);
+}
+.tk-card-art-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tk-card-name-plaque {
+  width: 100%;
+  padding: 2px 2px 1px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #332215, #1f140c);
+  border: 1px solid #b88a3d;
+  text-align: center;
+}
 .tk-card-name {
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 15.5px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: #fff2cf;
+  line-height: 1.15;
+  display: block;
+  white-space: nowrap;
+}
+.tk-card-name.is-long-name {
   font-family: 'Noto Serif SC', Georgia, serif;
   font-size: 12px;
   font-weight: 900;
-  line-height: 1.1;
-  text-align: center;
+  letter-spacing: 0;
+  line-height: 1.35;
 }
-.tk-card-tag {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: #695843;
-}
+
 .tk-card-check {
   position: absolute;
-  top: -7px;
-  right: -6px;
-  width: 20px;
-  height: 20px;
+  top: -8px;
+  right: -7px;
+  z-index: 6;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: #b52828;
-  border: 1.5px solid #fff5de;
-  color: #fff8eb;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 11px;
-  font-weight: 900;
+  background: linear-gradient(180deg, #c92622, #851310);
+  border: 1.5px solid #ffe494;
+  color: #fff7e0;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
 }
 
-/* ==================== AUTHORITATIVE FX OVERLAYS ==================== */
+/* ==================== COMBAT, TRICK THEATER, FLIGHT & FLOAT OVERLAYS ==================== */
+.tk-theater-layer,
 .tk-arrow-layer,
+.tk-flight-layer,
 .tk-float-layer {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  z-index: 30;
+  overflow: hidden;
+}
+.tk-theater-layer { z-index: 26; }
+.tk-arrow-layer { z-index: 30; }
+.tk-flight-layer { z-index: 31; }
+.tk-float-layer { z-index: 33; }
+
+/* Flying Card (出杀飞牌) */
+.tk-flying-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 72px;
+  padding: 4px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #fbf3df, #dec699);
+  border: 2px solid #ffd56e;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.78);
+  text-align: center;
+  animation: tkCardFlight 0.72s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
+}
+.tk-fly-art {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid #8c6632;
+}
+.tk-fly-art-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tk-fly-name {
+  margin-top: 2px;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 13px;
+  color: #241810;
+}
+@keyframes tkCardFlight {
+  0% {
+    opacity: 0;
+    transform: translate(calc(var(--fx-x0) - 50%), calc(var(--fx-y0) - 50%)) scale(0.65) rotate(-14deg);
+  }
+  20% { opacity: 1; }
+  75% {
+    opacity: 1;
+    transform: translate(calc(var(--fx-x1) - 50%), calc(var(--fx-y1) - 50%)) scale(1.08) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--fx-x1) - 50%), calc(var(--fx-y1) - 66%)) scale(0.82) rotate(14deg);
+  }
 }
 
+/* Blade-Light Slash Trajectory (刀光轨迹) */
+.tk-blade-trail {
+  stroke-dasharray: 800;
+  stroke-dashoffset: 800;
+  animation: tkDrawArrow 0.36s ease-out forwards;
+}
 .tk-arrow-stroke {
-  stroke-dasharray: 600;
-  stroke-dashoffset: 600;
-  animation: tkDrawArrow 0.42s ease-out forwards;
+  stroke-dasharray: 800;
+  stroke-dashoffset: 800;
+  animation: tkDrawArrow 0.38s ease-out forwards;
 }
 @keyframes tkDrawArrow {
   to { stroke-dashoffset: 0; }
 }
 .tk-arrow-head {
-  animation: tkFadeIn 0.25s 0.2s ease both;
+  animation: tkFadeIn 0.2s 0.2s ease both;
+}
+.tk-blade-cut {
+  stroke-dasharray: 160;
+  stroke-dashoffset: 160;
+  animation: tkBladeCut 0.34s 0.24s ease-out forwards;
+}
+@keyframes tkBladeCut {
+  0% { stroke-dashoffset: 160; opacity: 1; }
+  70% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
 }
 .tk-arrow-ring {
-  animation: tkArrowImpact 0.65s 0.25s ease-out forwards;
+  animation: tkArrowImpact 0.65s 0.24s ease-out forwards;
   opacity: 0;
 }
 @keyframes tkArrowImpact {
-  0% { opacity: 0.9; transform-origin: center; }
+  0% { opacity: 0.9; }
   100% { opacity: 0; }
 }
 @keyframes tkFadeIn {
@@ -1170,176 +1577,427 @@
   to { opacity: 1; }
 }
 
-/* Floating Damage / Heal Numbers */
+/* Dodge Afterimage FX (出闪残影) */
+.tk-dodge-fx {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.tk-dodge-ghost {
+  position: absolute;
+  left: -46px;
+  top: -54px;
+  width: 92px;
+  height: 112px;
+  border-radius: 8px;
+  border: 2px solid #82d4ff;
+  background: rgba(74, 158, 224, 0.28);
+  animation: tkGhostFade 0.8s ease-out forwards;
+}
+.tk-dodge-ghost.g1 { --gx: -34px; }
+.tk-dodge-ghost.g2 { --gx: 34px; animation-delay: 0.08s; }
+@keyframes tkGhostFade {
+  0% { opacity: 0.9; transform: translateX(0) skewX(-10deg); }
+  100% { opacity: 0; transform: translateX(var(--gx)) skewX(-18deg) scale(1.08); }
+}
+.tk-dodge-callig {
+  position: relative;
+  display: inline-block;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 40px;
+  color: #c2ecff;
+  text-shadow: 0 2px 12px #0f2c47, 0 0 18px rgba(102, 198, 255, 0.8);
+  animation: tkFloatRise 1s ease-out forwards;
+}
+
+/* Peach Emerald Healing Aura (桃回复绿光) */
+.tk-heal-fx {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tk-heal-ring {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 4px solid #69e0a2;
+  background: radial-gradient(circle, rgba(72, 214, 140, 0.45) 0%, rgba(36, 140, 86, 0) 70%);
+  animation: tkHealBurst 1.1s ease-out forwards;
+}
+@keyframes tkHealBurst {
+  0% { opacity: 0.95; transform: scale(0.45); }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+.tk-heal-num {
+  position: absolute;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 40px;
+  color: #8cf2ba;
+  text-shadow: 0 2px 10px #0a291a;
+  animation: tkFloatRise 1.3s ease-out forwards;
+}
+
+/* Floating Damage Number */
 .tk-float-num {
   position: absolute;
   transform: translate(-50%, -50%);
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 30px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  text-shadow: 0 2px 0 #fbf4e4, 0 -1px 0 #fbf4e4, 2px 0 0 #fbf4e4, -2px 0 0 #fbf4e4;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 42px;
+  font-weight: 400;
+  text-shadow: 0 3px 0 #1c0806, 0 0 14px rgba(0, 0, 0, 0.95);
   animation: tkFloatRise 1.35s ease-out forwards;
 }
 .tk-float-num.is-damage {
-  color: #b52828;
+  color: #ff4f42;
 }
 .tk-float-num.is-heal {
-  color: #217a53;
+  color: #78f0ae;
 }
 @keyframes tkFloatRise {
-  0% { opacity: 0; transform: translate(-50%, -10%) scale(0.7); }
-  20% { opacity: 1; transform: translate(-50%, -50%) scale(1.18); }
-  100% { opacity: 0; transform: translate(-50%, -135%) scale(1); }
+  0% { opacity: 0; transform: translate(-50%, -10%) scale(0.65); }
+  20% { opacity: 1; transform: translate(-50%, -50%) scale(1.24); }
+  100% { opacity: 0; transform: translate(-50%, -140%) scale(1); }
 }
 
-/* Stage Callouts (Judge / Cancel / Play / Skill) */
+/* ==================== FULL-TABLE TRICK THEATER FX (水淹/万箭/火攻/桃园/五谷/决斗) ==================== */
+.tk-theater-scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: tkTheaterFade 1.7s ease both;
+}
+@keyframes tkTheaterFade {
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.tk-theater-particles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.tk-theater-banner {
+  position: relative;
+  z-index: 3;
+  padding: 12px 32px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(20, 12, 8, 0), rgba(22, 13, 8, 0.92) 20%, rgba(22, 13, 8, 0.92) 80%, rgba(20, 12, 8, 0));
+  border-top: 2px solid #e6b85a;
+  border-bottom: 2px solid #e6b85a;
+  text-align: center;
+}
+.tk-theater-banner strong {
+  display: block;
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 42px;
+  letter-spacing: 0.16em;
+  color: #ffe399;
+  text-shadow: 0 3px 12px #000;
+}
+.tk-theater-banner span {
+  font-size: 13px;
+  color: #f0dec0;
+}
+
+/* Flood waves (水淹波浪) */
+.tk-fx-wave {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -20px;
+  height: 44%;
+  border-radius: 48% 52% 0 0;
+  background: linear-gradient(180deg, rgba(42, 98, 150, 0.62), rgba(14, 38, 66, 0.82));
+  border-top: 4px solid rgba(212, 238, 255, 0.72);
+  animation: tkWaveSurge 1.6s ease-out both;
+}
+.tk-fx-wave.w2 {
+  height: 32%;
+  opacity: 0.78;
+  animation-delay: 0.14s;
+}
+@keyframes tkWaveSurge {
+  0% { transform: translateY(100%) translateX(-4%); }
+  45% { transform: translateY(8%) translateX(3%); }
+  100% { transform: translateY(40%) translateX(-2%); }
+}
+
+/* Arrow volley (万箭箭雨) */
+.tk-fx-arrow {
+  position: absolute;
+  top: -80px;
+  width: 4px;
+  height: 86px;
+  background: linear-gradient(180deg, #d93028 0 18px, #241d18 18px 72px, #e3eef7 72px 100%);
+  transform: rotate(32deg);
+  animation: tkArrowRain 0.95s linear forwards;
+}
+@keyframes tkArrowRain {
+  0% { transform: translate(0, 0) rotate(32deg); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translate(-260px, 640px) rotate(32deg); opacity: 0; }
+}
+
+/* Fire embers (火攻) */
+.tk-theater-scene.is-fx-fire {
+  background: radial-gradient(circle at 50% 65%, rgba(214, 72, 24, 0.36), transparent 70%);
+}
+.tk-fx-ember {
+  position: absolute;
+  bottom: -10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffaa3b;
+  box-shadow: 0 0 10px #ff5424;
+  animation: tkEmberRise 1.4s ease-out forwards;
+}
+@keyframes tkEmberRise {
+  0% { transform: translateY(0) scale(1); opacity: 1; }
+  100% { transform: translateY(-480px) translateX(34px) scale(0.3); opacity: 0; }
+}
+
+/* Peach blossoms (桃园) */
+.tk-fx-petal {
+  position: absolute;
+  top: -20px;
+  width: 14px;
+  height: 9px;
+  border-radius: 70% 30% 70% 30%;
+  background: #f59cb2;
+  animation: tkPetalFall 1.6s ease-in forwards;
+}
+@keyframes tkPetalFall {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 0.95; }
+  100% { transform: translate(-80px, 520px) rotate(260deg); opacity: 0; }
+}
+
+/* Harvest grain motes (五谷) */
+.tk-fx-grain {
+  position: absolute;
+  top: -16px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffd96e;
+  box-shadow: 0 0 8px #e6a82e;
+  animation: tkPetalFall 1.5s ease-out forwards;
+}
+
+/* Duel crossed steel slash (决斗) */
+.tk-fx-clash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 440px;
+  height: 6px;
+  background: linear-gradient(90deg, transparent, #ffe89e 50%, transparent);
+  animation: tkClashFlash 0.65s ease-out forwards;
+}
+.tk-fx-clash.c1 { transform: translate(-50%, -50%) rotate(28deg); }
+.tk-fx-clash.c2 { transform: translate(-50%, -50%) rotate(-28deg); }
+@keyframes tkClashFlash {
+  0% { opacity: 0; scale: 0.2; }
+  35% { opacity: 1; scale: 1.1; }
+  100% { opacity: 0; scale: 1.3; }
+}
+
+/* Stage Callouts */
 .tk-stage-fx {
   position: absolute;
-  top: 56px;
+  top: 48px;
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
-  z-index: 32;
+  z-index: 34;
 }
 .tk-callout-card,
 .tk-callout-seal {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 14px;
+  padding: 7px 14px;
   border-radius: 8px;
-  background: #fcf5e6;
-  border: 2px solid #8a6c46;
-  box-shadow: 0 8px 22px rgba(36, 24, 12, 0.28);
-  color: #211c17;
-  animation: tkPopIn 0.24s ease-out both;
+  background: linear-gradient(180deg, #332114, #1c120b);
+  border: 2px solid #c99a42;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
+  color: #f7ebd2;
+  animation: tkPopIn 0.22s ease-out both;
 }
 .tk-callout-seal {
-  border-color: #b52828;
-  background: #fdf0ed;
+  border-color: #f07b6c;
+  background: linear-gradient(180deg, #521414, #290909);
 }
 .tk-callout-ic {
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid #c99a42;
   flex-shrink: 0;
 }
-.tk-callout-svg {
+.tk-callout-media {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .tk-callout-text strong,
 .tk-callout-seal strong {
   display: block;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 14px;
-  font-weight: 900;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 17px;
+  color: #ffe39c;
 }
 .tk-callout-text strong.is-red {
-  color: #b52828;
+  color: #ff8073;
 }
 .tk-callout-text span,
 .tk-callout-seal span {
   font-size: 12px;
-  color: #4f4132;
+  color: #e6d4b3;
 }
 .tk-callout-strip {
-  padding: 6px 14px;
+  padding: 6px 15px;
   border-radius: 6px;
-  background: #2b221a;
-  border: 1.5px solid #c99d4a;
-  color: #fbf2de;
-  font-family: 'Noto Serif SC', Georgia, serif;
+  background: rgba(24, 15, 9, 0.94);
+  border: 1.5px solid #d9a74c;
+  color: #ffe8b5;
+  font-family: 'Noto Serif SC', serif;
   font-size: 13px;
   font-weight: 800;
   animation: tkPopIn 0.22s ease-out both;
 }
-
 @keyframes tkPopIn {
   from { opacity: 0; transform: translateY(-8px) scale(0.95); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Role Reveal Seal Performance (身份亮明演出) */
+/* ==================== DEATH 3D ROLE TOKEN FLIP REVEAL (死亡身份令牌翻转亮明) ==================== */
 .tk-role-reveal-fx {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(28, 22, 16, 0.45);
+  background: rgba(10, 6, 4, 0.62);
   pointer-events: none;
-  z-index: 38;
+  z-index: 39;
   padding: 16px;
 }
 .tk-reveal-scroll {
-  min-width: 320px;
-  max-width: 480px;
-  padding: 16px 20px;
+  min-width: 340px;
+  max-width: 510px;
+  padding: 16px 22px;
   border-radius: 10px;
-  background: #f7eed9;
-  border: 3px solid #8a6434;
-  box-shadow: 0 14px 36px rgba(24, 16, 8, 0.55);
+  background: linear-gradient(180deg, #332114, #1c110a);
+  border: 2.5px solid #d9a443;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.85);
   text-align: center;
-  animation: tkPopIn 0.26s ease-out both;
+  animation: tkPopIn 0.25s ease-out both;
 }
 .tk-reveal-kicker {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.22em;
-  color: #8f1c1c;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 18px;
+  letter-spacing: 0.2em;
+  color: #ff9c82;
   margin-bottom: 10px;
 }
 .tk-reveal-body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 14px;
   text-align: left;
 }
 .tk-reveal-port {
-  width: 64px;
-  height: 70px;
+  width: 72px;
+  height: 94px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 2px solid var(--fac-bright, #d9a443);
   flex-shrink: 0;
 }
-.tk-reveal-port-svg,
-.tk-reveal-stamp-svg {
+.tk-reveal-port-media {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
 }
-.tk-reveal-stamp-wrap {
-  width: 64px;
-  height: 64px;
+
+.tk-token-flip-stage {
+  width: 66px;
+  height: 86px;
+  perspective: 800px;
   flex-shrink: 0;
-  animation: tkSealSlam 0.36s cubic-bezier(0.2, 1.35, 0.4, 1) both;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.72));
+}
+.tk-token-flip-card {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+}
+.tk-token-flip-card.is-flipping {
+  animation: tkTokenFlip3D 0.56s cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+}
+.tk-token-flip-card.is-slamming {
+  transform: rotateY(180deg);
+  animation: tkSealSlam 0.4s cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+@keyframes tkTokenFlip3D {
+  0% { transform: rotateY(0deg) scale(0.86); }
+  48% { transform: rotateY(90deg) scale(1.16); }
+  100% { transform: rotateY(180deg) scale(1); }
 }
 @keyframes tkSealSlam {
-  0% { transform: scale(2.1) rotate(-18deg); opacity: 0.2; }
-  65% { transform: scale(0.92) rotate(4deg); opacity: 1; }
-  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  0% { transform: rotateY(180deg) scale(1.9) rotate(-12deg); opacity: 0.25; }
+  100% { transform: rotateY(180deg) scale(1) rotate(0deg); opacity: 1; }
 }
+.tk-token-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.tk-token-face.is-back {
+  transform: rotateY(0deg) translateZ(1px);
+}
+.tk-token-face.is-front {
+  transform: rotateY(180deg) translateZ(1px);
+}
+.tk-reveal-token-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 .tk-reveal-copy strong {
   display: block;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 17px;
-  color: #211c17;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 22px;
+  color: #fff2cf;
 }
 .tk-reveal-role-lbl {
   display: inline-block;
   margin: 2px 0;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 14px;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 15px;
   font-weight: 900;
-  color: #b52828;
+  color: #ffd06b;
 }
 .tk-reveal-copy p {
   margin: 2px 0 0;
   font-size: 12px;
-  color: #4f4132;
+  color: #d9c5a3;
 }
 
-/* ==================== FULL-SCREEN DYING RESCUE PROMPT ==================== */
+/* ==================== FULL-SCREEN DYING RESCUE OVERLAY (濒死红边脉冲 + 求桃倒计时) ==================== */
 .tk-dying-overlay {
   position: absolute;
   inset: 0;
@@ -1349,22 +2007,37 @@
   justify-content: center;
   padding: 16px;
   pointer-events: none;
-  background: rgba(112, 20, 20, 0.18);
-  box-shadow: inset 0 0 80px rgba(156, 24, 24, 0.45);
+  background: rgba(64, 8, 8, 0.24);
 }
 .tk-dying-overlay.is-actor-fullscreen {
   pointer-events: auto;
-  background: rgba(88, 16, 16, 0.46);
-  box-shadow: inset 0 0 110px rgba(168, 22, 22, 0.65);
+  background: rgba(42, 6, 6, 0.56);
 }
+.tk-dying-pulse-border {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 6px solid rgba(214, 34, 30, 0.85);
+  box-shadow: inset 0 0 90px rgba(196, 22, 18, 0.82);
+  animation: tkDyingVignette 1.15s ease-in-out infinite;
+}
+@keyframes tkDyingVignette {
+  0%, 100% { opacity: 0.58; box-shadow: inset 0 0 70px rgba(196, 22, 18, 0.7); }
+  50% { opacity: 1; box-shadow: inset 0 0 125px rgba(232, 32, 24, 0.95); }
+}
+
 .tk-dying-banner {
-  width: min(470px, 94vw);
+  position: relative;
+  z-index: 2;
+  width: min(490px, 94vw);
   padding: 16px 20px;
   border-radius: 10px;
-  background: #fbf3e2;
-  border: 3px solid #b52828;
-  box-shadow: 0 16px 38px rgba(48, 10, 10, 0.55);
-  color: #211c17;
+  background: linear-gradient(180deg, #331814, #1b0b09);
+  border: 3px solid #e04238;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 206, 153, 0.3),
+    0 18px 44px rgba(0, 0, 0, 0.86);
+  color: #fae8cc;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1374,51 +2047,58 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1.5px solid #d4b698;
+  border-bottom: 1.5px solid rgba(224, 96, 82, 0.45);
   padding-bottom: 6px;
 }
 .tk-dying-kicker {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 15px;
-  font-weight: 900;
-  color: #b52828;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 22px;
+  color: #ff8678;
   letter-spacing: 0.12em;
 }
 .tk-dying-clock {
-  padding: 2px 9px;
-  border-radius: 4px;
-  background: #b52828;
-  color: #fff6e6;
+  padding: 3px 11px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #c92622, #7a1210);
+  border: 1.5px solid #ffd88a;
+  color: #fff8e6;
   font-weight: 900;
-  font-size: 14px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
 }
 .tk-dying-main {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 .tk-dying-port {
-  width: 72px;
-  height: 78px;
+  width: 82px;
+  height: 108px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 2px solid var(--fac-bright, #e05a52);
   flex-shrink: 0;
 }
-.tk-dying-port-svg {
+.tk-dying-port-media {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
 }
 .tk-dying-copy strong {
   display: block;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 17px;
-  color: #7d1515;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 23px;
+  color: #ffe4a8;
 }
 .tk-dying-hp {
-  margin: 4px 0;
+  margin: 5px 0;
 }
 .tk-dying-copy p {
   margin: 2px 0 0;
   font-size: 12.5px;
-  color: #3d2f22;
+  color: #ebd6b5;
 }
 .tk-dying-actions {
   display: flex;
@@ -1430,30 +2110,32 @@
 .tk-dying-none {
   font-size: 12.5px;
   font-weight: 700;
-  color: #7d6852;
+  color: #cbb08b;
 }
 
-/* ==================== SELECT GENERAL & INSPECT MODALS ==================== */
+/* ==================== SELECT GENERAL (立绘卡三选一) & INSPECT MODALS ==================== */
 .tk-general-modal,
 .tk-inspect-modal {
   position: absolute;
   inset: 0;
   z-index: 45;
-  background: rgba(28, 22, 16, 0.62);
+  background: rgba(10, 6, 4, 0.76);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 14px;
 }
 .tk-gen-scroll-box {
-  width: min(760px, 96%);
-  max-height: 92%;
+  width: min(860px, 96%);
+  max-height: 94%;
   overflow-y: auto;
-  padding: 16px 18px;
-  border-radius: 10px;
-  background: #f6edd9;
-  border: 3px solid #8a6434;
-  box-shadow: 0 18px 42px rgba(24, 16, 8, 0.58);
+  padding: 16px 20px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #301f13, #1a1009);
+  border: 3px solid #c99842;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 150, 0.35),
+    0 20px 54px rgba(0, 0, 0, 0.88);
 }
 .tk-gen-modal-head {
   display: flex;
@@ -1461,167 +2143,239 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
   padding-bottom: 8px;
-  border-bottom: 1.5px solid #c7b18b;
+  border-bottom: 1.5px solid rgba(201, 152, 66, 0.45);
 }
 .tk-gen-modal-head h3 {
   margin: 0;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 16px;
-  color: #261d15;
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: #ffe39e;
 }
 .tk-gen-role-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 13px;
-  font-weight: 900;
-  color: #7d1818;
+  gap: 8px;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 13.5px;
+  color: #f5e2bc;
+}
+.tk-gen-role-badge b {
+  color: #ffd36e;
+  font-size: 15px;
+}
+.tk-modal-token-svg {
+  width: 28px;
+  height: 36px;
 }
 
 .tk-gen-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 14px;
 }
 .tk-gen-choice-card {
-  padding: 10px;
-  border-radius: 8px;
-  background: #fcf6e8;
-  border: 2px solid #8c6e47;
-  color: #211c17;
+  padding: 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--fac-main), var(--fac-deep));
+  border: 2.5px solid var(--fac-bright);
+  color: #f7ebd2;
   text-align: left;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .tk-gen-choice-card:hover:not(:disabled) {
-  transform: translateY(-4px);
-  border-color: #b52828;
-  background: #fff9ec;
+  transform: translateY(-6px);
+  border-color: #ffe28a;
+  box-shadow:
+    0 0 0 2px rgba(255, 214, 102, 0.65),
+    0 14px 28px rgba(0, 0, 0, 0.8);
 }
-.tk-gen-choice-port {
-  width: 96px;
-  height: 104px;
-  margin: 0 auto;
+
+.tk-gen-choice-hero {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 3.45;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 228, 158, 0.45);
+  background: #140d09;
 }
-.tk-choice-port-svg {
+.tk-choice-port-media {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
 }
-.tk-gen-choice-name {
+.tk-gen-choice-hero .tk-fac-stamp {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 26px;
+  height: 26px;
+  font-size: 17px;
+  z-index: 3;
+}
+.tk-choice-hero-title {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  z-index: 3;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 6px;
-  margin-bottom: 4px;
 }
-.tk-gen-choice-name strong {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 16px;
+.tk-choice-hero-title strong {
+  font-family: 'Ma Shan Zheng', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 27px;
+  font-weight: 400;
+  color: #fff3d1;
+  text-shadow: 0 2px 8px #000;
+  line-height: 1;
+}
+
+.tk-gen-choice-meta {
+  padding: 2px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 .tk-gen-choice-skill {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  margin-bottom: 4px;
 }
 .tk-skill-pill {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #b52828;
-  color: #fff6e6;
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #b82622, #7a1412);
+  border: 1px solid #f0c26b;
+  color: #fff7e0;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 11.5px;
   font-weight: 900;
 }
 .tk-gen-choice-skill small {
   font-size: 11px;
-  color: #6b5842;
+  color: #e0cca8;
 }
 .tk-gen-choice-desc {
   margin: 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: #3d3023;
+  font-size: 12px;
+  line-height: 1.48;
+  color: #f2e4c7;
 }
 
+/* Inspect Modal */
 .tk-inspect-box {
-  width: min(440px, 94%);
-  padding: 15px 18px;
+  width: min(460px, 94%);
+  padding: 16px 18px;
   border-radius: 10px;
-  background: #f7eedb;
-  border: 2.5px solid #8a6434;
-  color: #211c17;
+  background: linear-gradient(180deg, #301f13, #1a1009);
+  border: 2.5px solid var(--fac-bright, #c99842);
+  color: #f5e7cb;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.86);
 }
 .tk-inspect-top {
   display: flex;
-  gap: 12px;
+  gap: 13px;
   align-items: center;
 }
 .tk-inspect-port {
-  width: 78px;
-  height: 84px;
+  width: 90px;
+  height: 120px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 2px solid var(--fac-bright, #c99842);
   flex-shrink: 0;
 }
-.tk-inspect-port-svg {
+.tk-inspect-port-media {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
 }
 .tk-inspect-title {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 .tk-inspect-title strong {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 18px;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 24px;
+  color: #fff2cf;
 }
 .tk-inspect-stats {
-  margin-top: 4px;
+  margin-top: 5px;
   font-size: 12px;
-  color: #5c4b39;
+  color: #d6c19d;
 }
 .tk-inspect-skill,
 .tk-inspect-zones {
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: 6px;
-  background: #efe3cb;
-  border: 1px solid #c2aa84;
+  background: rgba(18, 11, 7, 0.72);
+  border: 1px solid rgba(196, 152, 74, 0.45);
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.48;
 }
 .tk-inspect-skill-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 4px;
-  font-weight: 700;
-  color: #544230;
+  margin-bottom: 5px;
+  color: #e6cfa6;
 }
 .tk-inspect-skill p {
   margin: 0;
 }
 .tk-insp-line {
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.tk-insp-line:last-child {
+  margin-bottom: 0;
+}
+.tk-insp-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid #c99842;
+  flex-shrink: 0;
+}
+.tk-insp-thumb-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .tk-insp-line.is-delay {
-  color: #821616;
+  color: #ff9c8a;
 }
 .tk-inspect-foot {
   text-align: center;
 }
 
-/* ==================== GAME OVER & SIDEBAR GUIDE ==================== */
+/* ==================== GAME OVER STANDINGS & SIDEBAR GUIDE ==================== */
 .tk-go-wrap {
   display: flex;
   flex-direction: column;
@@ -1636,18 +2390,44 @@
 .tk-go-row {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 7px 10px;
-  border-radius: 7px;
-  background: #2b2119;
-  border: 1.5px solid #7d5b36;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(46, 29, 18, 0.95), rgba(26, 16, 10, 0.95));
+  border: 1.5px solid var(--fac-bright, #966e32);
   color: #f5ead4;
 }
 .tk-go-row.is-me {
-  border-color: #e6ba5c;
+  border-color: #ffe085;
+  box-shadow: 0 0 0 1px rgba(255, 224, 133, 0.55);
 }
 .tk-go-row.is-dead {
-  opacity: 0.78;
+  opacity: 0.8;
+}
+.tk-go-port {
+  width: 36px;
+  height: 46px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1.5px solid var(--fac-bright, #c99842);
+  flex-shrink: 0;
+}
+.tk-go-port-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
+}
+.tk-go-seal {
+  width: 24px;
+  height: 32px;
+  flex-shrink: 0;
+}
+.tk-go-token-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 .tk-go-who {
   flex: 1;
@@ -1657,8 +2437,8 @@
   gap: 6px;
 }
 .tk-go-who strong {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 14px;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 18px;
   color: #ffe8b8;
 }
 .tk-go-who span {
@@ -1666,16 +2446,16 @@
   color: #cbb99e;
 }
 .tk-go-role {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
-  color: #f2cc7c;
+  color: #ffd175;
 }
 .tk-go-status {
   font-size: 11.5px;
-  color: #a8d9bc;
+  color: #96e3b8;
 }
 .tk-go-row.is-dead .tk-go-status {
-  color: #e69595;
+  color: #f08e84;
 }
 .tk-go-privacy-note {
   margin: 2px 0 0;
@@ -1684,27 +2464,27 @@
   text-align: center;
 }
 
+/* Sidebar Guide (Dark Wood & Gold Parchment) */
 .tk-guide-wrap {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  color: #261e17;
+  color: #f2e2c4;
 }
 .tk-guide-intro {
-  padding: 8px 10px;
+  padding: 9px 10px;
   border-radius: 7px;
-  background: #fbf4e4;
-  border: 1.5px solid #b59a72;
+  background: rgba(54, 35, 22, 0.9);
+  border: 1.5px solid #9c7435;
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.48;
 }
-.tk-guide-intro p { margin: 4px 0 0; }
+.tk-guide-intro p { margin: 4px 0 0; color: #dfd0b3; }
 .tk-guide-sec-title {
-  font-family: 'Noto Serif SC', Georgia, serif;
-  font-size: 13px;
-  font-weight: 900;
-  color: #7d1818;
-  border-bottom: 1.5px solid #c4ab84;
+  font-family: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  font-size: 18px;
+  color: #ffd882;
+  border-bottom: 1.5px solid #8a6430;
   padding-bottom: 3px;
 }
 .tk-guide-generals,
@@ -1716,16 +2496,35 @@
 .tk-guide-gen-row,
 .tk-guide-card-row {
   display: flex;
-  gap: 7px;
+  gap: 8px;
   padding: 6px 7px;
   border-radius: 7px;
-  background: #fbf4e4;
-  border: 1px solid #c9b38c;
+  background: rgba(42, 27, 17, 0.88);
+  border: 1px solid #7d5b30;
 }
-.tk-guide-gen-art { width: 42px; height: 46px; flex-shrink: 0; }
-.tk-guide-port-svg,
-.tk-guide-card-svg { width: 100%; height: 100%; }
-.tk-guide-card-ic { width: 32px; height: 32px; flex-shrink: 0; }
+.tk-guide-gen-art {
+  width: 48px;
+  height: 62px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1.5px solid var(--fac-bright, #b5893d);
+  flex-shrink: 0;
+}
+.tk-guide-port-media,
+.tk-guide-card-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tk-guide-card-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid #a67c37;
+  flex-shrink: 0;
+}
 .tk-guide-gen-body,
 .tk-guide-card-body { flex: 1; min-width: 0; }
 .tk-guide-gen-head,
@@ -1736,24 +2535,32 @@
   flex-wrap: wrap;
   font-size: 12.5px;
 }
-.tk-guide-hp { font-size: 10.5px; font-weight: 800; color: #246e50; }
+.tk-guide-fac {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--fac-main, #6b4e2d);
+  color: #fff5db;
+  font-size: 10px;
+  font-weight: 900;
+}
+.tk-guide-hp { font-size: 10.5px; font-weight: 800; color: #ff8e82; }
 .tk-guide-skill-tag {
   font-size: 10px;
   font-weight: 800;
   padding: 0 5px;
   border-radius: 3px;
-  background: #b52828;
+  background: #a31f1f;
   color: #fff6e6;
 }
-.tk-guide-kind { font-size: 10px; color: #6e5942; }
-.tk-guide-cnt { font-size: 10.5px; font-weight: 800; color: #7d1818; margin-left: auto; }
-.tk-guide-timing { font-size: 10.5px; color: #705c45; }
+.tk-guide-kind { font-size: 10px; color: #bfa67e; }
+.tk-guide-cnt { font-size: 10.5px; font-weight: 800; color: #ffd47a; margin-left: auto; }
+.tk-guide-timing { font-size: 10.5px; color: #cbb590; }
 .tk-guide-gen-body p,
 .tk-guide-card-body p {
   margin: 2px 0 0;
   font-size: 11px;
-  line-height: 1.38;
-  color: #3d3022;
+  line-height: 1.4;
+  color: #e6d4b3;
 }
 
 .tk-spectator-box {
@@ -1764,11 +2571,14 @@
   padding: 12px;
   font-size: 12.5px;
   font-weight: 700;
-  color: #4f4030;
+  color: #e8d4b0;
 }
 
 /* ==================== MOBILE PORTRAIT (390×844) ==================== */
 @media (max-width: 860px) {
+  .theme-three-kingdoms .table-column {
+    padding: 3px 4px 5px;
+  }
   .theme-three-kingdoms .game-topbar {
     flex-wrap: nowrap;
     padding: 4px 5px;
@@ -1780,8 +2590,8 @@
     display: none;
   }
   .tk-shell {
-    padding: 5px 6px 8px;
-    gap: 6px;
+    padding: 4px 5px 7px;
+    gap: 5px;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
@@ -1790,11 +2600,15 @@
     position: sticky;
     top: 0;
     z-index: 12;
-    padding: 5px 7px;
-    gap: 5px;
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .tk-phase-seal {
+    font-size: 13px;
+    padding: 1px 7px;
   }
   .tk-active-copy {
-    font-size: 11.5px;
+    font-size: 11px;
   }
   .tk-arena {
     flex: none;
@@ -1806,7 +2620,7 @@
     padding: 6px;
     overflow: visible;
   }
-  .tk-ring-compass {
+  .tk-table-medallion {
     display: none;
   }
   .tk-opponents-ring {
@@ -1823,14 +2637,35 @@
     top: auto !important;
     transform: none !important;
     width: 100%;
-    padding: 6px;
+    padding: 3px;
   }
   .tk-seat-card.is-valid-target:hover {
     transform: none !important;
   }
-  .tk-seat-port-btn {
-    width: 40px;
-    height: 44px;
+  .tk-seat-portrait-stage,
+  .tk-opponents-ring.count-6 .tk-seat-portrait-stage,
+  .tk-opponents-ring.count-7 .tk-seat-portrait-stage {
+    height: 102px;
+  }
+  .tk-seat-gen {
+    font-size: 14.5px;
+  }
+  .tk-rack-slot {
+    height: 22px;
+  }
+  .tk-hub-box {
+    padding: 5px 8px;
+  }
+  .tk-hub-title {
+    font-size: 13.5px;
+    margin-bottom: 3px;
+  }
+  .tk-chronicle-line {
+    font-size: 11px;
+    padding: 1px 6px;
+  }
+  .tk-chronicle-line:first-child:nth-last-child(3) {
+    display: none;
   }
   .tk-center-hub {
     position: static;
@@ -1839,36 +2674,57 @@
   }
   .tk-self-dock {
     grid-template-columns: 1fr;
-    gap: 6px;
+    gap: 5px;
+  }
+  .tk-self-card {
+    padding: 5px 6px;
+  }
+  .tk-self-port-frame {
+    width: 76px;
+    min-height: 98px;
+  }
+  .tk-self-port-name {
+    font-size: 15px;
+  }
+  .tk-weapon-rack.is-self-rack .tk-rack-slot {
+    height: 26px;
   }
   .tk-hand-zone {
-    padding: 6px 7px;
+    padding: 5px 6px;
+    gap: 4px;
   }
-  /* Horizontal swipeable hand on mobile portrait (ZERO overlap, large thumb targets!) */
+  /* Horizontal swipeable physical hand on mobile portrait (visible within single 390x844 fold!) */
   .tk-hand-tray.is-mobile-swipe {
     justify-content: flex-start;
     align-items: stretch;
     flex-wrap: nowrap;
     gap: 7px;
-    padding: 8px 4px 6px;
-    min-height: 126px;
+    padding: 6px 3px 4px;
+    min-height: 122px;
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
   }
   .tk-hand-tray.is-mobile-swipe .tk-hand-card {
     margin-left: 0;
-    width: 82px;
-    height: 112px;
+    width: 86px;
+    height: 116px;
     transform: none;
   }
+  .tk-hand-tray.is-mobile-swipe .tk-hand-card .tk-card-art-frame {
+    width: 72px;
+    height: 70px;
+  }
   .tk-hand-tray.is-mobile-swipe .tk-hand-card.is-selected {
-    transform: translateY(-6px);
+    transform: translateY(-7px);
   }
   .tk-gen-choices {
     grid-template-columns: 1fr;
   }
+  .tk-gen-choice-hero {
+    aspect-ratio: 16 / 10;
+  }
   .tk-btn {
-    min-height: 38px;
+    min-height: 36px;
   }
 }
