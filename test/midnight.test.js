@@ -333,8 +333,11 @@ test('four seats solve without counterguess, designated coroner then rotate and 
   assert.deepEqual(view(h).accusations, []);
 });
 
-for (const end of ['witness','second_witness','missed','timeout']) test('30s counterguess: ' + end, () => {
-  const { k, w, r, inv, act, row, discuss, view, timer, role } = setup(6);
+const counterguesses = [5,6].flatMap(n =>
+  ['witness','second_witness','investigator','timeout'].map(role => [n, role])
+);
+for (const [n,end] of [...counterguesses, [6,'accomplice']]) test(n+' seats, 30s counterguess: ' + end, () => {
+  const { k, h, w, r, inv, act, row, discuss, view, timer, role, events } = setup(n);
   discuss();
   act(w,'accuse',pair(row(k)));
   assert.equal(r.phase,'WITNESS');
@@ -342,17 +345,23 @@ for (const end of ['witness','second_witness','missed','timeout']) test('30s cou
   assert.equal(view(inv[0]).deadlineAt - timer.now(),30000);
   assert.throws(() => act(inv[0],'guess_witness',{targetId:w.id}));
   assert.throws(() => act(k,'guess_witness',{targetId:k.id}));
+  assert.throws(() => act(k,'guess_witness',{targetId:h.id}));
+  assert.throws(() => act(k,'guess_witness',{targetId:[w.id,inv[0].id]}));
   timer.tick(29999);
   assert.equal(r.phase,'WITNESS');
+  const guessedId = end === 'timeout' ? null : role(end)[0].id;
   if (end === 'timeout') timer.tick(1);
-  else act(k,'guess_witness',{targetId: end === 'missed' ? inv[0].id : role(end)[0].id});
-  const found = ['witness','second_witness'].includes(end);
+  else act(k,'guess_witness',{targetId:guessedId});
+  const found = end === 'witness';
   assert.equal(r.winnerTeam, found ? 'killers':'investigators');
   assert.equal(view(w).reveal.roles[w.id],'witness');
   assert.equal(view(w).reveal.killerId,k.id);
   assert.equal(view(w).reveal.reason,found ? 'witness_found':'witness_missed');
-  if (end === 'timeout') assert.equal(view(w).reveal.witnessGuess,null);
+  assert.equal(view(w).reveal.witnessGuess,guessedId);
+  if (guessedId) assert.equal(view(w).reveal.roles[guessedId],end);
   assert.throws(() => act(k,'guess_witness',{targetId:w.id}));
+  assert.equal(view(k).reveal.witnessGuess,guessedId);
+  assert.equal(events.filter(e=>e.name==='game_over').length,1);
   assert.equal(timer.jobs.size,0);
 });
 
@@ -613,10 +622,10 @@ test('room bounds, host-only settings, reconnect cannot impersonate killer, badg
   assert.throws(() => g.joinRoom('other', r.code, k.nickname, p.token));
 });
 
-for (const [count, guessRole] of [[5,'second_witness'],[6,'witness'],[8,'witness'],[8,'investigator']])
+for (const [count, guessRole] of [...counterguesses.filter(([,role]) => role !== 'timeout'), [8,'witness'], [8,'investigator']])
   test('Socket.IO ' + count + ' players + spectator packet privacy, rejoin, counterguess ' + guessRole,
   { timeout: 15000 }, async t => {
-    const flip = guessRole !== 'investigator';
+    const flip = guessRole === 'witness';
     const server = createGameServer();
     server.httpServer.listen(0, '127.0.0.1');
     await once(server.httpServer, 'listening');
@@ -690,6 +699,13 @@ for (const [count, guessRole] of [[5,'second_witness'],[6,'witness'],[8,'witness
     const winnerTeam = flip ? 'killers' : 'investigators';
     assert.equal(bystander.state.winnerTeam, winnerTeam);
     assert.deepEqual(bystander.state.midnight.reveal.truth, truth);
+    for (const peer of peers.filter(p => p.socket.connected && p.session.ok)) {
+      const { reveal } = peer.state.midnight;
+      assert.equal(peer.state.winnerTeam, winnerTeam);
+      assert.equal(reveal.reason, flip ? 'witness_found' : 'witness_missed');
+      assert.equal(reveal.witnessGuess, find(guessRole).session.playerId);
+      assert.equal(reveal.roles[reveal.witnessGuess], guessRole);
+    }
     let gameOvers = 0;
     for (const { name, v } of packets) {
       if (name === 'game_over') {

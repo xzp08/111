@@ -220,13 +220,13 @@
       name: '凶手',
       team: 'killers',
       teamLabel: '暗影阵营',
-      summary: '秘密选定 1 凶器与 1 线索；若案破且有目击者，可指认翻盘。'
+      summary: '秘密选择一张凶器和一张线索。5 人起，破案后只有找出目击者才能翻盘。'
     },
     investigator: {
       name: '调查员',
       team: 'investigators',
       teamLabel: '真相阵营',
-      summary: '对照场景板蜡印推理；每人整局仅限 1 次正式指控，全对即胜。'
+      summary: '对照场景板蜡印推理。每局可正式指控一次，三项全对即可破案。'
     },
     witness: {
       name: '目击者',
