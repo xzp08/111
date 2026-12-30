@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>《三国风云》4 将先锋配音盲听验收台</title>
+  <title>《三国风云》12 武将独立声线盲听验收台</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -15,13 +15,13 @@
       padding: 24px 16px 48px;
     }
     .wrap {
-      max-width: 760px;
+      max-width: 980px;
       margin: 0 auto;
     }
     header {
       border-bottom: 2px solid #9e7432;
       padding-bottom: 14px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -51,7 +51,7 @@
       border: 1.5px solid #b5843a;
       background: linear-gradient(180deg, #4f311b, #2b190d);
       color: #ffefc8;
-      padding: 8px 14px;
+      padding: 8px 13px;
       font-size: 13px;
       font-weight: 700;
     }
@@ -63,17 +63,17 @@
     }
     .cards {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 13px;
     }
     .card {
       background: linear-gradient(180deg, #251911, #19100b);
       border: 1.5px solid #6e5028;
       border-radius: 10px;
-      padding: 15px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
     .card-head {
@@ -88,33 +88,34 @@
       background: rgba(181, 132, 58, 0.22);
       border: 1px solid #a67a34;
       color: #f7d992;
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 700;
+      white-space: nowrap;
     }
     .name {
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 800;
       color: #ffe7ad;
     }
     .line {
       margin: 0;
-      padding: 8px 10px;
+      padding: 7px 10px;
       border-radius: 6px;
       background: rgba(12, 8, 5, 0.65);
       border-left: 3px solid #c9943e;
-      font-size: 14.5px;
-      line-height: 1.5;
+      font-size: 14px;
+      line-height: 1.48;
       color: #fff3d6;
     }
     .notes {
       margin: 0;
       font-size: 12px;
-      line-height: 1.55;
+      line-height: 1.5;
       color: #c7b493;
     }
     audio {
       width: 100%;
-      height: 38px;
+      height: 36px;
     }
     .foot {
       margin-top: 22px;
@@ -132,87 +133,107 @@
   <div class="wrap">
     <header>
       <div>
-        <h1>《三国风云》4 将先锋配音验收台</h1>
-        <p class="sub">Gemini 3.8 Flash TTS（独立 Voice Design + 导演表演指令 + 真实气口标签）· 零机械 TTS / 零原版版权素材</p>
+        <h1>《三国风云》12 武将独立声线验收台</h1>
+        <p class="sub" id="status-sub">正在载入 manifest.json…</p>
       </div>
       <div class="mode-bar">
-        <button id="btn-blind" type="button" class="is-active">盲听模式（乱序隐名）</button>
-        <button id="btn-reveal" type="button">揭晓全部身份与设计</button>
-        <button id="btn-shuffle" type="button">重新打乱顺序</button>
+        <button id="btn-all12" type="button" class="is-active">12 将代表声线对比</button>
+        <button id="btn-allclips" type="button">全部已录条数</button>
+        <button id="btn-blind" type="button">盲听模式（乱序隐名）</button>
       </div>
     </header>
 
     <div class="cards" id="cards"></div>
 
     <div class="foot">
-      <span>验收标准：盲听可一眼分清张飞、诸葛亮、曹操、貂蝉，且无匀速机器朗读感。</span>
+      <span>Gemini 3.8 TTS（12 组独立 Voice Design + 表演导演词 + 真实气口标签）· 零机械 TTS / 零原版版权素材</span>
       <a href="/">← 返回派对城堡大厅进入《三国风云》实机试听</a>
     </div>
   </div>
 
+  <script src="/js/games/threeKingdomsVoices.js"></script>
   <script>
-    const PILOTS = [
-      {
-        id: 'zhangfei',
-        name: '张飞 · 出杀',
-        badge: '壮年 · 粗犷猛将暴喝',
-        url: '/audio/voices/zhangfei/slash.mp3',
-        line: '「张翼德在此——吃俺一矛！」',
-        notes: '表演设计：粗犷沙哑大嗓门，前半句沉稳咬字报号，短促顿挫后雷霆咆哮冲锋。'
-      },
-      {
-        id: 'zhugeliang',
-        name: '诸葛亮 · 借星',
-        badge: '中青 · 儒雅从容谋士',
-        url: '/audio/voices/zhugeliang/skill_1.mp3',
-        line: '「七星灯明……顺天借势，此卦，当转。」',
-        notes: '表演设计：温润清雅带轻气呼吸感，留白从容不疾不徐，尾二字沉定收尾。'
-      },
-      {
-        id: 'caocao',
-        name: '曹操 · 出杀',
-        badge: '中老 · 阴沉霸气枭雄',
-        url: '/audio/voices/caocao/slash.mp3',
-        line: '「哼……挡孤前路者，格杀勿论！」',
-        notes: '表演设计：鼻腔冷哼起调，中段低沉慢吐蓄压，停顿后骤然转冷狠厉斩断。'
-      },
-      {
-        id: 'diaochan',
-        name: '貂蝉 · 出闪',
-        badge: '青年 · 婉约古典佳人',
-        url: '/audio/voices/diaochan/dodge.mp3?v=3',
-        line: '「呵呵，罗袖轻拂……君可看清，奴家身姿？」',
-        notes: '表演设计（v3 妩媚版）：重新捏制柔魅勾魂古装佳人声线，气声轻笑起调，丝滑婉转、尾音轻撩含蓄。'
-      }
-    ];
-
-    let blindMode = true;
-    let order = [...PILOTS].sort(() => Math.random() - 0.5);
-    const revealedIds = new Set();
+    const TKV = window.ThreeKingdomsVoices;
+    let manifest = { version: 4, available: [] };
+    let viewMode = 'all12'; // 'all12' | 'allclips' | 'blind'
+    let blindOrder = [];
+    const revealedKeys = new Set();
 
     const cardsEl = document.getElementById('cards');
+    const subEl = document.getElementById('status-sub');
+    const btnAll12 = document.getElementById('btn-all12');
+    const btnAllClips = document.getElementById('btn-allclips');
     const btnBlind = document.getElementById('btn-blind');
-    const btnReveal = document.getElementById('btn-reveal');
-    const btnShuffle = document.getElementById('btn-shuffle');
+
+    function buildItems() {
+      const avail = new Set(manifest.available || []);
+      const v = manifest.version || 4;
+      const items = [];
+      if (viewMode === 'allclips') {
+        for (const gid of TKV.GENERAL_ORDER) {
+          const g = TKV.GENERALS[gid];
+          for (const akey of TKV.ACTION_KEYS) {
+            const key = `${gid}/${akey}`;
+            if (!avail.has(key)) continue;
+            items.push({
+              key,
+              gid,
+              akey,
+              title: `${g.name} · ${TKV.ACTION_LABELS[akey] || akey}`,
+              badge: `${g.faction} · ${g.profile.badge}`,
+              line: `「${g.lines[akey]}」`,
+              notes: `${g.profile.timbre}｜${g.profile.mood}`,
+              url: `/audio/voices/${key}.mp3?v=${v}`
+            });
+          }
+        }
+        return items;
+      }
+
+      // 1 representative clip per general (prefer pilot line or slash)
+      const preferred = { zhugeliang: 'skill_1', diaochan: 'dodge' };
+      for (const gid of TKV.GENERAL_ORDER) {
+        const g = TKV.GENERALS[gid];
+        const pref = preferred[gid] || 'slash';
+        const chosen = avail.has(`${gid}/${pref}`)
+          ? pref
+          : TKV.ACTION_KEYS.find((k) => avail.has(`${gid}/${k}`));
+        if (!chosen) continue;
+        const key = `${gid}/${chosen}`;
+        items.push({
+          key,
+          gid,
+          akey: chosen,
+          title: `${g.name} · ${TKV.ACTION_LABELS[chosen] || chosen}`,
+          badge: `${g.faction} · ${g.profile.badge}`,
+          line: `「${g.lines[chosen]}」`,
+          notes: `${g.profile.timbre}｜${g.profile.mood}`,
+          url: `/audio/voices/${key}.mp3?v=${v}`
+        });
+      }
+      return items;
+    }
 
     function render() {
-      btnBlind.classList.toggle('is-active', blindMode);
-      btnReveal.classList.toggle('is-active', !blindMode);
-      const labels = ['样本 A', '样本 B', '样本 C', '样本 D'];
-      cardsEl.innerHTML = order
+      btnAll12.classList.toggle('is-active', viewMode === 'all12');
+      btnAllClips.classList.toggle('is-active', viewMode === 'allclips');
+      btnBlind.classList.toggle('is-active', viewMode === 'blind');
+
+      const items = viewMode === 'blind' ? blindOrder : buildItems();
+      cardsEl.innerHTML = items
         .map((item, i) => {
-          const show = !blindMode || revealedIds.has(item.id);
+          const show = viewMode !== 'blind' || revealedKeys.has(item.key);
           return `
             <article class="card">
               <div class="card-head">
-                <span class="name">${show ? item.name : labels[i] + '（盲听）'}</span>
+                <span class="name">${show ? item.title : `样本 #${i + 1}（盲听）`}</span>
                 <span class="badge">${show ? item.badge : '未揭晓'}</span>
               </div>
               <audio controls preload="metadata" src="${item.url}"></audio>
               ${
                 show
                   ? `<p class="line">${item.line}</p><p class="notes">${item.notes}</p>`
-                  : `<button type="button" data-reveal="${item.id}">点击揭晓此样本身份</button>`
+                  : `<button type="button" data-reveal="${item.key}">点击揭晓武将身份</button>`
               }
             </article>
           `;
@@ -221,12 +242,11 @@
 
       cardsEl.querySelectorAll('[data-reveal]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          revealedIds.add(btn.dataset.reveal);
+          revealedKeys.add(btn.dataset.reveal);
           render();
         });
       });
 
-      // Pause sibling players when one starts
       const players = [...cardsEl.querySelectorAll('audio')];
       players.forEach((a) => {
         a.addEventListener('play', () => {
@@ -237,23 +257,33 @@
       });
     }
 
+    btnAll12.addEventListener('click', () => {
+      viewMode = 'all12';
+      render();
+    });
+    btnAllClips.addEventListener('click', () => {
+      viewMode = 'allclips';
+      render();
+    });
     btnBlind.addEventListener('click', () => {
-      blindMode = true;
-      revealedIds.clear();
-      render();
-    });
-    btnReveal.addEventListener('click', () => {
-      blindMode = false;
-      render();
-    });
-    btnShuffle.addEventListener('click', () => {
-      order = [...PILOTS].sort(() => Math.random() - 0.5);
-      revealedIds.clear();
-      blindMode = true;
+      viewMode = 'blind';
+      revealedKeys.clear();
+      blindOrder = buildItems().sort(() => Math.random() - 0.5);
       render();
     });
 
-    render();
+    fetch('/audio/voices/manifest.json', { cache: 'no-cache' })
+      .then((r) => r.json())
+      .then((m) => {
+        manifest = m;
+        const n = (m.available || []).length;
+        const gens = new Set((m.available || []).map((k) => k.split('/')[0])).size;
+        subEl.textContent = `已完成 ${gens}/12 名武将独立声线捏制，当前已接入 ${n}/84 条高表现力原声（其余未录条目自动静默降级，零报错）。`;
+        render();
+      })
+      .catch(() => {
+        subEl.textContent = '无法加载 manifest.json';
+      });
   </script>
 </body>
 </html>

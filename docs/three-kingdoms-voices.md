@@ -56,13 +56,13 @@
 ## 三、全量 84 条原创台词与文件路径清单
 
 ### 1. 刘备（`liubei` · 春台）
-- `public/audio/voices/liubei/slash.mp3` — 双股剑出，非为好杀，只为靖难！
+- `public/audio/voices/liubei/slash.mp3` — 双股剑出，非为嗜杀，只为安民！
 - `public/audio/voices/liubei/dodge.mp3` — 君子避其锋芒，暂退一步。
 - `public/audio/voices/liubei/peach.mp3` — 春风化雨，且护袍泽周全。
 - `public/audio/voices/liubei/skill_1.mp3` — 春台暖意，留得青山在，岂惧寒霜！
 - `public/audio/voices/liubei/skill_2.mp3` — 但有一丝生机，备断不负同袍！
-- `public/audio/voices/liubei/death.mp3` — 汉室未兴，竟折于白帝风雪……
-- `public/audio/voices/liubei/victory.mp3` — 四海归心，终见汉家日月重明！
+- `public/audio/voices/liubei/death.mp3` — 汉室未兴，竟魂断白帝城……
+- `public/audio/voices/liubei/victory.mp3` — 四海归心，终见汉家日月朗照！
 
 ### 2. 关羽（`guanyu` · 赤旌）
 - `public/audio/voices/guanyu/slash.mp3` — 青龙偃月所向，鼠辈安敢挡道！
@@ -78,7 +78,7 @@
 - `public/audio/voices/zhangfei/dodge.mp3` — 哈哈！这软绵绵一击，也想伤俺？
 - `public/audio/voices/zhangfei/peach.mp3` — 痛快！养足力气再杀他个三百回合！
 - `public/audio/voices/zhangfei/skill_1.mp3` — 擂响破阵鼓，躲得了第一矛，躲不过第二矛！
-- `public/audio/voices/zhangfei/skill_2.mp3` — 长坂一声喝，管叫尔等肝胆俱裂！
+- `public/audio/voices/zhangfei/skill_2.mp3` — 长坂桥头一声吼，管叫尔等肝胆俱裂！
 - `public/audio/voices/zhangfei/death.mp3` — 可惜……这坛烈酒，俺还没喝痛快……
 - `public/audio/voices/zhangfei/victory.mp3` — 哈哈哈哈！杀得痛快，快给俺满上大碗酒！
 
@@ -103,7 +103,7 @@
 ### 6. 曹操（`caocao` · 屯粮）
 - `public/audio/voices/caocao/slash.mp3` — 哼……挡孤前路者，格杀勿论！
 - `public/audio/voices/caocao/dodge.mp3` — 哼，这点算计，休想近孤之身。
-- `public/audio/voices/caocao/peach.mp3` — 孤命由天，岂会折于此处！
+- `public/audio/voices/caocao/peach.mp3` — 孤命由天，岂会败于此处！
 - `public/audio/voices/caocao/skill_1.mp3` — 伤孤一分，便为魏武多积十分军资！
 - `public/audio/voices/caocao/skill_2.mp3` — 乱世争锋，忍此微痛，方吞天下！
 - `public/audio/voices/caocao/death.mp3` — 铜雀台冷……山河未一，孤实不甘……
@@ -121,7 +121,7 @@
 ### 8. 夏侯惇（`xiahoudun` · 裂甲）
 - `public/audio/voices/xiahoudun/slash.mp3` — 铁矛穿胸，看你往哪逃！
 - `public/audio/voices/xiahoudun/dodge.mp3` — 哼，刀锋太慢！
-- `public/audio/voices/xiahoudun/peach.mp3` — 区区箭创，拔了便是！
+- `public/audio/voices/xiahoudun/peach.mp3` — 区区箭伤，拔了便是！
 - `public/audio/voices/xiahoudun/skill_1.mp3` — 敢伤我者，必裂其甲、断其刃！
 - `public/audio/voices/xiahoudun/skill_2.mp3` — 这笔血债，今日当场便要讨回！
 - `public/audio/voices/xiahoudun/death.mp3` — 独目犹视沙场……曹公大业，托付诸君……

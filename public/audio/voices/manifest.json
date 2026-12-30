@@ -1,6 +1,7 @@
 {
-  "version": 3,
-  "status": "pilot_ready_for_blind_test",
+  "version": 4,
+  "status": "partial_quota",
+  "engine": "gemini-3.8-tts-voice-design",
   "pilotTargets": [
     "zhangfei/slash",
     "zhugeliang/skill_1",
@@ -10,7 +11,22 @@
   "available": [
     "caocao/slash",
     "diaochan/dodge",
+    "guanyu/dodge",
+    "guanyu/slash",
+    "liubei/dodge",
+    "liubei/peach",
+    "liubei/skill_1",
+    "liubei/skill_2",
+    "liubei/slash",
+    "liubei/victory",
+    "lvbu/slash",
+    "simayi/slash",
+    "sunquan/slash",
+    "xiahoudun/slash",
     "zhangfei/slash",
-    "zhugeliang/skill_1"
+    "zhaoyun/slash",
+    "zhouyu/slash",
+    "zhugeliang/skill_1",
+    "zhugeliang/slash"
   ]
 }
