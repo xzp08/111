@@ -582,6 +582,15 @@
         ['victory', '凯旋']
       ];
 
+      const voiceDiag = TKA.getVoiceDiagnostics ? TKA.getVoiceDiagnostics() : null;
+      const availCount = voiceDiag && typeof voiceDiag.availableCount === 'number' ? voiceDiag.availableCount : null;
+      const voiceSectionTitle =
+        availCount === 0
+          ? '武将台词声线（待接入高表现力配音 · 缺文件静默降级）'
+          : availCount && availCount > 0
+            ? `武将独立声线试听（已接入 ${availCount} 条原声）`
+            : '武将独立声线试听（12 将 · 本地原声）';
+
       this.refs.audioPopover.classList.remove('hidden');
       this.refs.audioPopover.innerHTML = `
         <div class="tk-audio-head">
@@ -610,7 +619,7 @@
           activeVoiceGen
             ? `
           <div class="tk-audio-voices">
-            <div class="tk-audio-aud-title">武将独立声线试听（12 将 · 本地原声）</div>
+            <div class="tk-audio-aud-title">${voiceSectionTitle}</div>
             <div class="tk-voice-picker-row">
               <select id="tk-voice-gen-select" class="tk-voice-select" aria-label="选择试听武将">
                 ${order
@@ -631,7 +640,9 @@
               ${
                 this.lastAuditionPreview
                   ? UI.escapeHtml(this.lastAuditionPreview)
-                  : `点击动作试听「${UI.escapeHtml(activeVoiceGen.name)}」独立配音（自动压低配乐）`
+                  : availCount === 0
+                    ? `当前未内置机械 TTS；接入「${UI.escapeHtml(activeVoiceGen.name)}」情感配音 MP3 后即自动发声（现静默展示台词气泡）`
+                    : `点击动作试听「${UI.escapeHtml(activeVoiceGen.name)}」独立配音（自动压低配乐）`
               }
             </div>
           </div>

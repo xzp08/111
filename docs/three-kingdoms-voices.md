@@ -74,7 +74,7 @@
 - `public/audio/voices/guanyu/victory.mp3` — 偃月归鞘，今日威名再震华夏！
 
 ### 3. 张飞（`zhangfei` · 破阵鼓）
-- `public/audio/voices/zhangfei/slash.mp3` — 燕人张翼德在此，吃俺一矛！
+- `public/audio/voices/zhangfei/slash.mp3` — 燕人张翼德在此——吃俺一矛！
 - `public/audio/voices/zhangfei/dodge.mp3` — 哈哈！这软绵绵一击，也想伤俺？
 - `public/audio/voices/zhangfei/peach.mp3` — 痛快！养足力气再杀他个三百回合！
 - `public/audio/voices/zhangfei/skill_1.mp3` — 擂响破阵鼓，躲得了第一矛，躲不过第二矛！
@@ -86,7 +86,7 @@
 - `public/audio/voices/zhugeliang/slash.mp3` — 阵势既成，请君试此一击。
 - `public/audio/voices/zhugeliang/dodge.mp3` — 轻摇羽扇，此锋已落空处。
 - `public/audio/voices/zhugeliang/peach.mp3` — 星火未熄，尚需留身报国。
-- `public/audio/voices/zhugeliang/skill_1.mp3` — 七星灯明，顺天借势，此卦当转！
+- `public/audio/voices/zhugeliang/skill_1.mp3` — 七星灯明……顺天借势，此卦，当转。
 - `public/audio/voices/zhugeliang/skill_2.mp3` — 东风可借，星象亦可移，危局自解。
 - `public/audio/voices/zhugeliang/death.mp3` — 秋风五丈原……鞠躬尽瘁，终难逆天……
 - `public/audio/voices/zhugeliang/victory.mp3` — 卧龙出山，一切早在隆中算定。
@@ -101,7 +101,7 @@
 - `public/audio/voices/zhaoyun/victory.mp3` — 长枪指处，敌阵尽破，幸不辱命！
 
 ### 6. 曹操（`caocao` · 屯粮）
-- `public/audio/voices/caocao/slash.mp3` — 挡孤前路者，格杀勿论！
+- `public/audio/voices/caocao/slash.mp3` — 哼……挡孤前路者，格杀勿论！
 - `public/audio/voices/caocao/dodge.mp3` — 哼，这点算计，休想近孤之身。
 - `public/audio/voices/caocao/peach.mp3` — 孤命由天，岂会折于此处！
 - `public/audio/voices/caocao/skill_1.mp3` — 伤孤一分，便为魏武多积十分军资！
@@ -156,7 +156,7 @@
 
 ### 12. 貂蝉（`diaochan` · 流袖）
 - `public/audio/voices/diaochan/slash.mp3` — 月下轻挥，莫小觑女子锋芒。
-- `public/audio/voices/diaochan/dodge.mp3` — 罗袖轻拂，君可看清奴家身姿？
+- `public/audio/voices/diaochan/dodge.mp3` — 呵呵，罗袖轻拂……君可看清，奴家身姿？
 - `public/audio/voices/diaochan/peach.mp3` — 花露润心，且惜良辰美景。
 - `public/audio/voices/diaochan/skill_1.mp3` — 袖舞流光，暗藏几重连环谋算。
 - `public/audio/voices/diaochan/skill_2.mp3` — 拜月轻步，满盘局势已在掌中。
@@ -165,18 +165,67 @@
 
 ---
 
-## 四、音频预生成方案与后续升级选型
+## 四、首期 4 条先锋试听表演设计案（盲听达标后再扩展 12 将）
 
-### 本次已落地生成方案（免费开源 · 零账号注册 · 本地静态资源）
-- **生成管线**：使用免费开源 `edge-tts`（5 组原生中文神经网络声优：`YunyangNeural`、`YunjianNeural`、`YunxiNeural`、`YunJheNeural`、`XiaoxiaoNeural`）结合 `ffmpeg` 离线声道建模（按武将年龄/体型定制语速、基频、声道共振峰缩放 `0.86–1.04`、人物专属频段 EQ、动态压缩与 `-16 LUFS` 响度统一），离线预生成全部 **84 条** 24 kHz 单声道 48 kbps 干声 `.mp3` 文件（总计约 **1.79 MB**），运行时由浏览器 Web Audio 大厅混响器实时叠加战场氛围。
-- **优势**：零付费、零注册、零运行时外网依赖；12 名武将音色、年龄感、语速与频段特征清晰分层，彻底告别 `speechSynthesis` 单一机械音。
+> **原则**：严禁匀速念字、严禁普通机械 TTS（已移除此前试产的 Edge-TTS 批量音频）与浏览器 `speechSynthesis`，严禁截取/复制《三国杀》或三国影视原版音频。仅借鉴古典历史剧与舞台配音的腔调、气口、重音与节奏起伏，先做以下 4 条先锋试听；盲听能清晰分清角色且听不出机器朗读后，再扩展至全部 12 名武将。
 
-### 后续如需影视级情感演绎的 TTS 选型参考（可选升级）
-播放管线与 `public/audio/voices/<武将ID>/<动作>.mp3` 目录结构完全解耦，日后只需直接替换对应 `.mp3` 文件即可无痛升级：
+### 1. 张飞 · 出杀（`public/audio/voices/zhangfei/slash.mp3`）
+- **台词**：`燕人张翼德在此——吃俺一矛！`
+- **目标声线**：36–40 岁粗犷猛将｜浑厚沙哑大嗓门、强胸腔共鸣、带野性与豪气。
+- **表演节拍与气息设计**：
+  - `[深吸气挺胸]` → 前半句「**▲燕人张翼德**」压低嗓门咬字发力、稳中带怒，「**在此**」猛然拔高吼出；
+  - `[停顿 0.35s + 粗重短气口]`；
+  - 后半句陡然加速爆发咆哮「**▲吃俺——▲一矛！**」，尾字短促炸裂、不可拖平。
+- **情感合成导演词（参考）**：`粗犷豪迈的猛将嗓音，沙哑洪亮，先沉声自报家门，短暂蓄气后雷霆暴喝冲锋，极具战意与爆发力，绝不匀速播报。`
 
-| 方案 | 特点与表现力 | 成本与门槛 | 适用场景 |
+### 2. 诸葛亮 · 借星（`public/audio/voices/zhugeliang/skill_1.mp3`）
+- **台词**：`七星灯明……顺天借势，此卦，当转。`
+- **目标声线**：35–42 岁儒雅名相｜清朗温润男中音、字正腔圆、气定神闲。
+- **表演节拍与气息设计**：
+  - 起音轻缓带细微气息声，从容念出「七星灯明」；
+  - `[停顿 0.45s（轻摇羽扇的留白）]`；
+  - 「顺天借势」语速舒展微扬，带胸有成竹的笃定感；
+  - 「此卦」轻落顿住 `[停顿 0.25s]`；
+  - 尾二字「**▲当转**」略放慢、声线下沉收定，举重若轻、余韵悠长。
+- **情感合成导演词（参考）**：`温润清雅的古装中年谋士男声，从容不迫、气定神闲，停顿自然有呼吸感，尾字沉稳笃定。`
+
+### 3. 曹操 · 出杀（`public/audio/voices/caocao/slash.mp3`）
+- **台词**：`哼……挡孤前路者，格杀勿论！`
+- **目标声线**：48–55 岁乱世枭雄｜低沉微沙厚重男低音、城府深沉、不怒自威。
+- **表演节拍与气息设计**：
+  - `[鼻腔轻冷哼「哼」带冷笑气口]` → `[停顿 0.40s（冷眼俯视压迫感）]`；
+  - 「挡**▲孤**前**▲路**者」压低音量慢吐、字字带锋；
+  - `[停顿 0.25s]`；
+  - 骤然转冷转狠、语速加快斩钉截铁吐出「**▲格杀、▲勿论！**」，尾音斩断、杀气凌冽。
+- **情感合成导演词（参考）**：`低沉微沙的帝王枭雄嗓音，先冷哼轻蔑、慢语蓄压，停顿后骤然狠厉下令，先抑后扬、极具威慑力。`
+
+### 4. 貂蝉 · 出闪（`public/audio/voices/diaochan/dodge.mp3`）
+- **台词**：`呵呵，罗袖轻拂……君可看清，奴家身姿？`
+- **目标声线**：20–24 岁古典佳人｜清润柔婉女声、带细腻气声与灵动韵味（避免甜腻播音腔）。
+- **表演节拍与气息设计**：
+  - `[轻柔掩口笑声气口「呵呵」]` 自然带出，不可生硬念成两个字；
+  - 「罗袖轻拂」语速舒缓柔和、微带气声流动；
+  - `[停顿 0.35s（轻盈转身留白）]`；
+  - 「君可看清」语调轻巧微扬，藏着从容与一丝戏谑；
+  - `[轻停 0.20s]` → 「**▲奴家身姿？**」尾音轻挑上扬收尾，柔中带锋、摇曳生姿。
+- **情感合成导演词（参考）**：`清丽温婉的古装青年女声，轻笑自然带气息感，语调婉转灵动、从容含蓄，尾音轻扬带一丝机敏笑意。`
+
+---
+
+## 五、当前环境盘点与高质量配音生成选型方案（待确认）
+
+### 1. 本机实测条件（诚实汇报，不硬凑质量）
+- **已排除**：浏览器 `window.speechSynthesis`（已彻底删除）与普通 `edge-tts`（实测播音人机感重、无真实情感/气口演绎，已彻底撤回此前生成的 84 条 `.mp3`，当前 `public/audio/voices/manifest.json` 置空，游戏内缺文件静默降级、0 报错、0 404 刷屏，书法台词气泡照常显示）。
+- **硬件与密钥现状**：本机无 NVIDIA 独立显卡（无 `nvidia-smi`），且仅安装 Python 3.15（无法在本地流畅运行 CosyVoice 2 / IndexTTS-2 / Fish-Speech GPU 推理）；同时未配置任何商业情感语音 API Key（`GEMINI_API_KEY`、`MINIMAX_API_KEY`、`ELEVENLABS_API_KEY`、`FISH_API_KEY`、`DASHSCOPE_API_KEY` 等均未设置，严格遵守不擅自注册付费服务的约束）。
+
+### 2. 四套高表现力方案供拍板（先做上述 4 条先锋试听）
+
+| 方案 | 表现力与中文古装适配度 | 落地方式 | 成本 / 前置条件 |
 | :--- | :--- | :--- | :--- |
-| **当前方案：Edge-TTS + FFmpeg 声道塑形**（已落地） | 吐字标准无机械味、12 将音色可区分、体积小 | 免费、免注册、已生成 84 条 | 开箱即用，当前最优零成本方案 |
-| **CosyVoice 2 / Fish-Speech / GPT-SoVITS（本地开源）** | 支持参考音频克隆与嘶吼/冷笑/悲叹等戏剧化情绪 | 免费开源，但需本机 GPU（6–12 GB 显存）或云端算力 | 追求接近古装影视配音的极端情绪爆发 |
-| **Gemini 3.8 Flash TTS（`--voice-prompt`）/ MiniMax / 火山豆包语音** | 自然语言精准控制年龄/腔调/戏感，支持吼叫与气声 | 需用户自行配置 API Key / 按量计费 | 预算允许时一键批量重录全套 84 条 |
+| **方案 A：MiniMax 海螺语音（Speech-02-HD）或 火山豆包大模型情感语音（推荐首选）** | **中文古装戏感第一梯队**：对张飞暴喝、曹操冷哼、诸葛亮从容、貂蝉轻笑的中文腔调与断句最自然，几乎听不出机器感 | 你可在海螺/豆包官网用上文 4 组导演词直接试出 4 条，或提供 API Key 由我写脚本按表演分段微调生成这 4 条 | 官网新户常带免费试用额度；按量计费极低（4 条约几分钱） |
+| **方案 B：Gemini 3.8 Flash TTS（本机已装插件文档，我可直接脚本跑）** | **支持独立声线设计 + 导演风格 + 真实气口标签**：`--voice-prompt` 捏角色声线 + `--style` 控制演技 + `<breath>`/`<chuckle>`/`<short pause>` 真实呼吸停顿 | 你提供/配置 `GEMINI_API_KEY` 后，我立刻先生成张飞/诸葛亮/曹操/貂蝉 4 条并发你盲听验收 | 需你自行配置 `GEMINI_API_KEY`（我绝不代注册） |
+| **方案 C：Fish Audio（OpenAudio S1）/ ElevenLabs v3** | **角色戏感与气口极强**：Fish Audio S1 中文二次元/古装游戏角色气口、笑声、咆哮极其逼真；ElevenLabs v3 支持情绪标签 | 你提供 API Key 或网页导出 4 条样片发我，我做统一母带与接入 | 需自有账号或 Key（网页有少量免费额度） |
+| **方案 D：真人录制（朋友合录 / 配音平台约稿）+ 我做母带精修** | **100% 真实人类演技、零 AI 味、零版权争议** | 按第四节表演设计录 4 条干声（手机安静房间即可）发我路径，我用 `ffmpeg` 降噪、修气口、统一 `-16 LUFS` 响度与战场混响接入 | 朋友自录零成本；外部配音约稿按句计费 |
+
+> **接入零成本**：播放管线与 `public/audio/voices/manifest.json` 已完全就绪。无论拍板哪套方案，拿到这 4 条达标 `.mp3` 放入 `public/audio/voices/` 并在 `manifest.json` 登记，游戏立刻生效且不改一行播放代码。
 

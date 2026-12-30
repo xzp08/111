@@ -95,6 +95,8 @@
   const voiceBufferCache = new Map();
   const voicePendingFetch = new Map();
   const missingVoiceUrls = new Set();
+  let voiceManifest = null; // { available: Set<string>, loaded: boolean }
+  let voiceManifestPromise = null;
 
   let activeSfxCount = 0;
   const MAX_CONCURRENT_SFX = 10;
@@ -1268,6 +1270,41 @@
     return catalog.resolveVoiceCue(generalId, actionKind, seed);
   }
 
+  function ensureVoiceManifest() {
+    if (voiceManifest) return Promise.resolve(voiceManifest);
+    if (voiceManifestPromise) return voiceManifestPromise;
+    if (typeof fetch !== 'function') {
+      voiceManifest = { loaded: false, available: null };
+      return Promise.resolve(voiceManifest);
+    }
+    const base = (Voices || (typeof window !== 'undefined' ? window.ThreeKingdomsVoices : null))?.BASE_URL || '/audio/voices';
+    voiceManifestPromise = fetch(`${base}/manifest.json`, { cache: 'no-cache' })
+      .then((res) => (res && res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.available)) {
+          voiceManifest = { loaded: true, available: new Set(data.available) };
+        } else {
+          voiceManifest = { loaded: false, available: null };
+        }
+        return voiceManifest;
+      })
+      .catch(() => {
+        voiceManifest = { loaded: false, available: null };
+        return voiceManifest;
+      })
+      .finally(() => {
+        voiceManifestPromise = null;
+      });
+    return voiceManifestPromise;
+  }
+
+  function isVoiceListedAvailable(cue, opts = {}) {
+    if (opts.overrideUrl) return true;
+    if (!voiceManifest || !voiceManifest.loaded || !voiceManifest.available) return true;
+    if (!cue?.generalId || !cue?.actionKey) return false;
+    return voiceManifest.available.has(`${cue.generalId}/${cue.actionKey}`);
+  }
+
   async function loadVoiceBuffer(url) {
     if (!url || missingVoiceUrls.has(url)) return null;
     if (voiceBufferCache.has(url)) return voiceBufferCache.get(url);
@@ -1397,12 +1434,20 @@
       return true;
     }
 
-    loadVoiceBuffer(url).then((buf) => {
-      if (!buf) {
-        logCue('voiceMissing', { url, generalId: cue?.generalId, actionKey: cue?.actionKey });
+    ensureVoiceManifest().then(() => {
+      if (myToken !== voicePlayToken) return;
+      if (!isVoiceListedAvailable(cue, opts)) {
+        // Silent graceful degradation: skip unrecorded voice cleanly without firing 404 console spam
+        logCue('voiceMissing', { url, generalId: cue?.generalId, actionKey: cue?.actionKey, viaManifest: true });
         return;
       }
-      playDecodedVoiceBuffer(buf, cue || { priority: prio }, myToken);
+      loadVoiceBuffer(url).then((buf) => {
+        if (!buf) {
+          logCue('voiceMissing', { url, generalId: cue?.generalId, actionKey: cue?.actionKey });
+          return;
+        }
+        playDecodedVoiceBuffer(buf, cue || { priority: prio }, myToken);
+      });
     });
     return true;
   }
@@ -1444,11 +1489,14 @@
     if (!unlocked || !generalId) return;
     const catalog = Voices || (typeof window !== 'undefined' ? window.ThreeKingdomsVoices : null);
     if (!catalog?.GENERALS?.[generalId]) return;
-    ['slash', 'dodge', 'peach', 'skill_1'].forEach((k) => {
-      const url = catalog.getVoiceUrl(generalId, k);
-      if (!voiceBufferCache.has(url) && !missingVoiceUrls.has(url)) {
-        loadVoiceBuffer(url);
-      }
+    ensureVoiceManifest().then(() => {
+      ['slash', 'dodge', 'peach', 'skill_1'].forEach((k) => {
+        if (!isVoiceListedAvailable({ generalId, actionKey: k })) return;
+        const url = catalog.getVoiceUrl(generalId, k);
+        if (!voiceBufferCache.has(url) && !missingVoiceUrls.has(url)) {
+          loadVoiceBuffer(url);
+        }
+      });
     });
   }
 
@@ -1598,10 +1646,17 @@
     return {
       unlocked,
       cachedCount: voiceBufferCache.size,
+      availableCount: voiceManifest?.loaded && voiceManifest.available ? voiceManifest.available.size : null,
+      manifestLoaded: Boolean(voiceManifest?.loaded),
       missingUrls: [...missingVoiceUrls],
       activePlaying: Boolean(activeVoiceSource),
       usesSpeechSynthesis: false
     };
+  }
+
+  // Warm voice manifest passively once on load (tiny 200B JSON, zero audio decode)
+  if (typeof window !== 'undefined') {
+    ensureVoiceManifest();
   }
 
   window.ThreeKingdomsAudio = {

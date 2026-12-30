@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "status": "awaiting_expressive_pilot",
+  "pilotTargets": [
+    "zhangfei/slash",
+    "zhugeliang/skill_1",
+    "caocao/slash",
+    "diaochan/dodge"
+  ],
+  "available": []
+}
