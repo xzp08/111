@@ -74,7 +74,7 @@
 - `public/audio/voices/guanyu/victory.mp3` — 偃月归鞘，今日威名再震华夏！
 
 ### 3. 张飞（`zhangfei` · 破阵鼓）
-- `public/audio/voices/zhangfei/slash.mp3` — 燕人张翼德在此——吃俺一矛！
+- `public/audio/voices/zhangfei/slash.mp3` — 张翼德在此——吃俺一矛！
 - `public/audio/voices/zhangfei/dodge.mp3` — 哈哈！这软绵绵一击，也想伤俺？
 - `public/audio/voices/zhangfei/peach.mp3` — 痛快！养足力气再杀他个三百回合！
 - `public/audio/voices/zhangfei/skill_1.mp3` — 擂响破阵鼓，躲得了第一矛，躲不过第二矛！
@@ -170,7 +170,7 @@
 > **原则**：严禁匀速念字、严禁普通机械 TTS（已移除此前试产的 Edge-TTS 批量音频）与浏览器 `speechSynthesis`，严禁截取/复制《三国杀》或三国影视原版音频。仅借鉴古典历史剧与舞台配音的腔调、气口、重音与节奏起伏，先做以下 4 条先锋试听；盲听能清晰分清角色且听不出机器朗读后，再扩展至全部 12 名武将。
 
 ### 1. 张飞 · 出杀（`public/audio/voices/zhangfei/slash.mp3`）
-- **台词**：`燕人张翼德在此——吃俺一矛！`
+- **台词**：`张翼德在此——吃俺一矛！`
 - **目标声线**：36–40 岁粗犷猛将｜浑厚沙哑大嗓门、强胸腔共鸣、带野性与豪气。
 - **表演节拍与气息设计**：
   - `[深吸气挺胸]` → 前半句「**▲燕人张翼德**」压低嗓门咬字发力、稳中带怒，「**在此**」猛然拔高吼出；

@@ -1,11 +1,16 @@
 {
   "version": 2,
-  "status": "awaiting_expressive_pilot",
+  "status": "pilot_ready_for_blind_test",
   "pilotTargets": [
     "zhangfei/slash",
     "zhugeliang/skill_1",
     "caocao/slash",
     "diaochan/dodge"
   ],
-  "available": []
+  "available": [
+    "caocao/slash",
+    "diaochan/dodge",
+    "zhangfei/slash",
+    "zhugeliang/skill_1"
+  ]
 }
