@@ -211,7 +211,7 @@
               .join('')}
           </div>
           <div class="mt-guide-note">
-            <strong>胜负要点：</strong>4 人为验尸官+凶手+2 调查员；5 人起加入「目击者」与「第二目击者」；6–10 人再加「共犯」。破案后若有目击者，凶手 30 秒内<strong>仅指中「目击者」方可翻盘，猜「第二目击者」判负</strong>！
+            <strong>人数配置与翻盘：</strong>4 人为验尸官+凶手+2 调查员；5 人起加入「目击者」与「第二目击者」；6–10 人再加入「共犯」。破案后若有目击者，凶手有 30 秒找出目击者。只可指认一人，<strong>指中第二目击者也算猜错</strong>。
           </div>
         </div>
       `;
@@ -1170,12 +1170,12 @@
           tag: '翻盘指认',
           title:
             role === 'killer'
-              ? '案情已破！指认「目击者」即可绝地翻盘'
+              ? '找出目击者'
               : '案情已破！凶手正在最后指认目击者',
           sub:
             role === 'killer'
-              ? '30 秒内仅指中「目击者」方可翻盘，猜「第二目击者」或其他人将判负！'
-              : '心跳加速！凶手仅指中「目击者」（猜第二目击者判负）才能反败为胜',
+              ? '30 秒内只能指认一人。仅指中目击者才能翻盘，指中第二目击者也算猜错。'
+              : '心跳加速！凶手只有一次机会，须在 30 秒内找出目击者才能翻盘。',
           progress: `指认进度 ${submitted}/${required || 1}`
         },
         GAME_OVER: {
@@ -2355,7 +2355,7 @@
           panel.innerHTML = `
             <div class="mt-witness-dock">
               <div class="mt-witness-head">
-                <strong>案情已被识破！仅指中「目击者」方可翻盘（猜第二目击者判负）：</strong>
+                <strong>找出目击者 · 只能指认一人（指中第二目击者也算猜错）</strong>
               </div>
               <div class="mt-witness-targets">
                 ${candidates
@@ -2393,7 +2393,7 @@
               ${Art.renderUiIcon('eye', 'mt-panel-svg')}
               <div>
                 <strong>案情告破！凶手正在最后指认目击者…</strong>
-                <p>凶手必须在 30 秒内精准指认「目击者」才能反败为胜（猜中第二目击者或其他人则调查员方胜）！</p>
+                <p>凶手须在 30 秒内找出目击者，猜错（含第二目击者）或超时则调查方获胜。</p>
               </div>
             </div>
           `;
@@ -2549,24 +2549,23 @@
 
       let witnessHtml = '';
       if (reveal?.reason === 'witness_found' || reveal?.reason === 'witness_missed') {
-        const guessedPlayer = reveal.witnessGuess ? this.findPlayer(state, reveal.witnessGuess) : null;
-        const guessedRole = reveal.witnessGuess ? reveal.roles?.[reveal.witnessGuess] : null;
-        const trueWitnessEntry = Object.entries(reveal.roles || {}).find(([, r]) => r === 'witness');
-        const trueWitnessPlayer = trueWitnessEntry ? this.findPlayer(state, trueWitnessEntry[0]) : null;
         const hit = reveal.reason === 'witness_found';
+        const guessedId = reveal.witnessGuess;
+        const guessedRole = Art.ROLE_META[reveal.roles[guessedId]]?.name;
+        const witnessId = Object.keys(reveal.roles).find(id => reveal.roles[id] === 'witness');
+        const seatName = id => UI.escapeHtml(this.findPlayer(state, id)?.nickname || '已离席玩家');
+        const choice = guessedId
+          ? `凶手指认了 <strong>${seatName(guessedId)}（${UI.escapeHtml(guessedRole || '身份未知')}）</strong>。`
+          : '凶手未在 30 秒内指认，视为放弃。';
         witnessHtml = `
           <div class="mt-reveal-witness-box ${hit ? 'is-hit' : 'is-miss'}">
             <div class="mt-reveal-witness-title">
               ${Art.renderUiIcon('eye', 'mt-inline-svg')}
-              <span>目击者翻盘环节 · ${hit ? '指中目击者！凶手反胜' : '未中目击者！调查员获胜'}</span>
+              <span>${hit ? '指中目击者，凶手方翻盘' : '翻盘失败，调查方获胜'}</span>
             </div>
             <div class="mt-reveal-witness-detail">
-              ${
-                guessedPlayer
-                  ? `凶手指认了 <strong>${UI.escapeHtml(guessedPlayer.nickname)}</strong>（${Art.ROLE_META[guessedRole]?.name || ''}）；`
-                  : '凶手超时未指认；'
-              }
-              本局目击者为 <strong>${UI.escapeHtml(trueWitnessPlayer?.nickname || '无')}</strong>（猜第二目击者不计翻盘）。
+              ${choice}
+              ${hit ? '指认正确，凶手方反败为胜。' : `只有指中目击者 <strong>${seatName(witnessId)}</strong> 才能翻盘。`}
             </div>
           </div>
         `;

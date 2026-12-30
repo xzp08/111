@@ -1,7 +1,8 @@
 import { shuffle } from './cards.js';
 
-export const isWitness = role => role === 'witness' || role === 'second_witness';
-export const isInvestigator = role => role === 'investigator' || isWitness(role);
+// Both witnesses have investigation badges. Only the primary witness can flip a solved case.
+export const isWitness = role => role === 'witness';
+export const isInvestigator = role => ['investigator', 'witness', 'second_witness'].includes(role);
 
 function expectedRoles(n) {
   if (!Number.isInteger(n) || n < 4 || n > 10) throw new Error('午夜证词需要 4–10 人');
