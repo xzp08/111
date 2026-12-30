@@ -2,6 +2,7 @@
   const UI = window.PlatformUI;
   const SFX = window.PlatformSFX;
   const Art = window.ThreeKingdomsArt;
+  const TKV = window.ThreeKingdomsVoices;
   const TKA = window.ThreeKingdomsAudio;
 
   const ROLE_NAMES = { lord: '主公', loyalist: '忠臣', rebel: '反贼', spy: '内奸' };
@@ -104,6 +105,8 @@
       this.gameoverSoundRound = 0;
       this.lastActorId = null;
       this.audioMixerOpen = false;
+      this.auditionGeneralId = null;
+      this.lastAuditionPreview = '';
       this.prevHpBySeat = {};
       this.prevAliveBySeat = {};
       this.justDiedSeatIds = new Set();
@@ -198,6 +201,8 @@
       this.gameoverSoundRound = 0;
       this.lastActorId = null;
       this.audioMixerOpen = false;
+      this.auditionGeneralId = null;
+      this.lastAuditionPreview = '';
       this.prevHpBySeat = {};
       this.prevAliveBySeat = {};
       this.justDiedSeatIds = new Set();
@@ -541,7 +546,7 @@
       }
 
       const auditionItems = [
-        ['slash', '出杀'],
+        ['slash', '刀斩'],
         ['dodge', '闪避'],
         ['peach', '回桃'],
         ['wine', '饮酒'],
@@ -552,11 +557,29 @@
         ['nullify', '无懈'],
         ['equip', '装备'],
         ['judge', '判定'],
-        ['skill', '将技'],
+        ['damage', '受创'],
         ['dying', '濒死'],
-        ['death', '阵亡'],
+        ['death', '丧钟'],
         ['victory', '凯旋'],
         ['defeat', '鼓衰']
+      ];
+
+      const st = this.host?.getState?.();
+      const mySeat = st?.threeKingdoms ? this.findSeat(st.threeKingdoms, st.me?.id) : null;
+      const order = TKV?.GENERAL_ORDER || [];
+      if (!this.auditionGeneralId || !TKV?.GENERALS?.[this.auditionGeneralId]) {
+        this.auditionGeneralId =
+          mySeat?.generalId && TKV?.GENERALS?.[mySeat.generalId] ? mySeat.generalId : order[1] || 'guanyu';
+      }
+      const activeVoiceGen = TKV?.GENERALS?.[this.auditionGeneralId] || null;
+      const voiceActionItems = [
+        ['slash', '出杀'],
+        ['dodge', '出闪'],
+        ['peach', '回桃'],
+        ['skill_1', '将技一'],
+        ['skill_2', '将技二'],
+        ['death', '阵亡'],
+        ['victory', '凯旋']
       ];
 
       this.refs.audioPopover.classList.remove('hidden');
@@ -578,13 +601,45 @@
             <span class="tk-audio-pct">${Math.round(p.sfxVolume * 100)}%</span>
           </div>
           <div class="tk-audio-row">
-            <button type="button" class="tk-audio-toggle-btn ${p.voiceEnabled && !p.platformMuted ? 'is-on' : ''}" data-tk-toggle="voiceEnabled">语音</button>
+            <button type="button" class="tk-audio-toggle-btn ${p.voiceEnabled && !p.platformMuted ? 'is-on' : ''}" data-tk-toggle="voiceEnabled">台词</button>
             <input type="range" min="0" max="100" value="${Math.round(p.voiceVolume * 100)}" data-tk-vol="voiceVolume" aria-label="武将台词语音音量" />
             <span class="tk-audio-pct">${Math.round(p.voiceVolume * 100)}%</span>
           </div>
         </div>
+        ${
+          activeVoiceGen
+            ? `
+          <div class="tk-audio-voices">
+            <div class="tk-audio-aud-title">武将独立声线试听（12 将 · 本地原声）</div>
+            <div class="tk-voice-picker-row">
+              <select id="tk-voice-gen-select" class="tk-voice-select" aria-label="选择试听武将">
+                ${order
+                  .map((gid) => {
+                    const g = TKV.GENERALS[gid];
+                    return `<option value="${gid}" ${gid === this.auditionGeneralId ? 'selected' : ''}>${UI.escapeHtml(g.name)}（${UI.escapeHtml(g.faction)} · ${UI.escapeHtml(g.skillName)}）</option>`;
+                  })
+                  .join('')}
+              </select>
+              <span class="tk-voice-profile-tag">${UI.escapeHtml(activeVoiceGen.profile.badge)}</span>
+            </div>
+            <div class="tk-voice-aud-grid">
+              ${voiceActionItems
+                .map(([key, lbl]) => `<button type="button" class="tk-audition-btn is-voice-btn" data-tk-voice-aud="${key}">${lbl}</button>`)
+                .join('')}
+            </div>
+            <div class="tk-voice-preview-line" id="tk-voice-preview-line">
+              ${
+                this.lastAuditionPreview
+                  ? UI.escapeHtml(this.lastAuditionPreview)
+                  : `点击动作试听「${UI.escapeHtml(activeVoiceGen.name)}」独立配音（自动压低配乐）`
+              }
+            </div>
+          </div>
+        `
+            : ''
+        }
         <div class="tk-audio-audition">
-          <div class="tk-audio-aud-title">战场音效试听</div>
+          <div class="tk-audio-aud-title">战场兵器与状态音效</div>
           <div class="tk-audio-aud-grid">
             ${auditionItems.map(([id, lbl]) => `<button type="button" class="tk-audition-btn" data-tk-aud="${id}">${lbl}</button>`).join('')}
           </div>
@@ -623,14 +678,35 @@
         });
       });
 
+      this.refs.audioPopover.querySelector('#tk-voice-gen-select')?.addEventListener('change', (e) => {
+        this.auditionGeneralId = e.target.value;
+        this.lastAuditionPreview = '';
+        TKA.unlock();
+        this.renderAudioMixer();
+      });
+
+      this.refs.audioPopover.querySelectorAll('[data-tk-voice-aud]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const actionKey = btn.dataset.tkVoiceAud;
+          const cue = TKA.auditionVoice ? TKA.auditionVoice(this.auditionGeneralId, actionKey) : null;
+          if (cue?.text) {
+            this.lastAuditionPreview = `${cue.generalName}·${cue.actionLabel}：「${cue.text}」`;
+            const prevEl = this.refs.audioPopover?.querySelector('#tk-voice-preview-line');
+            if (prevEl) prevEl.textContent = this.lastAuditionPreview;
+            this.spawnVoiceBubble(st?.me?.id || null, cue.text, cue.actionKind, `${cue.generalName} · ${cue.actionLabel}`);
+          }
+        });
+      });
+
       this.refs.audioPopover.querySelectorAll('[data-tk-aud]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const cue = btn.dataset.tkAud;
-          const st = this.host?.getState?.();
-          const mySeat = st?.threeKingdoms ? this.findSeat(st.threeKingdoms, st.me?.id) : null;
-          const spokenLine = TKA.audition(cue, mySeat?.generalId || null);
+          const stNow = this.host?.getState?.();
+          const mySeatNow = stNow?.threeKingdoms ? this.findSeat(stNow.threeKingdoms, stNow.me?.id) : null;
+          const spokenLine = TKA.audition(cue, mySeatNow?.generalId || this.auditionGeneralId || null);
           if (spokenLine) {
-            this.spawnVoiceBubble(st?.me?.id || null, spokenLine, cue === 'death' ? 'death' : 'skill');
+            const gName = TKV?.GENERALS?.[mySeatNow?.generalId || this.auditionGeneralId]?.name || '';
+            this.spawnVoiceBubble(stNow?.me?.id || null, spokenLine, cue === 'death' ? 'death' : cue === 'victory' ? 'victory' : 'skill', gName);
           }
         });
       });
@@ -1155,19 +1231,56 @@
       }, 1750);
     },
 
-    spawnVoiceBubble(playerId, lineText, kind = 'skill') {
+    spawnVoiceBubble(playerId, lineText, kind = 'skill', speakerLabel = '') {
       if (!this.refs?.voiceLayer || !lineText) return;
       const pos = this.getSeatDomCenter(playerId);
       const shellRect = this.refs.shell?.getBoundingClientRect?.();
-      const x = pos ? Math.max(110, Math.min((shellRect?.width || 600) - 110, pos.x)) : (shellRect?.width || 600) / 2;
-      const y = pos ? Math.max(72, pos.y - 68) : 160;
+      const x = pos ? Math.max(115, Math.min((shellRect?.width || 600) - 115, pos.x)) : (shellRect?.width || 600) / 2;
+      const y = pos ? Math.max(76, pos.y - 68) : 160;
       const el = document.createElement('div');
       el.className = `tk-voice-bubble is-voice-${kind}`;
       el.style.left = `${x.toFixed(1)}px`;
       el.style.top = `${y.toFixed(1)}px`;
-      el.innerHTML = `<span class="tk-voice-quote">「${UI.escapeHtml(lineText)}」</span>`;
+      el.innerHTML = `${
+        speakerLabel ? `<span class="tk-voice-speaker">${UI.escapeHtml(speakerLabel)}</span>` : ''
+      }<span class="tk-voice-quote">「${UI.escapeHtml(lineText)}」</span>`;
       this.refs.voiceLayer.appendChild(el);
-      this.fxTimers.after(() => el.remove(), kind === 'death' ? 2800 : 2350);
+      this.fxTimers.after(() => el.remove(), kind === 'death' || kind === 'victory' ? 2900 : 2350);
+    },
+
+    triggerEventVoice(tk, playerId, actionKind, seq = 0) {
+      if (!TKA || !playerId) return;
+      const seat = this.findSeat(tk, playerId);
+      if (!seat?.generalId) return;
+      const line = TKA.speakGeneral(seat.generalId, actionKind, seq);
+      if (!line) return;
+      const gen = TKV?.GENERALS?.[seat.generalId];
+      const actionTag =
+        actionKind === 'skill' && gen?.skillName
+          ? `${gen.name} · ${gen.skillName}`
+          : gen?.name
+            ? `${gen.name} · ${TKV?.ACTION_LABELS?.[actionKind] || ''}`
+            : '';
+      this.spawnVoiceBubble(playerId, line, actionKind, actionTag);
+    },
+
+    pickAuthoritativeVictorSeat(tk) {
+      const seats = tk?.seats || [];
+      if (!seats.length) return null;
+      const team = tk.winnerTeam;
+      if (team === 'court') {
+        const lord = seats.find((s) => s.playerId === tk.lordId && s.generalId && s.alive);
+        if (lord) return lord;
+        const loyal = seats.find((s) => (s.role === 'lord' || s.role === 'loyalist') && s.generalId && s.alive);
+        if (loyal) return loyal;
+      } else if (team === 'rebels') {
+        const reb = seats.find((s) => s.role === 'rebel' && s.generalId && s.alive);
+        if (reb) return reb;
+      } else if (team === 'spy') {
+        const spy = seats.find((s) => s.role === 'spy' && s.generalId && s.alive);
+        if (spy) return spy;
+      }
+      return seats.find((s) => s.alive && s.generalId) || seats.find((s) => s.generalId) || null;
     },
 
     showStageBanner(html, durationMs = 1800) {
@@ -1267,6 +1380,25 @@
       if (fresh.length === 0) return;
       this.lastEventSeq = fresh[fresh.length - 1].seq;
 
+      // Determine highest-priority voice action per player in this event batch so e.g. Guan Yu red slash + skill doesn't stutter
+      const batchTopVoicePrio = new Map();
+      fresh.forEach((ev) => {
+        if (!ev.playerId) return;
+        let prio = 0;
+        if (ev.type === 'death') prio = 5;
+        else if (ev.type === 'skill') prio = 3;
+        else if ((ev.type === 'play' || ev.type === 'respond') && ev.cardType === 'peach') prio = 2;
+        else if (
+          (ev.type === 'play' && ev.cardType === 'slash') ||
+          (ev.type === 'respond' && (ev.cardType === 'slash' || ev.cardType === 'dodge'))
+        ) {
+          prio = 1;
+        }
+        if (prio > (batchTopVoicePrio.get(ev.playerId) || 0)) {
+          batchTopVoicePrio.set(ev.playerId, prio);
+        }
+      });
+
       fresh.forEach((ev, idx) => {
         const stagger = idx * 145;
         this.fxTimers.after(() => {
@@ -1291,6 +1423,11 @@
             const def = this.cardDef(ev.cardType);
             if (TKA) TKA.playCardByType(ev.cardType);
             else SFX.playCard();
+            if (ev.cardType === 'slash' && (batchTopVoicePrio.get(ev.playerId) || 0) <= 1) {
+              this.triggerEventVoice(tk, ev.playerId, 'slash', ev.seq);
+            } else if (ev.cardType === 'peach' && (batchTopVoicePrio.get(ev.playerId) || 0) <= 2) {
+              this.triggerEventVoice(tk, ev.playerId, 'peach', ev.seq);
+            }
             this.showStageBanner(
               `
               <div class="tk-callout-card">
@@ -1311,8 +1448,20 @@
             }
             if (ev.cardType === 'dodge' && ev.playerId) {
               this.spawnDodgeAfterimage(ev.playerId);
-            } else if (ev.cardType === 'slash' && ev.playerId && ev.targetId && ev.playerId !== ev.targetId) {
-              this.drawBladeTrajectory(ev.playerId, ev.targetId, 'slash', false);
+              if ((batchTopVoicePrio.get(ev.playerId) || 0) <= 1) {
+                this.triggerEventVoice(tk, ev.playerId, 'dodge', ev.seq);
+              }
+            } else if (ev.cardType === 'slash' && ev.playerId) {
+              if (ev.targetId && ev.playerId !== ev.targetId) {
+                this.drawBladeTrajectory(ev.playerId, ev.targetId, 'slash', false);
+              }
+              if ((batchTopVoicePrio.get(ev.playerId) || 0) <= 1) {
+                this.triggerEventVoice(tk, ev.playerId, 'slash', ev.seq);
+              }
+            } else if (ev.cardType === 'peach' && ev.playerId) {
+              if ((batchTopVoicePrio.get(ev.playerId) || 0) <= 2) {
+                this.triggerEventVoice(tk, ev.playerId, 'peach', ev.seq);
+              }
             }
           } else if (ev.type === 'damage') {
             if (TKA) TKA.playDamage(ev.amount || 1);
@@ -1343,8 +1492,7 @@
             }
             if (TKA) {
               TKA.playDeathBell();
-              const deathLine = TKA.speakGeneral(seat?.generalId, 'death');
-              if (deathLine) this.spawnVoiceBubble(ev.playerId, deathLine, 'death');
+              this.triggerEventVoice(tk, ev.playerId, 'death', ev.seq);
             } else {
               SFX.nopeSlam();
             }
@@ -1387,10 +1535,11 @@
               1950
             );
           } else if (ev.type === 'skill') {
-            const seat = this.findSeat(tk, ev.playerId);
-            const line = TKA ? TKA.speakGeneral(seat?.generalId, 'skill') : null;
-            if (line) this.spawnVoiceBubble(ev.playerId, line, 'skill');
-            else if (!TKA) SFX.abilityPop();
+            if (TKA) {
+              this.triggerEventVoice(tk, ev.playerId, 'skill', ev.seq);
+            } else {
+              SFX.abilityPop();
+            }
             this.showStageBanner(
               `<div class="tk-callout-strip">${UI.escapeHtml(ev.text)}</div>`,
               1850
@@ -1513,13 +1662,26 @@
           TKA.myTurnCue();
         }
 
-        // Game Over victory horn vs defeat suona/fading drum
+        // Warm local MP3 buffer cache for own general once unlocked
+        if (mySeat?.generalId && TKA.preloadGeneralVoices) {
+          TKA.preloadGeneralVoices(mySeat.generalId);
+        }
+
+        // Game Over victory horn vs defeat suona/fading drum + authoritative winning general victory line
         if (phase === 'GAME_OVER' && this.gameoverSoundRound !== state.roundNumber) {
           this.gameoverSoundRound = state.roundNumber;
           if (self && self.won === false) {
             TKA.playDefeatDirge();
           } else {
             TKA.playVictoryFanfare();
+          }
+          const victorSeat = this.pickAuthoritativeVictorSeat(tk);
+          if (victorSeat?.generalId) {
+            const roundSeed = state.roundNumber || 1;
+            this.fxTimers.after(() => {
+              if (!this.visible) return;
+              this.triggerEventVoice(tk, victorSeat.playerId, 'victory', roundSeed);
+            }, 680);
           }
         }
         this.renderAudioMixer();

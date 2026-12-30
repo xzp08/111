@@ -1,98 +1,10 @@
-// Original Procedural Guofeng Battlefield Audio Engine for 《三国风云》
-// 100% original Web Audio synthesis + optional zh-CN speech synthesis + battlefield hall reverb.
-// Zero commercial samples, zero copyrighted music/voice lines, zero impact on other platform games.
+// Original Procedural Guofeng Battlefield Audio Engine + Pre-generated Local MP3 Voice Pipeline for 《三国风云》
+// Zero runtime browser speechSynthesis, zero online APIs, zero copyrighted assets, zero impact on other platform games.
 (() => {
   'use strict';
 
   const PREF_KEY = 'tk_audio_prefs_v1';
-
-  // ==================== 100% ORIGINAL GENERAL LINES (12 GENERALS × SKILL + DEATH) ====================
-  const GENERAL_VOICES = {
-    liubei: {
-      pitch: 0.94,
-      rate: 0.96,
-      tone: 'noble',
-      skill: ['仁心未绝，且留一线生机！', '袍泽危难，备岂能坐视！'],
-      death: '汉室未兴，竟折于此途……'
-    },
-    guanyu: {
-      pitch: 0.8,
-      rate: 0.92,
-      tone: 'heroic',
-      skill: ['赤旌所指，谁敢逆锋！', '长刀出鞘，片甲不留！'],
-      death: '关某纵死，丹心不改！'
-    },
-    zhangfei: {
-      pitch: 0.72,
-      rate: 1.04,
-      tone: 'fierce',
-      skill: ['擂鼓再战，吃俺一矛！', '闪得过初一，躲不过这一喝！'],
-      death: '痛快……只是酒还未尽兴……'
-    },
-    zhugeliang: {
-      pitch: 0.96,
-      rate: 0.9,
-      tone: 'sage',
-      skill: ['星移斗转，天命尚可再筹。', '顺势改卦，危机自解。'],
-      death: '羽扇已冷，后事托付诸公……'
-    },
-    zhaoyun: {
-      pitch: 0.98,
-      rate: 1.02,
-      tone: 'heroic',
-      skill: ['回枪卸力，反手破敌！', '银枪在手，岂容轻伤！'],
-      death: '银甲虽裂，未负主托……'
-    },
-    caocao: {
-      pitch: 0.82,
-      rate: 0.93,
-      tone: 'lord',
-      skill: ['伤我一分，便积十分军资！', '乱世用兵，忍痛方成大业！'],
-      death: '天下未定，何人继我雄图……'
-    },
-    simayi: {
-      pitch: 0.84,
-      rate: 0.88,
-      tone: 'schemer',
-      skill: ['破我一计？正中我后手伏笔。', '你以为拦住了，实则已入局中。'],
-      death: '算尽人心，终究难测天年……'
-    },
-    xiahoudun: {
-      pitch: 0.76,
-      rate: 0.98,
-      tone: 'fierce',
-      skill: ['敢伤我者，必碎其甲！', '血债当偿，休想全身而退！'],
-      death: '独目视沙场，死亦无憾！'
-    },
-    sunquan: {
-      pitch: 0.92,
-      rate: 0.95,
-      tone: 'lord',
-      skill: ['甲胄既齐，江东军势自盛！', '整军备武，坐镇江东！'],
-      death: '江东基业，切勿轻弃……'
-    },
-    zhouyu: {
-      pitch: 1.0,
-      rate: 0.96,
-      tone: 'graceful',
-      skill: ['借风乘潮，令敌舟尽化灰烬！', '琴音未落，火势已漫大江！'],
-      death: '大江东去，惜未竟全功……'
-    },
-    lvbu: {
-      pitch: 0.74,
-      rate: 1.0,
-      tone: 'warlord',
-      skill: ['强者当前？正合我意，一戟碎之！', '天下群雄，何人堪接我一击！'],
-      death: '戟断人亡……世间再无飞将……'
-    },
-    diaochan: {
-      pitch: 1.24,
-      rate: 0.95,
-      tone: 'graceful',
-      skill: ['袖舞流光，暗藏几重谋算。', '月下轻步，局势已在掌中。'],
-      death: '红颜如梦，终随落花去……'
-    }
-  };
+  const Voices = typeof window !== 'undefined' ? window.ThreeKingdomsVoices || null : null;
 
   // Pentatonic D minor / Shang-Yu scale frequencies (Hz) for authentic dark Guofeng battlefield timbre
   const PENTA = {
@@ -176,10 +88,17 @@
   let hbTimer = null;
 
   let voiceDuckTimer = null;
+  let activeVoiceSource = null;
+  let activeVoicePriority = 0;
+  let activeVoiceStartedAt = 0;
+  let voicePlayToken = 0;
+  const voiceBufferCache = new Map();
+  const voicePendingFetch = new Map();
+  const missingVoiceUrls = new Set();
+
   let activeSfxCount = 0;
   const MAX_CONCURRENT_SFX = 10;
   const lastCueAt = new Map();
-  const skillLineIdx = new Map();
   const cueHistory = []; // Lightweight ring log for diagnostics / automated verification
 
   function isPlatformMuted() {
@@ -330,9 +249,6 @@
         src.connect(c.destination);
         src.start(0);
       } catch (_) {}
-      try {
-        window.speechSynthesis?.getVoices?.();
-      } catch (_) {}
     }
     syncBusGains();
     if (screenActive && prefs.bgmEnabled && !effectiveMuted() && !document.hidden) {
@@ -355,9 +271,7 @@
       if (document.hidden) {
         stopBgmTimerOnly();
         stopHeartbeatTimerOnly();
-        try {
-          window.speechSynthesis?.cancel?.();
-        } catch (_) {}
+        stopActiveVoice();
       } else if (screenActive && unlocked && !effectiveMuted()) {
         if (prefs.bgmEnabled) startBgmInternal();
         if (heartbeatMode !== 'off') startHeartbeatInternal();
@@ -368,9 +282,7 @@
       if (effectiveMuted()) {
         stopBgmTimerOnly();
         stopHeartbeatTimerOnly();
-        try {
-          window.speechSynthesis?.cancel?.();
-        } catch (_) {}
+        stopActiveVoice();
       } else if (screenActive && unlocked) {
         if (prefs.bgmEnabled) startBgmInternal();
         if (heartbeatMode !== 'off') startHeartbeatInternal();
@@ -379,22 +291,47 @@
   }
 
   // ==================== VOICE DUCKING & POLYPHONY THROTTLE ====================
-  function duckForVoice(durationMs = 1900) {
+  function releaseVoiceDuck() {
+    if (voiceDuckTimer) {
+      clearTimeout(voiceDuckTimer);
+      voiceDuckTimer = null;
+    }
+    if (!ctx || !bgmDuckGain || !sfxDuckGain) return;
+    const now = ctx.currentTime;
+    bgmDuckGain.gain.cancelScheduledValues(now);
+    sfxDuckGain.gain.cancelScheduledValues(now);
+    bgmDuckGain.gain.setTargetAtTime(1.0, now, 0.24);
+    sfxDuckGain.gain.setTargetAtTime(1.0, now, 0.18);
+  }
+
+  function duckForVoice(durationMs = 2100) {
     if (!ctx || !bgmDuckGain || !sfxDuckGain) return;
     const t = ctx.currentTime;
     bgmDuckGain.gain.cancelScheduledValues(t);
     sfxDuckGain.gain.cancelScheduledValues(t);
-    bgmDuckGain.gain.setTargetAtTime(0.32, t, 0.045);
-    sfxDuckGain.gain.setTargetAtTime(0.55, t, 0.045);
+    // Voice takes priority: smoothly duck BGM to 24% and SFX to 60%
+    bgmDuckGain.gain.setTargetAtTime(0.24, t, 0.04);
+    sfxDuckGain.gain.setTargetAtTime(0.6, t, 0.04);
 
     if (voiceDuckTimer) clearTimeout(voiceDuckTimer);
     voiceDuckTimer = setTimeout(() => {
       voiceDuckTimer = null;
-      if (!ctx || !bgmDuckGain || !sfxDuckGain) return;
-      const now = ctx.currentTime;
-      bgmDuckGain.gain.setTargetAtTime(1.0, now, 0.25);
-      sfxDuckGain.gain.setTargetAtTime(1.0, now, 0.2);
-    }, Math.max(800, Math.min(4500, durationMs)));
+      releaseVoiceDuck();
+    }, Math.max(700, Math.min(6000, durationMs)));
+  }
+
+  function stopActiveVoice() {
+    voicePlayToken++;
+    if (activeVoiceSource) {
+      try {
+        activeVoiceSource.onended = null;
+        activeVoiceSource.stop();
+      } catch (_) {}
+      activeVoiceSource = null;
+    }
+    activeVoicePriority = 0;
+    activeVoiceStartedAt = 0;
+    releaseVoiceDuck();
   }
 
   function acquireSfxSlot(key, cooldownMs = 75, durationMs = 450) {
@@ -1324,77 +1261,195 @@
     osc.stop(t + 0.09);
   }
 
-  // ==================== 3. GENERAL VOICES (ORIGINAL LINES + REVERB STINGER + SPEECH SYNTH) ====================
-  function pickVoiceLine(generalId, kind = 'skill') {
-    const profile = GENERAL_VOICES[generalId];
-    if (!profile) return null;
-    if (kind === 'death') {
-      return { text: profile.death, profile };
-    }
-    const list = profile.skill || [];
-    if (list.length === 0) return null;
-    const idx = skillLineIdx.get(generalId) || 0;
-    skillLineIdx.set(generalId, (idx + 1) % list.length);
-    return { text: list[idx], profile };
+  // ==================== 3. LOCAL PRE-GENERATED MP3 GENERAL VOICES (ZERO speechSynthesis) ====================
+  function resolveVoice(generalId, actionKind = 'skill', seed = 0) {
+    const catalog = Voices || (typeof window !== 'undefined' ? window.ThreeKingdomsVoices : null);
+    if (!catalog || typeof catalog.resolveVoiceCue !== 'function') return null;
+    return catalog.resolveVoiceCue(generalId, actionKind, seed);
   }
 
-  function playVoiceReverbStinger(tone, kind) {
-    if (!ctx || !voiceBusGain || effectiveMuted() || !prefs.voiceEnabled) return;
-    const t = ctx.currentTime;
-    if (kind === 'death') {
-      // Mournful plucked descending fifth through heavy hall reverb
-      synthPluck(voiceBusGain, t, PENTA.A3, { dur: 1.1, vol: 0.16, bright: 1600, sendRev: 0.68 });
-      synthPluck(voiceBusGain, t + 0.16, PENTA.D3, { dur: 1.4, vol: 0.18, bright: 1200, sendRev: 0.72 });
-      return;
-    }
-    if (tone === 'fierce' || tone === 'warlord') {
-      synthDrum(voiceBusGain, t, { pitch: 132, endPitch: 40, dur: 0.42, vol: 0.34, click: 0.32, sendRev: 0.45 });
-      synthHorn(voiceBusGain, t + 0.04, PENTA.D4, { dur: 0.45, vol: 0.11, slideFrom: PENTA.C4, sendRev: 0.55 });
-    } else if (tone === 'sage' || tone === 'schemer' || tone === 'graceful') {
-      synthPluck(voiceBusGain, t, PENTA.D4, { dur: 0.7, vol: 0.15, bright: 2800, pipa: tone === 'schemer', sendRev: 0.52 });
-      synthPluck(voiceBusGain, t + 0.09, PENTA.A4, { dur: 0.8, vol: 0.14, bright: 3000, sendRev: 0.56 });
-    } else {
-      synthDrum(voiceBusGain, t, { pitch: 120, endPitch: 46, dur: 0.34, vol: 0.26, click: 0.22, sendRev: 0.4 });
-      synthPluck(voiceBusGain, t + 0.04, PENTA.A4, { dur: 0.65, vol: 0.13, bright: 2600, sendRev: 0.48 });
-    }
-  }
+  async function loadVoiceBuffer(url) {
+    if (!url || missingVoiceUrls.has(url)) return null;
+    if (voiceBufferCache.has(url)) return voiceBufferCache.get(url);
+    if (voicePendingFetch.has(url)) return voicePendingFetch.get(url);
 
-  function speakGeneral(generalId, kind = 'skill') {
-    const picked = pickVoiceLine(generalId, kind);
-    if (!picked) return null;
-    logCue('speakGeneral', { generalId, kind, text: picked.text });
+    const c = ensureContext();
+    if (!c || typeof fetch !== 'function') return null;
 
-    if (effectiveMuted() || !prefs.voiceEnabled) {
-      // Still return the original line text so the visual speech bubble can appear cleanly
-      return picked.text;
-    }
-
-    ensureContext();
-    duckForVoice(kind === 'death' ? 2400 : 1900);
-    playVoiceReverbStinger(picked.profile.tone, kind);
-
-    // Optional synthesized Mandarin speech with character-specific pitch/rate (safe no-op if unavailable)
-    try {
-      if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
-        const synth = window.speechSynthesis;
-        const voices = synth.getVoices ? synth.getVoices() : [];
-        const zhVoice =
-          voices.find((v) => /zh-CN|zh_CN/i.test(v.lang)) ||
-          voices.find((v) => /^zh/i.test(v.lang)) ||
-          null;
-        const utt = new window.SpeechSynthesisUtterance(picked.text);
-        utt.lang = 'zh-CN';
-        if (zhVoice) utt.voice = zhVoice;
-        utt.pitch = kind === 'death' ? Math.max(0.55, picked.profile.pitch - 0.12) : picked.profile.pitch;
-        utt.rate = kind === 'death' ? Math.max(0.72, picked.profile.rate - 0.14) : picked.profile.rate;
-        utt.volume = Math.max(0.1, Math.min(1, prefs.voiceVolume));
-        // Cancel stale overlapping speech so voice lines stay crystal-clear
-        if (synth.speaking || synth.pending) synth.cancel();
-        synth.speak(utt);
+    const promise = (async () => {
+      try {
+        const res = await fetch(url, { cache: 'force-cache' });
+        if (!res || !res.ok) {
+          missingVoiceUrls.add(url);
+          return null;
+        }
+        const arrayBuf = await res.arrayBuffer();
+        if (!arrayBuf || arrayBuf.byteLength < 64) {
+          missingVoiceUrls.add(url);
+          return null;
+        }
+        const decoded = await c.decodeAudioData(arrayBuf.slice(0));
+        if (!decoded) {
+          missingVoiceUrls.add(url);
+          return null;
+        }
+        // Cap in-memory cache cleanly (84 files max, keep up to 96)
+        if (voiceBufferCache.size > 96) {
+          const oldest = voiceBufferCache.keys().next().value;
+          if (oldest) voiceBufferCache.delete(oldest);
+        }
+        voiceBufferCache.set(url, decoded);
+        return decoded;
+      } catch (_) {
+        // Silent graceful degradation: never throw, never emit noisy errors, never fall back to speechSynthesis
+        missingVoiceUrls.add(url);
+        return null;
+      } finally {
+        voicePendingFetch.delete(url);
       }
-    } catch (_) {}
+    })();
 
-    return picked.text;
+    voicePendingFetch.set(url, promise);
+    return promise;
+  }
+
+  function playDecodedVoiceBuffer(buffer, cue, myToken) {
+    if (!buffer || !ctx || !voiceBusGain) return;
+    if (myToken !== voicePlayToken) return;
+    if (effectiveMuted() || !prefs.voiceEnabled || document.hidden) return;
+
+    // Stop any previous active line cleanly so voices never overlap muddily
+    if (activeVoiceSource) {
+      try {
+        activeVoiceSource.onended = null;
+        activeVoiceSource.stop();
+      } catch (_) {}
+      activeVoiceSource = null;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    // Clean dry vocal bus + subtle battlefield stone-hall ambiance send
+    src.connect(voiceBusGain);
+    if (reverbNode) {
+      const revSend = ctx.createGain();
+      revSend.gain.value = cue.actionKey === 'death' ? 0.22 : 0.14;
+      src.connect(revSend);
+      revSend.connect(reverbNode);
+    }
+
+    const durMs = Math.max(700, Math.round((buffer.duration || 2.0) * 1000) + 180);
+    duckForVoice(durMs);
+
+    activeVoiceSource = src;
+    activeVoicePriority = cue.priority || 1;
+    activeVoiceStartedAt = performance.now();
+
+    src.onended = () => {
+      if (activeVoiceSource === src) {
+        activeVoiceSource = null;
+        activeVoicePriority = 0;
+        activeVoiceStartedAt = 0;
+        releaseVoiceDuck();
+      }
+    };
+
+    try {
+      src.start(0);
+    } catch (_) {
+      activeVoiceSource = null;
+      releaseVoiceDuck();
+    }
+  }
+
+  function playVoiceUrl(url, cue, opts = {}) {
+    if (!url) return false;
+    // Requirement 5: mobile first-gesture unlock guard — silently skip audio before first user gesture!
+    if (!unlocked) {
+      logCue('voiceSkipped', { reason: 'locked', url, generalId: cue?.generalId, actionKey: cue?.actionKey });
+      return false;
+    }
+    if (effectiveMuted() || !prefs.voiceEnabled || (typeof document !== 'undefined' && document.hidden)) {
+      logCue('voiceSkipped', { reason: 'muted', url, generalId: cue?.generalId, actionKey: cue?.actionKey });
+      return false;
+    }
+    if (missingVoiceUrls.has(url)) {
+      logCue('voiceMissing', { url, generalId: cue?.generalId, actionKey: cue?.actionKey });
+      return false;
+    }
+
+    // Respect priority so a trailing slash/dodge never cuts off an active death/skill line
+    const now = performance.now();
+    const prio = cue?.priority || 1;
+    if (!opts.force && activeVoiceSource && activeVoicePriority > prio && now - activeVoiceStartedAt < 2200) {
+      logCue('voiceSkipped', { reason: 'lower_priority', url, generalId: cue?.generalId, actionKey: cue?.actionKey });
+      return false;
+    }
+
+    const c = ensureContext();
+    if (!c) return false;
+
+    const myToken = ++voicePlayToken;
+    const cached = voiceBufferCache.get(url);
+    if (cached) {
+      playDecodedVoiceBuffer(cached, cue || { priority: prio }, myToken);
+      return true;
+    }
+
+    loadVoiceBuffer(url).then((buf) => {
+      if (!buf) {
+        logCue('voiceMissing', { url, generalId: cue?.generalId, actionKey: cue?.actionKey });
+        return;
+      }
+      playDecodedVoiceBuffer(buf, cue || { priority: prio }, myToken);
+    });
+    return true;
+  }
+
+  function speakGeneral(generalId, actionKind = 'skill', seed = 0, opts = {}) {
+    const cue = resolveVoice(generalId, actionKind, seed);
+    if (!cue) return null;
+
+    const url = opts.overrideUrl || cue.url;
+    logCue('speakGeneral', {
+      generalId: cue.generalId,
+      actionKey: cue.actionKey,
+      actionKind: cue.actionKind,
+      url,
+      text: cue.text,
+      unlocked,
+      voiceEnabled: prefs.voiceEnabled
+    });
+
+    playVoiceUrl(url, cue, opts);
+    return cue.text;
+  }
+
+  function auditionVoice(generalId, actionKey = 'slash') {
+    unlock();
+    const cue = resolveVoice(generalId || 'guanyu', actionKey, 0);
+    if (!cue) return null;
+    logCue('auditionVoice', {
+      generalId: cue.generalId,
+      actionKey: cue.actionKey,
+      url: cue.url,
+      text: cue.text
+    });
+    playVoiceUrl(cue.url, cue, { force: true });
+    return cue;
+  }
+
+  function preloadGeneralVoices(generalId) {
+    if (!unlocked || !generalId) return;
+    const catalog = Voices || (typeof window !== 'undefined' ? window.ThreeKingdomsVoices : null);
+    if (!catalog?.GENERALS?.[generalId]) return;
+    ['slash', 'dodge', 'peach', 'skill_1'].forEach((k) => {
+      const url = catalog.getVoiceUrl(generalId, k);
+      if (!voiceBufferCache.has(url) && !missingVoiceUrls.has(url)) {
+        loadVoiceBuffer(url);
+      }
+    });
   }
 
   // ==================== PUBLIC LIFECYCLE & MIXER CONTROLS ====================
@@ -1407,9 +1462,7 @@
       heartbeatMode = 'off';
       stopBgmTimerOnly();
       stopHeartbeatTimerOnly();
-      try {
-        window.speechSynthesis?.cancel?.();
-      } catch (_) {}
+      stopActiveVoice();
       syncBusGains();
     } else {
       syncBusGains();
@@ -1462,6 +1515,9 @@
     } else if (screenActive && !document.hidden) {
       startHeartbeatInternal();
     }
+    if (!prefs.voiceEnabled || effectiveMuted()) {
+      stopActiveVoice();
+    }
     return getPrefs();
   }
 
@@ -1479,6 +1535,8 @@
 
   function audition(cueId, generalId = null) {
     unlock();
+    const catalog = Voices || (typeof window !== 'undefined' ? window.ThreeKingdomsVoices : null);
+    const validGen = generalId && catalog?.GENERALS?.[generalId] ? generalId : null;
     switch (cueId) {
       case 'slash':
         playSlash();
@@ -1521,12 +1579,12 @@
         return null;
       case 'death':
         playDeathBell();
-        return speakGeneral(generalId && GENERAL_VOICES[generalId] ? generalId : 'guanyu', 'death');
+        return speakGeneral(validGen || 'guanyu', 'death', 0, { force: true });
       case 'skill':
-        return speakGeneral(generalId && GENERAL_VOICES[generalId] ? generalId : 'zhugeliang', 'skill');
+        return speakGeneral(validGen || 'zhugeliang', 'skill_1', 0, { force: true });
       case 'victory':
         playVictoryFanfare();
-        return null;
+        return speakGeneral(validGen || 'liubei', 'victory', 0, { force: true });
       case 'defeat':
         playDefeatDirge();
         return null;
@@ -1536,8 +1594,21 @@
     }
   }
 
+  function getVoiceDiagnostics() {
+    return {
+      unlocked,
+      cachedCount: voiceBufferCache.size,
+      missingUrls: [...missingVoiceUrls],
+      activePlaying: Boolean(activeVoiceSource),
+      usesSpeechSynthesis: false
+    };
+  }
+
   window.ThreeKingdomsAudio = {
-    GENERAL_VOICES,
+    get GENERAL_VOICES() {
+      const catalog = Voices || (typeof window !== 'undefined' ? window.ThreeKingdomsVoices : null);
+      return catalog ? catalog.GENERALS : {};
+    },
     unlock,
     setActive,
     setBattleIntensity,
@@ -1548,7 +1619,11 @@
     clearCueHistory: () => {
       cueHistory.length = 0;
     },
+    getVoiceDiagnostics,
+    preloadGeneralVoices,
+    stopActiveVoice,
     audition,
+    auditionVoice,
     // Card & Trick SFX
     playCardByType,
     playSlash,
@@ -1578,7 +1653,7 @@
     turnStartHorn,
     myTurnCue,
     countdownTick,
-    // Voices
+    // Local MP3 Character Voices
     speakGeneral
   };
 })();
