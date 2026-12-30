@@ -1118,9 +1118,11 @@
       els.modalGameover.classList.remove('hidden');
       if (state.roundNumber > lastFinishedRoundCelebrated) {
         lastFinishedRoundCelebrated = state.roundNumber;
-        if (state.gameType !== 'three_kingdoms') SFX.win();
+        if (state.gameType !== 'three_kingdoms' && state.gameType !== 'midnight_testimony') SFX.win();
       }
-      UI.startConfetti(els.confettiLayer);
+      if (state.gameType !== 'midnight_testimony') {
+        UI.startConfetti(els.confettiLayer);
+      }
 
       const summary = client?.renderGameOverStandings
         ? client.renderGameOverStandings(state)

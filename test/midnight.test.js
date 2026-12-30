@@ -5,7 +5,7 @@ import { io } from 'socket.io-client';
 import { GameManager } from '../server/gameEngine.js';
 import { createGameServer } from '../server/index.js';
 import { ALLOWED_PHRASES } from '../server/platform/constants.js';
-import { weapons, clues, boards, associations, clueCategory, deal, drawBoards } from '../server/games/midnightTestimony/cards.js';
+import { weapons, clues, boards, associations, clueCategory, deal, drawBoards, midnightCatalog } from '../server/games/midnightTestimony/cards.js';
 import { validateRoles } from '../server/games/midnightTestimony/roles.js';
 import { botAction } from '../server/games/midnightTestimony/bots.js';
 
@@ -346,7 +346,8 @@ for (const end of ['witness','second_witness','missed','timeout']) test('30s cou
   assert.equal(r.phase,'WITNESS');
   if (end === 'timeout') timer.tick(1);
   else act(k,'guess_witness',{targetId: end === 'missed' ? inv[0].id : role(end)[0].id});
-  const found = ['witness','second_witness'].includes(end);
+  // Killer wins ONLY when guessing 'witness'; guessing 'second_witness' loses!
+  const found = end === 'witness';
   assert.equal(r.winnerTeam, found ? 'killers':'investigators');
   assert.equal(view(w).reveal.roles[w.id],'witness');
   assert.equal(view(w).reveal.killerId,k.id);
@@ -613,10 +614,10 @@ test('room bounds, host-only settings, reconnect cannot impersonate killer, badg
   assert.throws(() => g.joinRoom('other', r.code, k.nickname, p.token));
 });
 
-for (const [count, guessRole] of [[5,'second_witness'],[6,'witness'],[8,'witness'],[8,'investigator']])
+for (const [count, guessRole] of [[5,'witness'],[5,'second_witness'],[6,'witness'],[8,'witness'],[8,'investigator']])
   test('Socket.IO ' + count + ' players + spectator packet privacy, rejoin, counterguess ' + guessRole,
   { timeout: 15000 }, async t => {
-    const flip = guessRole !== 'investigator';
+    const flip = guessRole === 'witness';
     const server = createGameServer();
     server.httpServer.listen(0, '127.0.0.1');
     await once(server.httpServer, 'listening');
@@ -707,3 +708,192 @@ for (const [count, guessRole] of [[5,'second_witness'],[6,'witness'],[8,'witness
     assert.equal(gameOvers, count + 1);
     t.diagnostic(packets.length + ' packets checked');
   });
+
+test('all 120 weapon & clue forensic dossiers are complete, unique, spoiler-free, and served via /api/midnight', async t => {
+  assert.equal(weapons.length, 60);
+  assert.equal(clues.length, 60);
+  assert.equal(midnightCatalog.scenes.length, 6);
+  const forbiddenSpoiler = /真相|正确答案|真实凶器|真实线索|凶手选了|凶手选择|就是这件|就是这条/;
+
+  const weaponAppearances = new Set();
+  for (const w of weapons) {
+    assert(w.detail, `missing detail for ${w.id}`);
+    for (const field of ['appearance', 'wound', 'method', 'traces']) {
+      assert.equal(typeof w.detail[field], 'string', `weapon ${w.id} missing ${field}`);
+      assert(w.detail[field].trim().length >= 10, `weapon ${w.id} ${field} too short`);
+      assert(!forbiddenSpoiler.test(w.detail[field]), `weapon ${w.id} ${field} leaks answer`);
+    }
+    weaponAppearances.add(w.detail.appearance);
+  }
+  assert.equal(weaponAppearances.size, 60, 'each weapon should have a unique appearance description');
+
+  const clueStates = new Set();
+  for (const c of clues) {
+    assert(c.detail, `missing detail for ${c.id}`);
+    for (const field of ['sceneState', 'proves', 'cannotProve']) {
+      assert.equal(typeof c.detail[field], 'string', `clue ${c.id} missing ${field}`);
+      assert(c.detail[field].trim().length >= 10, `clue ${c.id} ${field} too short`);
+      assert(!forbiddenSpoiler.test(c.detail[field]), `clue ${c.id} ${field} leaks answer`);
+    }
+    clueStates.add(c.detail.sceneState);
+  }
+  assert.equal(clueStates.size, 60, 'each clue should have a unique sceneState description');
+
+  const server = createGameServer();
+  server.httpServer.listen(0, '127.0.0.1');
+  await once(server.httpServer, 'listening');
+  t.after(() => server.close());
+  const url = 'http://127.0.0.1:' + server.httpServer.address().port;
+  const res = await fetch(url + '/api/midnight');
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.weapons.length, 60);
+  assert.equal(data.clues.length, 60);
+  assert.equal(data.boards.length, 12);
+  assert.equal(data.scenes.length, 6);
+  assert.equal(data.weapons[0].detail.appearance, weapons[0].detail.appearance);
+  assert.equal(data.clues[0].detail.sceneState, clues[0].detail.sceneState);
+});
+
+test('coroner card pointing synchronizes weapons & clues to all seats and logs without privacy leaks', () => {
+  const { h, k, inv, r, s, m, act, view, full, row, discuss, timer } = setup(6);
+  const observer = m.joinRoom('obs_ptr', r.code, '旁观者').player;
+  const targetRow = row(k);
+  const weaponCard = targetRow.weapons[0];
+  const clueCard = targetRow.clues[1];
+
+  // Cannot point during TRUTH phase
+  assert.throws(() => act(h, 'point_card', { cardId: weaponCard.id }), /当前阶段/);
+  discuss();
+
+  // Non-coroner cannot point
+  assert.throws(() => act(inv[0], 'point_card', { cardId: weaponCard.id }), /仅验尸官/);
+  // Invalid card rejected
+  assert.throws(() => act(h, 'point_card', { cardId: 'w999' }), /有效/);
+
+  // Coroner points 1 weapon and 1 clue in Round 1
+  act(h, 'point_card', { cardId: weaponCard.id });
+  assert.throws(() => act(h, 'point_card', { cardId: weaponCard.id }), /已指向过/);
+  act(h, 'point_card', { cardId: clueCard.id });
+  // Per-round limit of 2 enforced
+  assert.throws(() => act(h, 'point_card', { cardId: targetRow.clues[2].id }), /最多放置/);
+
+  // Synchronized identically across coroner, players, and spectator + privacy check passes
+  for (const p of [...r.players, observer]) {
+    const ptrs = view(p).pointers;
+    assert.equal(ptrs.length, 2);
+    assert.deepEqual(ptrs.map(x => [x.round, x.cardId, x.cardKind, x.cardName]), [
+      [1, weaponCard.id, 'weapon', weaponCard.name],
+      [1, clueCard.id, 'clue', clueCard.name]
+    ]);
+    assert.deepEqual(common(full(p)), common(full(h)));
+    if (p !== observer) checkPrivate(full(p), s.roles.get(p.id), k.id, s.truth, s.accompliceId);
+  }
+
+  // Public log records both weapon & clue pointers cleanly without leaking secret roles
+  const lastTwoLogs = r.logs.slice(-2).map(l => l.text);
+  assert.match(lastTwoLogs[0], new RegExp(`第 1 轮勘验指向.*凶器·${weaponCard.name}`));
+  assert.match(lastTwoLogs[1], new RegExp(`第 1 轮勘验指向.*线索·${clueCard.name}`));
+  assert(lastTwoLogs.every(text => !/提交|选定|选择|凶手|目击者|共犯|真凶/.test(text)));
+
+  // Round 2 opens a fresh pointing budget and reconnect preserves prior pointers
+  timer.tick(90000); // enter REVISE for round 2
+  assert.equal(s.round, 2);
+  const r2Clue = row(inv[0]).clues[0];
+  act(h, 'point_card', { cardId: r2Clue.id });
+  assert.equal(view(inv[0]).pointers.length, 3);
+  assert.equal(view(inv[0]).pointers[2].round, 2);
+
+  m.handleDisconnect(inv[0].socketId);
+  const rejoined = m.joinRoom('inv_re', r.code, inv[0].nickname, inv[0].token);
+  assert(rejoined.reconnected);
+  assert.equal(view(inv[0]).pointers.length, 3);
+});
+
+test('private card marks stay strictly isolated per player, never leak to public state or logs, and survive reconnect', () => {
+  const { h, k, inv, w, r, s, m, act, view, full, row, discuss } = setup(6);
+  const observer = m.joinRoom('obs_mark', r.code, '旁观').player;
+  discuss();
+
+  const wCard = row(k).weapons[0];
+  const cCard = row(k).clues[0];
+  const otherCard = row(w).clues[1];
+  const logsBefore = JSON.stringify(r.logs);
+
+  // Coroner and spectator cannot place private marks; invalid mark/card rejected
+  assert.throws(() => act(h, 'mark_card', { cardId: wCard.id, mark: 'suspect' }), /只能放置/);
+  assert.throws(() => act(observer, 'mark_card', { cardId: wCard.id, mark: 'suspect' }));
+  assert.throws(() => act(inv[0], 'mark_card', { cardId: wCard.id, mark: 'invalid' }), /无效/);
+  assert.throws(() => act(inv[0], 'mark_card', { cardId: 'missing', mark: 'suspect' }), /有效/);
+
+  // Investigator marks suspect/clear/pending; Witness marks a different card
+  act(inv[0], 'mark_card', { cardId: wCard.id, mark: 'suspect' });
+  act(inv[0], 'mark_card', { cardId: cCard.id, mark: 'clear' });
+  act(inv[0], 'mark_card', { cardId: otherCard.id, mark: 'pending' });
+  act(w, 'mark_card', { cardId: cCard.id, mark: 'suspect' });
+
+  // Strict per-player isolation
+  assert.deepEqual(view(inv[0]).self.privateMarks, {
+    [wCard.id]: 'suspect',
+    [cCard.id]: 'clear',
+    [otherCard.id]: 'pending'
+  });
+  assert.deepEqual(view(w).self.privateMarks, { [cCard.id]: 'suspect' });
+  assert.equal(view(k).self.privateMarks, undefined);
+  assert.equal(view(h).self.privateMarks, undefined);
+  assert.equal(view(observer).self, null);
+
+  // Public state and room logs are 100% unchanged and identical for every viewer
+  assert.equal(JSON.stringify(r.logs), logsBefore);
+  for (const p of [...r.players, observer]) {
+    assert.deepEqual(common(full(p)), common(full(h)));
+    assert(!JSON.stringify(common(full(p))).includes('privateMarks'));
+  }
+
+  // Reconnect preserves inv[0]'s private marks
+  m.handleDisconnect(inv[0].socketId);
+  m.joinRoom('inv_back', r.code, inv[0].nickname, inv[0].token);
+  assert.deepEqual(view(inv[0]).self.privateMarks, {
+    [wCard.id]: 'suspect',
+    [cCard.id]: 'clear',
+    [otherCard.id]: 'pending'
+  });
+
+  // Clearing marks removes them cleanly
+  act(inv[0], 'mark_card', { cardId: wCard.id, mark: null });
+  act(inv[0], 'mark_card', { cardId: cCard.id, mark: 'none' });
+  act(inv[0], 'mark_card', { cardId: otherCard.id, mark: '' });
+  assert.equal(view(inv[0]).self.privateMarks, undefined);
+});
+
+test('5-player verdict: guessing witness wins for killers, guessing second_witness loses while keeping 5p role table intact', () => {
+  for (const targetRole of ['witness', 'second_witness']) {
+    const { k, w, r, role, act, row, discuss, view } = setup(5);
+    // 5-player role distribution remains unchanged: 1 coroner, 1 killer, 1 witness, 1 second_witness, 1 investigator
+    assert.equal(role('coroner').length, 1);
+    assert.equal(role('killer').length, 1);
+    assert.equal(role('witness').length, 1);
+    assert.equal(role('second_witness').length, 1);
+    assert.equal(role('investigator').length, 1);
+    assert.equal(role('accomplice').length, 0);
+
+    discuss();
+    // Second witness in 5p still receives only clueCategory
+    const [sw] = role('second_witness');
+    assert(view(sw).self.clueCategory);
+    assert.equal(view(sw).self.killerId, undefined);
+
+    act(w, 'accuse', pair(row(k)));
+    assert.equal(r.phase, 'WITNESS');
+    const [target] = role(targetRole);
+    act(k, 'guess_witness', { targetId: target.id });
+
+    if (targetRole === 'witness') {
+      assert.equal(r.winnerTeam, 'killers');
+      assert.equal(view(w).reveal.reason, 'witness_found');
+    } else {
+      assert.equal(r.winnerTeam, 'investigators');
+      assert.equal(view(w).reveal.reason, 'witness_missed');
+    }
+  }
+});

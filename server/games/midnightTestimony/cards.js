@@ -1,3 +1,7 @@
+import { getWeaponDetail, getClueDetail, SCENE_ROOMS } from './details.js';
+
+export { SCENE_ROOMS };
+
 export const boards = [
   ['cause', '死因', '锐物穿刺', '钝器重击', '异物中毒', '呼吸受阻', '烈焰灼伤', '机关意外'],
   ['place', '案发地点', '宴会长厅', '钟楼露台', '草药花房', '地下酒窖', '书房密室', '马厩庭院'],
@@ -15,11 +19,16 @@ export const boards = [
 
 // Group weapons by cause, clues by location. Extra digits encode body/trait
 // or weather/time associations. These are public card semantics, never choices.
-function deck(prefix, groups) {
-  return groups.flatMap((group, i) => group.split(' ').map((entry, j) => ({
-    id: prefix + (i * 10 + j + 1), name: entry.slice(0, -2),
-    tags: [i, Number(entry.at(-2)), Number(entry.at(-1))]
-  })));
+function deck(prefix, groups, detailFn) {
+  return groups.flatMap((group, i) => group.split(' ').map((entry, j) => {
+    const id = prefix + (i * 10 + j + 1);
+    return {
+      id,
+      name: entry.slice(0, -2),
+      tags: [i, Number(entry.at(-2)), Number(entry.at(-1))],
+      detail: detailFn(id)
+    };
+  }));
 }
 
 export const weapons = deck('w', [
@@ -29,7 +38,7 @@ export const weapons = deck('w', [
   '麻绳10 羽绒枕33 铁链11 丝绸围巾53 浸水毛巾23 厚绒帷幕21 束腰带13 演出面具25 渔网00 牛皮水袋21',
   '松脂火把44 滚烫蜡锅41 火漆烙铁45 破损油灯43 黑粉礼炮44 烟花筒44 红热炭盆41 喷火风箱45 灶膛铁钳44 聚光镜45',
   '配重滑轮15 松脱吊桥11 弹簧捕兽夹05 暗门扳手55 失控矿车15 陷落书架13 绞盘把手51 坠落吊灯10 发条弩机05 断齿升降梯15'
-]);
+], getWeaponDetail);
 
 export const clues = deck('c', [
   '缺口酒杯45 红色丝线34 蜡油45 奶油指印53 碎瓷盘42 香水味54 金边请柬14 凋谢胸花54 餐巾折痕42 肉桂碎屑51',
@@ -38,7 +47,14 @@ export const clues = deck('c', [
   '橡木塞15 紫色酒渍54 发霉账签01 灯芯灰15 潮湿麻布00 冷凝水迹22 破碎瓶封35 老鼠爪印15 石墙盐霜20 酵母气味52',
   '烧焦的信35 空白信封41 撕碎地图34 火漆印章45 蓝墨掌印53 灰尘空痕32 开裂镜片22 藏书票43 书页折角13 单片眼镜15',
   '半枚蹄钉31 稻草屑32 湿皮手套00 马鞍擦痕42 雪泥车辙21 风干草籽53 沾灰斗篷14 破损缰绳30 犬牙印记15 冻硬靴带20'
-]);
+], getClueDetail);
+
+export const midnightCatalog = {
+  scenes: SCENE_ROOMS,
+  boards: boards.map(({ id, name, options }) => ({ id, name, options: [...options] })),
+  weapons: weapons.map(({ id, name, detail }) => ({ id, name, detail })),
+  clues: clues.map(({ id, name, detail }) => ({ id, name, detail }))
+};
 
 export function associations(weaponId, clueId) {
   const [cause, body, trait] = weapons.find(c => c.id === weaponId).tags;

@@ -2,8 +2,15 @@
   const UI = window.PlatformUI;
   const SFX = window.PlatformSFX;
   const Art = window.MidnightArt;
+  const MTA = window.MidnightAudio;
 
   const AUTO_COVER_MS = 10000;
+  const MARK_META = {
+    suspect: { label: '怀疑', short: '疑', cls: 'is-mark-suspect' },
+    clear: { label: '排除', short: '排', cls: 'is-mark-clear' },
+    pending: { label: '待定', short: '待', cls: 'is-mark-pending' }
+  };
+  const MARK_CYCLE = ['suspect', 'clear', 'pending', null];
 
   window.GameClients = window.GameClients || {};
 
@@ -25,15 +32,24 @@
       this.guideRendered = false;
       this.refs = null;
 
+      // Static 120-card forensic dossier catalog fetched from /api/midnight
+      this.catalog = null;
+      this.detailByCardId = {};
+      this.loadCatalog();
+
       // Local interactive selections (strictly private until explicit submit)
       this.truthWeaponId = null;
       this.truthClueId = null;
       this.reviseOldBoardId = null;
       this.reviseOptionIndex = null;
+      this.pendingPointerCardId = null;
+      this.quickMarkMode = false; // false = click opens dossier (or picks accuse), true = quick-cycle private mark
       this.accuseSuspectId = null;
       this.accuseWeaponId = null;
       this.accuseClueId = null;
       this.witnessTargetId = null;
+      this.audioMixerOpen = false;
+      this.summaryCollapsed = false;
       this.isBusy = false;
 
       // Identity card 3D flip + 10s auto-cover state
@@ -41,7 +57,7 @@
       this.idCoverDeadline = 0;
       this.idCoverInterval = null;
 
-      // Card zoom modal state
+      // Dossier flip-open modal state
       this.zoomCard = null;
 
       // Reconnect-safe state diff trackers
@@ -52,11 +68,14 @@
       this.lastNextBoardId = null;
       this.lastBoardIndices = new Map();
       this.justStampedBoards = new Map();
+      this.lastPointerSeq = 0;
+      this.justPointedCardId = null;
       this.lastAccusationsLen = 0;
+      this.gameoverSoundRound = 0;
 
       // Live discussion speech bubbles & feed (survives room_state re-renders!)
-      this.activePhrases = new Map(); // playerId -> { nickname, text, expiresAt }
-      this.recentSpeeches = []; // [{ id, playerId, nickname, text, time }]
+      this.activePhrases = new Map();
+      this.recentSpeeches = [];
       this.speechSeq = 0;
 
       // Countdown ticker
@@ -65,15 +84,36 @@
       this.lastTickSec = null;
     },
 
+    async loadCatalog() {
+      if (this.catalog) return;
+      try {
+        const res = await fetch('/api/midnight');
+        if (!res.ok) return;
+        const data = await res.json();
+        this.catalog = data;
+        const map = {};
+        for (const w of data.weapons || []) map[w.id] = { kind: 'weapon', ...w };
+        for (const c of data.clues || []) map[c.id] = { kind: 'clue', ...c };
+        this.detailByCardId = map;
+        if (this.zoomCard) {
+          this.renderZoomDialog();
+        }
+      } catch (_) {}
+    },
+
     setVisible(visible) {
       this.visible = Boolean(visible);
       if (this.root) this.root.classList.toggle('hidden', !visible);
+      if (MTA) MTA.setActive(this.visible);
       if (!visible) {
+        this.audioMixerOpen = false;
+        this.refs?.audioPopover?.classList.add('hidden');
         this.stopCountdown();
         this.clearIdAutoCover();
         this.hideOverlays();
-      } else if (this.topCountdownPill) {
-        this.topCountdownPill.classList.add('hidden');
+      } else {
+        if (this.topCountdownPill) this.topCountdownPill.classList.add('hidden');
+        this.loadCatalog();
       }
     },
 
@@ -83,6 +123,14 @@
       if (this.refs?.accuseStage) {
         this.refs.accuseStage.classList.add('hidden');
         this.refs.accuseStage.innerHTML = '';
+      }
+      if (this.refs?.spotlightStage) {
+        this.refs.spotlightStage.classList.add('hidden');
+        this.refs.spotlightStage.innerHTML = '';
+      }
+      if (this.refs?.revealStage) {
+        this.refs.revealStage.classList.add('hidden');
+        this.refs.revealStage.innerHTML = '';
       }
       if (this.refs?.zoomModal) {
         this.refs.zoomModal.classList.add('hidden');
@@ -99,10 +147,14 @@
       this.truthClueId = null;
       this.reviseOldBoardId = null;
       this.reviseOptionIndex = null;
+      this.pendingPointerCardId = null;
+      this.quickMarkMode = false;
       this.accuseSuspectId = null;
       this.accuseWeaponId = null;
       this.accuseClueId = null;
       this.witnessTargetId = null;
+      this.audioMixerOpen = false;
+      this.summaryCollapsed = false;
       this.isBusy = false;
       this.idRevealed = false;
       this.hasSeenState = false;
@@ -112,12 +164,16 @@
       this.lastNextBoardId = null;
       this.lastBoardIndices = new Map();
       this.justStampedBoards = new Map();
+      this.lastPointerSeq = 0;
+      this.justPointedCardId = null;
       this.lastAccusationsLen = 0;
+      this.gameoverSoundRound = 0;
       this.activePhrases = new Map();
       this.recentSpeeches = [];
       this.speechSeq = 0;
       this.deadlineAt = null;
       this.lastTickSec = null;
+      if (MTA) MTA.setActive(false);
       if (this.root) this.root.innerHTML = '';
     },
 
@@ -132,8 +188,8 @@
       this.cardGuideList.innerHTML = `
         <div class="mt-guide-wrap">
           <div class="mt-guide-intro">
-            <strong>午夜证词 · 验尸房档案</strong>
-            <p>验尸官通过 6 块场景板上的红色蜡印传递线索，轮间可按序替换旧板（死因固定，旧板移入历史区保留）。除验尸官外每人整局仅限 <strong>1 次正式指控</strong>，只能指控他人，三要素全对即可破案！</p>
+            <strong>午夜证词 · 凶案卷宗指南</strong>
+            <p>验尸官通过 6 块午夜场景板蜡印与每轮最多 2 枚「证物指向标记」（凶器与线索同等适用）传递推理方向。点击任意证物可翻开详细档案并打上私人标记（怀疑 / 排除 / 待定，仅自己可见）。</p>
           </div>
           <div class="mt-guide-roles">
             ${roles
@@ -155,27 +211,33 @@
               .join('')}
           </div>
           <div class="mt-guide-note">
-            <strong>人数配置：</strong>4 人为验尸官+凶手+2 调查员；5 人起加入「目击者」与「第二目击者」；6–10 人再加入「共犯」。破案后若有目击者，凶手 30 秒内指中任一目击者即可翻盘！
+            <strong>胜负要点：</strong>4 人为验尸官+凶手+2 调查员；5 人起加入「目击者」与「第二目击者」；6–10 人再加「共犯」。破案后若有目击者，凶手 30 秒内<strong>仅指中「目击者」方可翻盘，猜「第二目击者」判负</strong>！
           </div>
         </div>
       `;
     },
 
-    // ==================== PERSISTENT MORTUARY SHELL ====================
+    // ==================== PERSISTENT MIDNIGHT CRIME-SCENE SHELL ====================
     ensureShell() {
       if (this.shellMounted && this.root?.querySelector('.mt-shell')) return;
       if (!this.root) return;
 
       this.root.innerHTML = `
         <div class="mt-shell">
-          <div class="mt-wall-sconce left" aria-hidden="true">${Art.renderUiIcon('lantern', 'mt-sconce-svg')}</div>
-          <div class="mt-wall-sconce right" aria-hidden="true">${Art.renderUiIcon('lantern', 'mt-sconce-svg')}</div>
+          <!-- Midnight Rainy Window Shadow & Subtle Desk-Lamp Atmosphere -->
+          <div class="mt-rain-window-layer" aria-hidden="true">
+            <div class="mt-window-mullion left"></div>
+            <div class="mt-window-mullion right"></div>
+            <div class="mt-rain-streaks"></div>
+            <div class="mt-lamp-halo"></div>
+            <div class="mt-heartbeat-vignette"></div>
+          </div>
 
           <header class="mt-stage-banner" id="mt-stage-banner">
             <div class="mt-banner-left">
               <span class="mt-phase-tag" id="mt-phase-tag">准备中</span>
               <div class="mt-banner-copy">
-                <div class="mt-banner-title" id="mt-banner-title">午夜证词 · 验尸房</div>
+                <div class="mt-banner-title" id="mt-banner-title">午夜证词 · 勘验档案室</div>
                 <div class="mt-banner-sub" id="mt-banner-sub">正在整理案发现场档案…</div>
               </div>
             </div>
@@ -187,6 +249,13 @@
               <span class="mt-round-pill" id="mt-round-pill">第 1 / 3 轮</span>
               <span class="mt-progress-pill" id="mt-progress-pill">进度 0 / 0</span>
               <span class="mt-accuse-count-pill" id="mt-accuse-count-pill">已指控 0 次</span>
+              <div class="mt-audio-ctl-wrap">
+                <button type="button" class="mt-audio-btn" id="mt-btn-audio-mixer" title="午夜证词雨夜与档案音效混音台">
+                  ${Art.renderUiIcon('sound', 'mt-xs-svg')}
+                  <span>案卷声效</span>
+                </button>
+                <div class="mt-audio-popover hidden" id="mt-audio-popover" role="dialog" aria-label="午夜证词音效混音台"></div>
+              </div>
               <span class="mt-timer-pill hidden" id="mt-timer-pill">
                 ${Art.renderUiIcon('clock', 'mt-inline-svg')}
                 <strong id="mt-timer-text">60s</strong>
@@ -195,12 +264,12 @@
           </header>
 
           <div class="mt-chamber-scroll" id="mt-chamber-scroll">
-            <section class="mt-boards-section" aria-label="六块场景板">
+            <section class="mt-boards-section" aria-label="六块午夜场景板">
               <div class="mt-section-bar">
                 <div class="mt-section-heading">
                   ${Art.renderUiIcon('seal', 'mt-inline-svg')}
-                  <span>法医勘验场景板</span>
-                  <span class="mt-section-hint" id="mt-boards-hint">验尸官蜡印是全桌唯一公开线索</span>
+                  <span>法医勘验场景板 · 六室卷宗</span>
+                  <span class="mt-section-hint" id="mt-boards-hint">验尸官蜡印是全桌公开勘验线索</span>
                 </div>
                 <div class="mt-coroner-bar-actions" id="mt-coroner-bar-actions"></div>
               </div>
@@ -218,15 +287,22 @@
               </div>
             </section>
 
+            <!-- Per-Round Pointing & Board Summary Ledger (shown in DISCUSS / FINAL_ACCUSE / REVISE / WITNESS) -->
+            <section class="mt-summary-section hidden" id="mt-summary-section" aria-label="每轮勘验指向汇总表"></section>
+
             <section class="mt-table-section" aria-label="长桌证物陈列">
               <div class="mt-section-bar">
                 <div class="mt-section-heading">
                   ${Art.renderUiIcon('clue', 'mt-inline-svg')}
-                  <span>橡木长桌 · 全员证物陈列</span>
-                  <span class="mt-section-hint" id="mt-table-hint">点击任意卡牌可放大查看详情</span>
+                  <span>橡木证物台 · 全员档案陈列</span>
+                  <span class="mt-section-hint" id="mt-table-hint">点击任意证物翻开详尽档案与私人标记</span>
                 </div>
-                <div class="mt-coroner-plaque" id="mt-coroner-plaque"></div>
+                <div class="mt-table-bar-right">
+                  <div class="mt-quick-mark-bar hidden" id="mt-quick-mark-bar"></div>
+                  <div class="mt-coroner-plaque" id="mt-coroner-plaque"></div>
+                </div>
               </div>
+              <div class="mt-pointer-confirm-bar hidden" id="mt-pointer-confirm-bar"></div>
               <div class="mt-table-grid" id="mt-table-grid"></div>
             </section>
           </div>
@@ -249,7 +325,9 @@
           </section>
 
           <div class="mt-fx-layer" id="mt-fx-layer" aria-live="polite">
+            <div class="mt-spotlight-stage hidden" id="mt-spotlight-stage"></div>
             <div class="mt-accuse-stage hidden" id="mt-accuse-stage"></div>
+            <div class="mt-reveal-stage hidden" id="mt-reveal-stage"></div>
           </div>
 
           <div class="mt-zoom-backdrop hidden" id="mt-zoom-modal" role="dialog" aria-modal="true">
@@ -267,6 +345,8 @@
         roundPill: this.root.querySelector('#mt-round-pill'),
         progressPill: this.root.querySelector('#mt-progress-pill'),
         accuseCountPill: this.root.querySelector('#mt-accuse-count-pill'),
+        audioBtn: this.root.querySelector('#mt-btn-audio-mixer'),
+        audioPopover: this.root.querySelector('#mt-audio-popover'),
         timerPill: this.root.querySelector('#mt-timer-pill'),
         timerText: this.root.querySelector('#mt-timer-text'),
         boardsHint: this.root.querySelector('#mt-boards-hint'),
@@ -276,14 +356,19 @@
         historySection: this.root.querySelector('#mt-history-section'),
         historyCount: this.root.querySelector('#mt-history-count'),
         historyGrid: this.root.querySelector('#mt-history-grid'),
+        summarySection: this.root.querySelector('#mt-summary-section'),
         tableHint: this.root.querySelector('#mt-table-hint'),
+        quickMarkBar: this.root.querySelector('#mt-quick-mark-bar'),
         coronerPlaque: this.root.querySelector('#mt-coroner-plaque'),
+        pointerConfirmBar: this.root.querySelector('#mt-pointer-confirm-bar'),
         tableGrid: this.root.querySelector('#mt-table-grid'),
         idCardBtn: this.root.querySelector('#mt-id-card-btn'),
         idCardInner: this.root.querySelector('#mt-id-card-inner'),
         idFront: this.root.querySelector('#mt-id-front'),
         actionPanel: this.root.querySelector('#mt-action-panel'),
+        spotlightStage: this.root.querySelector('#mt-spotlight-stage'),
         accuseStage: this.root.querySelector('#mt-accuse-stage'),
+        revealStage: this.root.querySelector('#mt-reveal-stage'),
         zoomModal: this.root.querySelector('#mt-zoom-modal'),
         zoomDialog: this.root.querySelector('#mt-zoom-dialog')
       };
@@ -295,7 +380,124 @@
         }
       });
 
+      // Audio mixer popover toggle + click-through protection
+      this.refs.audioBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        MTA?.unlock?.();
+        this.audioMixerOpen = !this.audioMixerOpen;
+        this.renderAudioMixer();
+      });
+      this.refs.audioPopover?.addEventListener('click', (e) => e.stopPropagation());
+      this.refs.shell.addEventListener('click', (e) => {
+        MTA?.unlock?.();
+        if (
+          this.audioMixerOpen &&
+          !e.target.closest('#mt-audio-popover') &&
+          !e.target.closest('#mt-btn-audio-mixer')
+        ) {
+          this.audioMixerOpen = false;
+          this.refs.audioPopover?.classList.add('hidden');
+        }
+      });
+      window.addEventListener('platform:sound-toggle', () => {
+        if (this.visible) this.renderAudioMixer();
+      });
+
       this.shellMounted = true;
+    },
+
+    // ==================== HORROR-NOIR AUDIO MIXER POPOVER ====================
+    renderAudioMixer() {
+      if (!this.refs?.audioPopover || !this.refs?.audioBtn || !MTA) return;
+      const p = MTA.getPrefs();
+      const allMuted = p.platformMuted || (!p.rainEnabled && !p.sfxEnabled && !p.scoreEnabled);
+      this.refs.audioBtn.classList.toggle('is-muted', allMuted);
+      this.refs.audioBtn.classList.toggle('is-open', this.audioMixerOpen);
+      const labelSpan = this.refs.audioBtn.querySelector('span');
+      if (labelSpan) labelSpan.textContent = allMuted ? '声效·静' : '案卷声效';
+
+      if (!this.audioMixerOpen) {
+        this.refs.audioPopover.classList.add('hidden');
+        return;
+      }
+
+      const auditions = [
+        ['rain', '雨夜远雷'],
+        ['paper', '翻档案纸'],
+        ['stamp', '指向印章'],
+        ['piano', '低沉钢琴'],
+        ['heartbeat', '指认心跳'],
+        ['tick', '怀表滴答'],
+        ['strings', '真相弦乐']
+      ];
+
+      this.refs.audioPopover.classList.remove('hidden');
+      this.refs.audioPopover.innerHTML = `
+        <div class="mt-audio-head">
+          <strong>午夜案卷声景</strong>
+          <span class="mt-audio-status">${p.heartbeatMode === 'fast' ? '心跳加速中' : p.pianoActive ? '雨夜钢琴' : '雨夜环境'}</span>
+        </div>
+        ${p.platformMuted ? '<div class="mt-audio-muted-warn">顶部全局「静音」已开启，点击下方或顶部按钮恢复</div>' : ''}
+        <div class="mt-audio-rows">
+          <div class="mt-audio-row">
+            <button type="button" class="mt-audio-toggle ${p.rainEnabled && !p.platformMuted ? 'is-on' : ''}" data-mt-toggle="rainEnabled">雨雷</button>
+            <input type="range" min="0" max="100" value="${Math.round(p.rainVolume * 100)}" data-mt-vol="rainVolume" aria-label="雨声雷声背景音量" />
+            <span class="mt-audio-pct">${Math.round(p.rainVolume * 100)}%</span>
+          </div>
+          <div class="mt-audio-row">
+            <button type="button" class="mt-audio-toggle ${p.sfxEnabled && !p.platformMuted ? 'is-on' : ''}" data-mt-toggle="sfxEnabled">档案</button>
+            <input type="range" min="0" max="100" value="${Math.round(p.sfxVolume * 100)}" data-mt-vol="sfxVolume" aria-label="翻纸印章滴答音量" />
+            <span class="mt-audio-pct">${Math.round(p.sfxVolume * 100)}%</span>
+          </div>
+          <div class="mt-audio-row">
+            <button type="button" class="mt-audio-toggle ${p.scoreEnabled && !p.platformMuted ? 'is-on' : ''}" data-mt-toggle="scoreEnabled">乐章</button>
+            <input type="range" min="0" max="100" value="${Math.round(p.scoreVolume * 100)}" data-mt-vol="scoreVolume" aria-label="钢琴心跳弦乐音量" />
+            <span class="mt-audio-pct">${Math.round(p.scoreVolume * 100)}%</span>
+          </div>
+        </div>
+        <div class="mt-audio-audition">
+          <div class="mt-audio-aud-title">恐怖推理音效逐项试听</div>
+          <div class="mt-audio-aud-grid">
+            ${auditions.map(([id, lbl]) => `<button type="button" class="mt-aud-btn" data-mt-aud="${id}">${lbl}</button>`).join('')}
+          </div>
+        </div>
+      `;
+
+      this.refs.audioPopover.querySelectorAll('[data-mt-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.mtToggle;
+          MTA.unlock();
+          if (p.platformMuted && SFX?.toggle) {
+            SFX.toggle();
+            const topBtn = document.getElementById('btn-sound-toggle');
+            if (topBtn) {
+              topBtn.textContent = '🔊 音效';
+              topBtn.classList.remove('is-muted');
+            }
+            MTA.updatePrefs({ [key]: true });
+          } else {
+            MTA.updatePrefs({ [key]: !MTA.getPrefs()[key] });
+          }
+          MTA.playMarkClick('pending');
+          this.renderAudioMixer();
+        });
+      });
+
+      this.refs.audioPopover.querySelectorAll('[data-mt-vol]').forEach((input) => {
+        input.addEventListener('input', () => {
+          const key = input.dataset.mtVol;
+          const val = Number(input.value) / 100;
+          MTA.updatePrefs({ [key]: val });
+          const pct = input.nextElementSibling;
+          if (pct) pct.textContent = `${Math.round(val * 100)}%`;
+        });
+      });
+
+      this.refs.audioPopover.querySelectorAll('[data-mt-aud]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          MTA.audition(btn.dataset.mtAud);
+        });
+      });
     },
 
     // ==================== IDENTITY CARD 3D FLIP + 10S AUTO-COVER ====================
@@ -312,7 +514,8 @@
     revealIdentityCard() {
       this.idRevealed = true;
       this.idCoverDeadline = Date.now() + AUTO_COVER_MS;
-      SFX.cardFlip();
+      if (MTA) MTA.playPaperFlip();
+      else SFX.cardFlip();
       this.syncIdentityFlipClasses();
       this.startIdAutoCoverTimer();
     },
@@ -322,7 +525,10 @@
       this.idRevealed = false;
       this.idCoverDeadline = 0;
       this.clearIdAutoCover();
-      if (playSound) SFX.cardFlip();
+      if (playSound) {
+        if (MTA) MTA.playPaperFlip();
+        else SFX.cardFlip();
+      }
       this.syncIdentityFlipClasses();
     },
 
@@ -358,31 +564,161 @@
       this.refs.idCardInner.classList.toggle('is-flipped', this.idRevealed);
     },
 
-    // ==================== CARD ZOOM MODAL ====================
-    openZoomModal(card, type, ownerName) {
+    // ==================== ARCHIVE DOSSIER FLIP-OPEN DETAIL MODAL ====================
+    openZoomModal(card, type, ownerId, ownerName) {
       if (!this.refs?.zoomModal || !this.refs?.zoomDialog || !card) return;
-      this.zoomCard = { card, type, ownerName };
-      const typeLabel = type === 'weapon' ? '凶器牌' : '线索牌';
-      this.refs.zoomDialog.innerHTML = `
-        <div class="mt-zoom-card-frame is-${type}">
-          <div class="mt-zoom-head">
-            <span class="mt-zoom-type">${typeLabel}</span>
-            <span class="mt-zoom-owner">${UI.escapeHtml(ownerName || '')} 面前</span>
+      this.zoomCard = { card, type, ownerId, ownerName };
+      this.loadCatalog();
+      this.renderZoomDialog(true);
+      this.refs.zoomModal.classList.remove('hidden');
+      if (MTA) MTA.playPaperFlip();
+      else SFX.cardFlip();
+    },
+
+    renderZoomDialog(animateFlip = false) {
+      if (!this.zoomCard || !this.refs?.zoomDialog) return;
+      const { card, type, ownerId, ownerName } = this.zoomCard;
+      const state = this.host?.getState?.();
+      const mt = state?.midnight;
+      const self = mt?.self || null;
+      const phase = state?.phase;
+      const isWeapon = type === 'weapon';
+      const detail = this.detailByCardId[card.id]?.detail || null;
+      const exhibitCode = `${isWeapon ? 'EX-W' : 'EX-C'}${String(card.id || '').slice(1).padStart(2, '0')}`;
+      const myMark = self?.privateMarks?.[card.id] || null;
+      const cardPointers = (mt?.pointers || []).filter((p) => p.cardId === card.id);
+
+      const canPrivateMark = Boolean(self && self.role !== 'coroner' && state?.status === 'playing');
+      const canCoronerPoint = Boolean(
+        self?.role === 'coroner' &&
+          ['HINT', 'REVISE', 'DISCUSS'].includes(phase) &&
+          (mt?.pointers || []).filter((p) => p.round === mt.round).length < (mt?.maxPointersPerRound || 2) &&
+          !(mt?.pointers || []).some((p) => p.round === mt.round && p.cardId === card.id)
+      );
+      const canFillAccuse = Boolean(
+        (phase === 'DISCUSS' || phase === 'FINAL_ACCUSE') &&
+          self?.canAccuse &&
+          ownerId &&
+          ownerId !== state?.me?.id &&
+          ownerId !== mt?.coronerId
+      );
+
+      const fieldsHtml = detail
+        ? isWeapon
+          ? `
+            <div class="mt-dossier-field"><span>外观特征</span><p>${UI.escapeHtml(detail.appearance)}</p></div>
+            <div class="mt-dossier-field"><span>伤口特征</span><p>${UI.escapeHtml(detail.wound)}</p></div>
+            <div class="mt-dossier-field"><span>可能作案方式</span><p>${UI.escapeHtml(detail.method)}</p></div>
+            <div class="mt-dossier-field"><span>容易留下的痕迹</span><p>${UI.escapeHtml(detail.traces)}</p></div>
+          `
+          : `
+            <div class="mt-dossier-field"><span>现场状态</span><p>${UI.escapeHtml(detail.sceneState)}</p></div>
+            <div class="mt-dossier-field"><span>能证明什么</span><p>${UI.escapeHtml(detail.proves)}</p></div>
+            <div class="mt-dossier-field is-caution"><span>不能单独证明</span><p>${UI.escapeHtml(detail.cannotProve)}</p></div>
+          `
+        : '<div class="mt-dossier-loading">正在调阅验尸房原始卷宗…</div>';
+
+      const markControlsHtml = canPrivateMark
+        ? `
+          <div class="mt-dossier-marks">
+            <span class="mt-dossier-marks-lbl">${Art.renderUiIcon('tag', 'mt-xs-svg')} 私人推理笔记（仅你可见）：</span>
+            <div class="mt-dossier-marks-btns">
+              ${['suspect', 'clear', 'pending']
+                .map((mk) => {
+                  const m = MARK_META[mk];
+                  return `<button type="button" class="mt-mark-pill ${m.cls} ${myMark === mk ? 'is-active' : ''}" data-dossier-mark="${mk}">${m.label}</button>`;
+                })
+                .join('')}
+              ${
+                myMark
+                  ? '<button type="button" class="mt-mark-pill is-mark-clear-btn" data-dossier-mark="none">清除</button>'
+                  : ''
+              }
+            </div>
           </div>
-          <div class="mt-zoom-art">${Art.renderCardIcon(card.id, 'mt-zoom-svg')}</div>
-          <div class="mt-zoom-name">${UI.escapeHtml(card.name)}</div>
-          <div class="mt-zoom-foot">
-            <button type="button" class="mt-btn mt-btn-gold" data-close-zoom>收起证物</button>
+        `
+        : '';
+
+      const pointerTagsHtml =
+        cardPointers.length > 0
+          ? `<div class="mt-dossier-pointed-banner">${Art.renderPointerTackSvg('mt-dossier-tack-svg')}<span>验尸官已在 ${cardPointers.map((p) => `第 ${p.round} 轮`).join('、')}将勘验指向落于此证物</span></div>`
+          : '';
+
+      this.refs.zoomDialog.innerHTML = `
+        <div class="mt-dossier-folder is-${type} ${animateFlip ? 'is-flip-opening' : ''}">
+          <div class="mt-dossier-tab-strip">
+            <span class="mt-dossier-code">${exhibitCode} · ${isWeapon ? '凶器证物卷宗' : '现场线索卷宗'}</span>
+            <span class="mt-dossier-owner">陈列席位：${UI.escapeHtml(ownerName || '长桌')}</span>
+            <button type="button" class="mt-dossier-x" data-close-zoom aria-label="合上卷宗">✕</button>
+          </div>
+          <div class="mt-dossier-body">
+            <div class="mt-dossier-photo-col">
+              <div class="mt-dossier-polaroid is-${type}">
+                <span class="mt-polaroid-clip" aria-hidden="true"></span>
+                <div class="mt-dossier-photo-frame">${Art.renderCardIcon(card.id, 'mt-zoom-svg')}</div>
+                <div class="mt-dossier-photo-caption">
+                  <strong>${UI.escapeHtml(card.name)}</strong>
+                  <small>${exhibitCode}</small>
+                </div>
+              </div>
+              ${pointerTagsHtml}
+            </div>
+            <div class="mt-dossier-text-col">
+              <div class="mt-dossier-title-row">
+                <h3>${UI.escapeHtml(card.name)}</h3>
+                <span class="mt-dossier-kind-stamp is-${type}">${isWeapon ? '凶器档案' : '线索档案'}</span>
+              </div>
+              <div class="mt-dossier-fields">${fieldsHtml}</div>
+            </div>
+          </div>
+          ${markControlsHtml}
+          <div class="mt-dossier-foot">
+            ${
+              canCoronerPoint
+                ? `<button type="button" class="mt-btn mt-btn-crimson" id="mt-dossier-point-btn">${Art.renderUiIcon('pin', 'mt-btn-svg')}<span>将勘验标记指向此${isWeapon ? '凶器' : '线索'}</span></button>`
+                : ''
+            }
+            ${
+              canFillAccuse
+                ? `<button type="button" class="mt-btn mt-btn-gold" id="mt-dossier-accuse-fill">${Art.renderUiIcon('gavel', 'mt-btn-svg')}<span>填入正式指控</span></button>`
+                : ''
+            }
+            <button type="button" class="mt-btn mt-btn-ghost" data-close-zoom>合上卷宗</button>
           </div>
         </div>
       `;
-      this.refs.zoomModal.classList.remove('hidden');
-      SFX.cardFlip();
+
+      this.refs.zoomDialog.querySelectorAll('[data-dossier-mark]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mk = btn.dataset.dossierMark;
+          const nextMark = mk === 'none' || mk === myMark ? null : mk;
+          this.submitPrivateMark(mt.turnId, card.id, nextMark);
+        });
+      });
+
+      this.refs.zoomDialog.querySelector('#mt-dossier-point-btn')?.addEventListener('click', () => {
+        this.closeZoomModal();
+        this.submitPointCard(mt.turnId, card.id);
+      });
+
+      this.refs.zoomDialog.querySelector('#mt-dossier-accuse-fill')?.addEventListener('click', () => {
+        if (this.accuseSuspectId !== ownerId) {
+          this.accuseSuspectId = ownerId;
+          this.accuseWeaponId = null;
+          this.accuseClueId = null;
+        }
+        if (isWeapon) this.accuseWeaponId = card.id;
+        else this.accuseClueId = card.id;
+        MTA?.playMarkClick?.('suspect');
+        this.closeZoomModal();
+        this.render(this.host.getState());
+      });
     },
 
     closeZoomModal() {
       this.zoomCard = null;
       this.refs?.zoomModal?.classList.add('hidden');
+      if (MTA) MTA.playPaperFlip();
     },
 
     // ==================== COUNTDOWN SYNC ====================
@@ -401,11 +737,13 @@
       const remSec = Math.max(0, Math.ceil((this.deadlineAt - nowServer) / 1000));
       this.refs.timerPill.classList.remove('hidden');
       this.refs.timerText.textContent = `${remSec}s`;
+      const isWitness = this.lastPhase === 'WITNESS';
       const urgent = remSec <= 10 && remSec > 0;
-      this.refs.timerPill.classList.toggle('is-urgent', urgent);
-      if (urgent && this.lastTickSec !== remSec) {
+      this.refs.timerPill.classList.toggle('is-urgent', urgent || isWitness);
+      if ((urgent || (isWitness && remSec > 0)) && this.lastTickSec !== remSec) {
         this.lastTickSec = remSec;
-        SFX.tick(remSec <= 5);
+        if (MTA) MTA.playClockTick(remSec <= 5 || isWitness);
+        else SFX.tick(remSec <= 5);
       }
     },
 
@@ -426,7 +764,47 @@
       }
     },
 
-    // ==================== ACCUSATION STAGE OVERLAY ====================
+    // ==================== DRAMATIC STAGE PERFORMANCES ====================
+    // 1. Coroner Pointing Full-Table Darkening + Spotlight + Wax Stamp Slam
+    triggerPointSpotlight(pointer, state) {
+      if (!this.refs?.spotlightStage || !pointer) return;
+      const stage = this.refs.spotlightStage;
+      const ownerPlayer = this.findPlayer(state, pointer.ownerId);
+      const isWeapon = pointer.cardKind === 'weapon';
+      const exhibitCode = `${isWeapon ? 'EX-W' : 'EX-C'}${String(pointer.cardId || '').slice(1).padStart(2, '0')}`;
+
+      if (MTA) MTA.playPointerStamp();
+      else SFX.waxSeal();
+
+      // Also spotlight & scroll the physical card on the table
+      const cardEl = this.refs.tableGrid?.querySelector(`[data-card-id="${pointer.cardId}"]`);
+      if (cardEl) {
+        cardEl.classList.add('is-spotlight-target');
+        this.fxTimers.after(() => cardEl.classList.remove('is-spotlight-target'), 2800);
+      }
+
+      stage.classList.remove('hidden');
+      stage.innerHTML = `
+        <div class="mt-spotlight-cone" aria-hidden="true"></div>
+        <div class="mt-spotlight-dossier is-${pointer.cardKind}">
+          <div class="mt-spotlight-kicker">第 ${pointer.round} 轮 · 验尸官勘验指向</div>
+          <div class="mt-spotlight-polaroid is-${pointer.cardKind}">
+            <div class="mt-spotlight-photo">${Art.renderCardIcon(pointer.cardId, 'mt-spotlight-svg')}</div>
+            <div class="mt-spotlight-stamp-seal">${Art.renderPointerTackSvg('mt-spotlight-tack-svg')}<span>指向</span></div>
+          </div>
+          <div class="mt-spotlight-card-title">【${isWeapon ? '凶器' : '线索'} · ${UI.escapeHtml(pointer.cardName)}】</div>
+          <div class="mt-spotlight-sub">${exhibitCode} · 陈列于「${UI.escapeHtml(ownerPlayer?.nickname || '桌面')}」面前 · 已同步记入卷宗汇总表</div>
+        </div>
+      `;
+
+      this.fxTimers.after(() => {
+        if (!this.refs?.spotlightStage) return;
+        this.refs.spotlightStage.classList.add('hidden');
+        this.refs.spotlightStage.innerHTML = '';
+      }, 2600);
+    },
+
+    // 2. Formal Accusation Verdict Performance
     triggerAccusationStage(correct) {
       if (!this.refs?.accuseStage) return;
       const stage = this.refs.accuseStage;
@@ -439,12 +817,13 @@
           <div class="mt-accuse-note">结果仅公开对错，不披露单项匹配与指控者</div>
         </div>
       `;
-      SFX.auctionGavel();
+      if (MTA) MTA.playAccuseGavel();
+      else SFX.auctionGavel();
 
       this.fxTimers.after(() => {
         if (!this.visible || !this.refs?.accuseStage) return;
-        if (correct) SFX.questSuccess();
-        else SFX.questFail();
+        if (correct) MTA?.playTruthRevealStrings?.(true);
+        else MTA?.playPointerStamp?.();
         stage.innerHTML = `
           <div class="mt-accuse-dossier ${correct ? 'is-correct' : 'is-wrong'}">
             <div class="mt-accuse-kicker">验尸房核验结论</div>
@@ -467,6 +846,61 @@
         this.refs.accuseStage.classList.add('hidden');
         this.refs.accuseStage.innerHTML = '';
       }, 3200);
+    },
+
+    // 3. Truth & Witness Settlement Finale Performance
+    triggerTruthRevealStage(state, mt) {
+      if (!this.refs?.revealStage || !mt?.reveal) return;
+      const reveal = mt.reveal;
+      const invWon = state.winnerTeam === 'investigators';
+      const killerPlayer = this.findPlayer(state, reveal.killerId);
+      const wName = this.findCardName(mt, reveal.truth?.weaponId);
+      const cName = this.findCardName(mt, reveal.truth?.clueId);
+      const witnessPid = Object.entries(reveal.roles || {}).find(([, r]) => r === 'witness')?.[0];
+      const witnessPlayer = witnessPid ? this.findPlayer(state, witnessPid) : null;
+      const guessedPlayer = reveal.witnessGuess ? this.findPlayer(state, reveal.witnessGuess) : null;
+      const guessedRole = reveal.witnessGuess ? reveal.roles?.[reveal.witnessGuess] : null;
+
+      let witnessLine = '';
+      if (reveal.reason === 'witness_found') {
+        witnessLine = `凶手精准指认目击者「${guessedPlayer?.nickname || ''}」，暗影翻盘！`;
+      } else if (reveal.reason === 'witness_missed') {
+        witnessLine = guessedPlayer
+          ? `凶手误指「${guessedPlayer.nickname}（${Art.ROLE_META[guessedRole]?.name || ''}）」，真目击者「${witnessPlayer?.nickname || ''}」逃过一劫！`
+          : `凶手超时未指认，真目击者「${witnessPlayer?.nickname || ''}」全身而退！`;
+      }
+
+      const stage = this.refs.revealStage;
+      stage.classList.remove('hidden');
+      stage.innerHTML = `
+        <div class="mt-reveal-finale-box ${invWon ? 'is-inv-win' : 'is-killer-win'}">
+          <div class="mt-reveal-finale-kicker">午夜结案 · 真相揭晓</div>
+          <h3 class="mt-reveal-finale-title">${invWon ? '迷雾散尽 · 真相阵营胜' : '雨夜吞声 · 暗影阵营胜'}</h3>
+          <div class="mt-reveal-finale-cards">
+            <div class="mt-finale-card is-killer">
+              <span>真凶</span>
+              <div>${Art.renderRoleCrestSvg('killer', 'mt-finale-svg')}</div>
+              <strong>${UI.escapeHtml(killerPlayer?.nickname || '未知')}</strong>
+            </div>
+            <div class="mt-finale-card is-weapon">
+              <span>真实凶器</span>
+              <div>${Art.renderCardIcon(reveal.truth?.weaponId, 'mt-finale-svg')}</div>
+              <strong>${UI.escapeHtml(wName || '—')}</strong>
+            </div>
+            <div class="mt-finale-card is-clue">
+              <span>关键线索</span>
+              <div>${Art.renderCardIcon(reveal.truth?.clueId, 'mt-finale-svg')}</div>
+              <strong>${UI.escapeHtml(cName || '—')}</strong>
+            </div>
+          </div>
+          ${witnessLine ? `<div class="mt-reveal-finale-witness">${UI.escapeHtml(witnessLine)}</div>` : ''}
+        </div>
+      `;
+      this.fxTimers.after(() => {
+        if (!this.refs?.revealStage) return;
+        this.refs.revealStage.classList.add('hidden');
+        this.refs.revealStage.innerHTML = '';
+      }, 3400);
     },
 
     // ==================== REAL-TIME SOCKET EVENTS ====================
@@ -513,20 +947,22 @@
 
     // ==================== HELPERS ====================
     findPlayer(state, playerId) {
-      return (state.players || []).find((p) => p.id === playerId) || null;
+      return (state?.players || []).find((p) => p.id === playerId) || null;
+    },
+
+    findCardInfo(mt, cardId) {
+      if (!mt || !cardId) return null;
+      for (const entry of mt.table || []) {
+        const w = (entry.weapons || []).find((x) => x.id === cardId);
+        if (w) return { card: w, kind: 'weapon', ownerId: entry.playerId };
+        const c = (entry.clues || []).find((x) => x.id === cardId);
+        if (c) return { card: c, kind: 'clue', ownerId: entry.playerId };
+      }
+      return null;
     },
 
     findCardName(mt, cardId) {
-      if (!mt || !cardId) return '';
-      for (const entry of mt.table || []) {
-        for (const w of entry.weapons || []) {
-          if (w.id === cardId) return w.name;
-        }
-        for (const c of entry.clues || []) {
-          if (c.id === cardId) return c.name;
-        }
-      }
-      return cardId;
+      return this.findCardInfo(mt, cardId)?.card?.name || cardId || '';
     },
 
     // ==================== MAIN RENDER ====================
@@ -546,11 +982,11 @@
         this.gameAliveBadge.textContent = `在座 ${seated.length} 人`;
       }
 
-      // Reset local selections on phase change or new turnId
       const nextBoardId = self?.nextBoard?.id || null;
       if (this.lastPhase !== phase) {
         this.reviseOldBoardId = null;
         this.reviseOptionIndex = null;
+        this.pendingPointerCardId = null;
         if (phase !== 'DISCUSS' && phase !== 'FINAL_ACCUSE') {
           this.accuseSuspectId = null;
           this.accuseWeaponId = null;
@@ -562,10 +998,12 @@
           this.truthClueId = null;
           this.activePhrases.clear();
           this.recentSpeeches = [];
+          this.lastPointerSeq = 0;
           this.coverIdentityCard(false);
         }
         if (this.hasSeenState && phase === 'WITNESS') {
-          SFX.daggerDrop();
+          if (MTA) MTA.playDistantThunder();
+          else SFX.daggerDrop();
         }
         this.isBusy = false;
       } else if (this.lastTurnId !== mt.turnId) {
@@ -578,7 +1016,6 @@
         this.lastNextBoardId = nextBoardId;
       }
 
-      // If current accuseSuspectId is no longer valid (e.g. coroner or self), clear it
       if (
         this.accuseSuspectId &&
         (this.accuseSuspectId === state.me?.id || this.accuseSuspectId === mt.coronerId)
@@ -604,7 +1041,24 @@
       });
       if (newlyStamped) {
         this.isBusy = false;
-        SFX.waxSeal();
+        if (MTA) MTA.playPointerStamp();
+        else SFX.waxSeal();
+      }
+
+      // Detect newly pointed evidence card (Coroner pointing spotlight!)
+      const ptrList = mt.pointers || [];
+      const latestPtr = ptrList.length > 0 ? ptrList[ptrList.length - 1] : null;
+      let freshPointer = null;
+      if (!this.hasSeenState) {
+        this.lastPointerSeq = latestPtr ? latestPtr.seq : 0;
+      } else if (latestPtr && latestPtr.seq > this.lastPointerSeq) {
+        this.lastPointerSeq = latestPtr.seq;
+        freshPointer = latestPtr;
+        this.justPointedCardId = latestPtr.cardId;
+        this.pendingPointerCardId = null;
+        this.fxTimers.after(() => {
+          if (this.justPointedCardId === latestPtr.cardId) this.justPointedCardId = null;
+        }, 2800);
       }
 
       // Detect new formal accusation (reconnect-safe)
@@ -615,6 +1069,24 @@
       }
       this.lastAccusationsLen = accList.length;
 
+      // Heartbeat visual vignette state
+      this.refs?.shell?.classList.toggle('is-heartbeat-fast', phase === 'WITNESS');
+      this.refs?.shell?.classList.toggle('is-heartbeat-slow', phase === 'FINAL_ACCUSE');
+
+      // Sync MidnightAudio continuous ambience, low piano, heartbeat & truth reveal strings
+      if (MTA) {
+        MTA.setActive(this.visible);
+        MTA.setPianoMode(phase === 'DISCUSS');
+        MTA.setHeartbeatState(phase === 'WITNESS' ? 'fast' : phase === 'FINAL_ACCUSE' ? 'slow' : 'off');
+        if (phase === 'GAME_OVER' && this.gameoverSoundRound !== state.roundNumber) {
+          this.gameoverSoundRound = state.roundNumber;
+          MTA.playTruthRevealStrings(state.winnerTeam === 'investigators');
+          if (this.hasSeenState && mt.reveal) {
+            this.triggerTruthRevealStage(state, mt);
+          }
+        }
+      }
+
       this.hasSeenState = true;
       this.lastTurnId = mt.turnId;
       this.lastPhase = phase;
@@ -622,10 +1094,22 @@
 
       this.syncCountdown(mt.deadlineAt);
       this.renderStageBanner(state, mt, self, phase);
+      this.renderAudioMixer();
       this.renderBoards(state, mt, self, phase);
+      this.renderRoundSummary(state, mt, self, phase);
       this.renderTable(state, mt, self, phase);
       this.renderIdentityCard(state, mt, self);
       this.renderActionPanel(state, mt, self, phase);
+
+      // Update expanded dossier modal if currently open (e.g., after toggling private mark)
+      if (this.zoomCard && !this.refs.zoomModal.classList.contains('hidden')) {
+        this.renderZoomDialog(false);
+      }
+
+      // Trigger Coroner Pointing Spotlight AFTER table DOM is rendered
+      if (freshPointer) {
+        this.triggerPointSpotlight(freshPointer, state);
+      }
     },
 
     renderStageBanner(state, mt, self, phase) {
@@ -648,8 +1132,11 @@
         },
         HINT: {
           tag: '法医布线索',
-          title: role === 'coroner' ? '验尸官请按序落下蜡封印章' : '验尸官正在布设 6 块场景板',
-          sub: `已完成 ${submitted} / ${required || 6} 块场景板，蜡印位置全桌公开`,
+          title: role === 'coroner' ? '验尸官请按序落印，并可指向证物卡' : '验尸官正在布设 6 块场景板',
+          sub:
+            role === 'coroner'
+              ? `已完成 ${submitted} / ${required || 6} 块场景板；也可直接点选桌上任意凶器或线索卡落章指向`
+              : `已完成 ${submitted} / ${required || 6} 块场景板，蜡印与证物指向全桌公开`,
           progress: `已落印 ${submitted}/${required || 6}`
         },
         DISCUSS: {
@@ -657,8 +1144,8 @@
           title: `第 ${roundNum} 轮讨论与正式指控`,
           sub:
             role === 'coroner'
-              ? '验尸官全程静默旁听，不发言、不发短语；本轮结束后可换板追加线索'
-              : '对照场景板与历史旧板推理真相；每人整局 1 次正式指控，只能指控他人',
+              ? '验尸官禁言静默，但可点选桌上凶器或线索卡落章指向（每轮最多 2 枚）'
+              : '点击任意证物翻阅档案与打私人标记；对照每轮指向汇总表推理并指控',
           progress: `徽章已用 ${submitted}/${required}`
         },
         REVISE: {
@@ -683,12 +1170,12 @@
           tag: '翻盘指认',
           title:
             role === 'killer'
-              ? '案情已破！指认任一目击者即可绝地翻盘'
+              ? '案情已破！指认「目击者」即可绝地翻盘'
               : '案情已破！凶手正在最后指认目击者',
           sub:
             role === 'killer'
-              ? '你有 30 秒从下方指认 1 名非验尸官座位，指中任一目击者即暗影阵营反胜'
-              : '若凶手在 30 秒内识破任一目击者，暗影阵营将反败为胜！',
+              ? '30 秒内仅指中「目击者」方可翻盘，猜「第二目击者」或其他人将判负！'
+              : '心跳加速！凶手仅指中「目击者」（猜第二目击者判负）才能反败为胜',
           progress: `指认进度 ${submitted}/${required || 1}`
         },
         GAME_OVER: {
@@ -718,6 +1205,7 @@
       this.refs.accuseCountPill.textContent = `已指控 ${(mt.accusations || []).length} 次`;
     },
 
+    // ==================== 6 ATMOSPHERIC SCENE BOARDS ====================
     renderBoards(state, mt, self, phase) {
       const boards = mt.boards || [];
       const history = mt.boardHistory || [];
@@ -728,7 +1216,11 @@
       const nextHintBoard = phase === 'HINT' ? boards.find((b) => b.optionIndex === null) : null;
       const nextReviseBoard = isCoroner && phase === 'REVISE' ? self?.nextBoard || null : null;
 
-      // Clear stale selected old board if it became non-replaceable
+      // Determine which boards belong to the current round's focus highlight
+      const roundReplacedIds = new Set(
+        history.filter((h) => h.replacedInRound === mt.round).map((h) => h.replacementId)
+      );
+
       if (
         this.reviseOldBoardId &&
         (this.reviseOldBoardId === 'cause' ||
@@ -738,7 +1230,6 @@
         this.reviseOldBoardId = null;
       }
 
-      // Section header hint & coroner guidance
       if (isCoroner && phase === 'HINT' && nextHintBoard) {
         this.refs.boardsHint.textContent = `请按顺序为「${nextHintBoard.name}」点选 1 项盖下蜡印`;
         this.refs.coronerBarActions.innerHTML = `<span class="mt-coroner-guide-pill">当前待盖章：${UI.escapeHtml(nextHintBoard.name)}</span>`;
@@ -746,11 +1237,10 @@
         this.refs.boardsHint.textContent = `请先点选下方一块可替换的旧板，再在新板落印（还需换 ${remainingRevisions} 块）`;
         this.refs.coronerBarActions.innerHTML = `<span class="mt-coroner-guide-pill">本轮待换板：${remainingRevisions} / ${revisionLimit}</span>`;
       } else {
-        this.refs.boardsHint.textContent = '验尸官蜡印是全桌唯一公开线索；轮间换下的旧板保留在历史区';
+        this.refs.boardsHint.textContent = '六间凶案现场独立配图；当前轮新落印场景高亮标识';
         this.refs.coronerBarActions.innerHTML = '';
       }
 
-      // Coroner REVISE incoming board picker (replaces deprecated finish_revision!)
       if (nextReviseBoard && remainingRevisions > 0) {
         const pickedOld = boards.find((b) => b.id === this.reviseOldBoardId) || null;
         const canConfirmRevise = Boolean(
@@ -805,7 +1295,7 @@
         this.refs.reviseNextBox.querySelectorAll('[data-revise-opt]').forEach((btn) => {
           btn.addEventListener('click', () => {
             this.reviseOptionIndex = Number(btn.dataset.reviseOpt);
-            SFX.voteCast();
+            MTA?.playMarkClick?.('pending');
             this.render(this.host.getState());
           });
         });
@@ -825,14 +1315,19 @@
         this.refs.reviseNextBox.innerHTML = '';
       }
 
-      // Render 6 active boards
       const now = Date.now();
       this.refs.boardsGrid.innerHTML = boards
         .map((board, idx) => {
+          const roomMeta = Art.SCENE_ROOMS[idx] || Art.SCENE_ROOMS[0];
           const placed = board.optionIndex !== null && board.optionIndex !== undefined;
           const isNextHint = Boolean(isCoroner && phase === 'HINT' && nextHintBoard?.id === board.id);
           const isCauseLocked = board.id === 'cause';
           const wasChanged = changedIds.has(board.id);
+          const isCurrentRoundFocus =
+            isNextHint ||
+            wasChanged ||
+            (mt.round > 1 && roundReplacedIds.has(board.id)) ||
+            (mt.round === 1 && placed && phase === 'DISCUSS' && idx === 0);
           const isReplaceable = Boolean(
             nextReviseBoard && remainingRevisions > 0 && !isCauseLocked && !wasChanged
           );
@@ -840,27 +1335,35 @@
           const isSlamming = (this.justStampedBoards.get(board.id) || 0) > now;
 
           let headerBadge = '';
-          if (isNextHint) headerBadge = '<span class="mt-board-badge is-next">请盖章</span>';
-          else if (wasChanged) headerBadge = '<span class="mt-board-badge is-changed">本轮新换</span>';
-          else if (isPickedForReplace) headerBadge = '<span class="mt-board-badge is-replace-picked">待换下</span>';
-          else if (isCoroner && phase === 'REVISE' && isCauseLocked) {
+          if (isNextHint) headerBadge = '<span class="mt-board-badge is-next">请落印</span>';
+          else if (wasChanged || (mt.round > 1 && roundReplacedIds.has(board.id))) {
+            headerBadge = `<span class="mt-board-badge is-changed">第${mt.round}轮焦点</span>`;
+          } else if (isPickedForReplace) {
+            headerBadge = '<span class="mt-board-badge is-replace-picked">待换下</span>';
+          } else if (isCoroner && phase === 'REVISE' && isCauseLocked) {
             headerBadge = `<span class="mt-board-badge is-locked">${Art.renderUiIcon('lock', 'mt-xs-svg')} 固定</span>`;
           } else if (isReplaceable) {
             headerBadge = '<span class="mt-board-badge is-replaceable">点选换下</span>';
+          } else if (isCurrentRoundFocus) {
+            headerBadge = '<span class="mt-board-badge is-round-focus">本轮焦点</span>';
           }
 
           return `
-            <article class="mt-board-card ${placed ? 'is-placed' : 'is-unplaced'} ${
+            <article class="mt-board-card is-room-${roomMeta.id} ${placed ? 'is-placed' : 'is-unplaced'} ${
               isNextHint ? 'is-coroner-active' : ''
-            } ${isReplaceable ? 'is-coroner-revisable' : ''} ${
-              isPickedForReplace ? 'is-replace-selected' : ''
-            } ${wasChanged ? 'is-revised' : ''}" data-board-id="${board.id}" ${
+            } ${isCurrentRoundFocus ? 'is-current-round' : ''} ${
+              isReplaceable ? 'is-coroner-revisable' : ''
+            } ${isPickedForReplace ? 'is-replace-selected' : ''} ${wasChanged ? 'is-revised' : ''}" data-board-id="${board.id}" ${
               isReplaceable ? 'role="button" tabindex="0"' : ''
             }>
+              <div class="mt-board-scene-bg" aria-hidden="true">
+                ${Art.renderSceneBackdrop(idx, 'mt-scene-bg-svg')}
+                <div class="mt-board-scene-scrim"></div>
+              </div>
               <div class="mt-board-tack left" aria-hidden="true"></div>
               <div class="mt-board-tack right" aria-hidden="true"></div>
               <header class="mt-board-header">
-                <span class="mt-board-num">0${idx + 1}</span>
+                <span class="mt-board-room-tag">${roomMeta.name}</span>
                 <span class="mt-board-emblem">${Art.renderBoardIcon(board.id)}</span>
                 <h3 class="mt-board-title">${UI.escapeHtml(board.name)}</h3>
                 ${headerBadge}
@@ -901,7 +1404,6 @@
         })
         .join('');
 
-      // Bind HINT option stamps
       this.refs.boardsGrid.querySelectorAll('.mt-board-opt.is-clickable').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -909,11 +1411,10 @@
         });
       });
 
-      // Bind REVISE old-board selection
       this.refs.boardsGrid.querySelectorAll('.mt-board-card.is-coroner-revisable').forEach((cardEl) => {
         const pick = () => {
           this.reviseOldBoardId = cardEl.dataset.boardId;
-          SFX.voteCast();
+          MTA?.playMarkClick?.('pending');
           this.render(this.host.getState());
         };
         cardEl.addEventListener('click', pick);
@@ -925,7 +1426,6 @@
         });
       });
 
-      // Render Board History (replaced old boards with original wax seals preserved!)
       if (history.length > 0) {
         this.refs.historySection.classList.remove('hidden');
         this.refs.historyCount.textContent = `共 ${history.length} 块旧板`;
@@ -968,6 +1468,131 @@
       }
     },
 
+    // ==================== PER-ROUND POINTING & CLUE SUMMARY LEDGER ====================
+    renderRoundSummary(state, mt, self, phase) {
+      const box = this.refs?.summarySection;
+      if (!box) return;
+      const show = ['DISCUSS', 'REVISE', 'FINAL_ACCUSE', 'WITNESS', 'GAME_OVER'].includes(phase);
+      if (!show) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+
+      const pointers = mt.pointers || [];
+      const history = mt.boardHistory || [];
+      const activeBoards = mt.boards || [];
+      const maxRound = Math.max(mt.round || 1, ...pointers.map((p) => p.round || 1));
+
+      // Personal private mark tally (strictly from own self.privateMarks)
+      const myMarks = self?.privateMarks || {};
+      const markCounts = { suspect: 0, clear: 0, pending: 0 };
+      Object.values(myMarks).forEach((m) => {
+        if (markCounts[m] !== undefined) markCounts[m]++;
+      });
+
+      const roundsRows = [];
+      for (let r = 1; r <= maxRound; r++) {
+        const rPtrs = pointers.filter((p) => p.round === r);
+        const rSwaps = history.filter((h) => h.replacedInRound === r);
+        const rAddedIds = new Set(rSwaps.map((h) => h.replacementId));
+        const rClues =
+          r === 1
+            ? activeBoards
+                .filter((b) => b.optionIndex !== null && !history.some((h) => h.replacementId === b.id))
+                .concat(history.filter((h) => h.replacedInRound === 2))
+                .slice(0, 6)
+            : activeBoards
+                .filter((b) => rAddedIds.has(b.id))
+                .concat(history.filter((h) => rAddedIds.has(h.id)));
+
+        const ptrChips =
+          rPtrs.length > 0
+            ? rPtrs
+                .map((p) => {
+                  const owner = this.findPlayer(state, p.ownerId);
+                  return `
+                    <button type="button" class="mt-summary-ptr-chip is-${p.cardKind}" data-summary-card="${p.cardId}">
+                      ${Art.renderUiIcon('pin', 'mt-xs-svg')}
+                      <span>${p.cardKind === 'weapon' ? '凶器' : '线索'}·${UI.escapeHtml(p.cardName)}</span>
+                      <em>(${UI.escapeHtml(owner?.nickname || '')})</em>
+                    </button>
+                  `;
+                })
+                .join('')
+            : '<span class="mt-summary-empty">本轮尚无证物指向标记</span>';
+
+        const boardSummaryText =
+          rClues.length > 0
+            ? rClues
+                .filter((b) => b.optionIndex !== null && b.optionIndex !== undefined)
+                .map((b) => `${b.name}:${b.options?.[b.optionIndex] || ''}`)
+                .join(' · ')
+            : '待验尸官补充';
+
+        roundsRows.push(`
+          <div class="mt-summary-row ${r === mt.round ? 'is-current' : ''}">
+            <div class="mt-summary-round-col">第 ${r} 轮</div>
+            <div class="mt-summary-ptrs-col">${ptrChips}</div>
+            <div class="mt-summary-boards-col" title="${UI.escapeHtml(boardSummaryText)}">${UI.escapeHtml(boardSummaryText)}</div>
+          </div>
+        `);
+      }
+
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div class="mt-summary-card">
+          <div class="mt-summary-head">
+            <div class="mt-section-heading">
+              ${Art.renderUiIcon('ledger', 'mt-inline-svg')}
+              <span>每轮勘验指向汇总表</span>
+              <span class="mt-section-hint">点击指向词条可直接翻阅证物档案</span>
+            </div>
+            <div class="mt-summary-head-right">
+              ${
+                self && self.role !== 'coroner'
+                  ? `<span class="mt-my-notes-tally">私人笔记：<b>疑 ${markCounts.suspect}</b> · <b>排 ${markCounts.clear}</b> · <b>待 ${markCounts.pending}</b></span>`
+                  : ''
+              }
+              <button type="button" class="mt-summary-toggle-btn" id="mt-btn-toggle-summary">${
+                this.summaryCollapsed ? '展开汇总 ▾' : '收起 ▴'
+              }</button>
+            </div>
+          </div>
+          ${
+            this.summaryCollapsed
+              ? ''
+              : `
+                <div class="mt-summary-table">
+                  <div class="mt-summary-row is-head">
+                    <div class="mt-summary-round-col">轮次</div>
+                    <div class="mt-summary-ptrs-col">验尸官指向证物（凶器 / 线索）</div>
+                    <div class="mt-summary-boards-col">当轮场景板提示</div>
+                  </div>
+                  ${roundsRows.join('')}
+                </div>
+              `
+          }
+        </div>
+      `;
+
+      box.querySelector('#mt-btn-toggle-summary')?.addEventListener('click', () => {
+        this.summaryCollapsed = !this.summaryCollapsed;
+        MTA?.playPaperFlip?.();
+        this.render(this.host.getState());
+      });
+
+      box.querySelectorAll('[data-summary-card]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const info = this.findCardInfo(mt, btn.dataset.summaryCard);
+          if (!info) return;
+          const owner = this.findPlayer(state, info.ownerId);
+          this.openZoomModal(info.card, info.kind, info.ownerId, owner?.nickname || '');
+        });
+      });
+    },
+
+    // ==================== OAK EVIDENCE TABLE (PHOTOS, POINTERS & PRIVATE MARKS) ====================
     renderTable(state, mt, self, phase) {
       const coroner = this.findPlayer(state, mt.coronerId);
       const isMeCoroner = state.me?.id === mt.coronerId;
@@ -976,12 +1601,99 @@
       const isAccusePhase = phase === 'DISCUSS' || phase === 'FINAL_ACCUSE';
       const isKillerTruthPick = phase === 'TRUTH' && self?.role === 'killer';
       const isAccusePick = isAccusePhase && Boolean(self?.canAccuse);
+      const isCoronerPointPhase = isMeCoroner && ['HINT', 'REVISE', 'DISCUSS'].includes(phase);
       const isReveal = phase === 'GAME_OVER' && mt.reveal;
       const privateTruth = self?.truth || null;
       const privateKillerId = self?.killerId || null;
       const privateAccompliceId = self?.accompliceId || null;
+      const myPrivateMarks = self?.privateMarks || {};
 
-      // Coroner plaque (with host kick & bot takeover support + non-selectable notice in accusation)
+      const allPointers = mt.pointers || [];
+      const roundPointers = allPointers.filter((p) => p.round === mt.round);
+      const maxPtrs = mt.maxPointersPerRound || 2;
+      const remPointers = Math.max(0, maxPtrs - roundPointers.length);
+
+      const pointersByCard = new Map();
+      allPointers.forEach((p) => {
+        if (!pointersByCard.has(p.cardId)) pointersByCard.set(p.cardId, []);
+        pointersByCard.get(p.cardId).push(p);
+      });
+
+      // Clear stale pending pointer if already pointed or out of budget
+      if (
+        this.pendingPointerCardId &&
+        (!isCoronerPointPhase ||
+          remPointers <= 0 ||
+          roundPointers.some((p) => p.cardId === this.pendingPointerCardId))
+      ) {
+        this.pendingPointerCardId = null;
+      }
+
+      // Quick private-mark mode switch for non-coroner seated players
+      if (self && !isMeCoroner && isPlaying && !isKillerTruthPick) {
+        this.refs.quickMarkBar.classList.remove('hidden');
+        this.refs.quickMarkBar.innerHTML = `
+          <button type="button" class="mt-mode-pill ${this.quickMarkMode ? 'is-on' : ''}" id="mt-btn-quick-mark" title="开启后点击证物卡可快速循环切换：怀疑 → 排除 → 待定 → 清除（仅自己可见）">
+            ${Art.renderUiIcon('tag', 'mt-xs-svg')}
+            <span>${this.quickMarkMode ? '快捷私人标记：开（点击切换）' : '快捷私人标记：关（点卡看档案）'}</span>
+          </button>
+        `;
+        this.refs.quickMarkBar.querySelector('#mt-btn-quick-mark')?.addEventListener('click', () => {
+          this.quickMarkMode = !this.quickMarkMode;
+          MTA?.playMarkClick?.('pending');
+          this.render(this.host.getState());
+        });
+      } else {
+        this.refs.quickMarkBar.classList.add('hidden');
+        this.refs.quickMarkBar.innerHTML = '';
+      }
+
+      // Coroner unified weapon/clue card pointing confirm bar
+      if (isCoronerPointPhase) {
+        const pendingInfo = this.pendingPointerCardId ? this.findCardInfo(mt, this.pendingPointerCardId) : null;
+        const pendingOwner = pendingInfo ? this.findPlayer(state, pendingInfo.ownerId) : null;
+        this.refs.pointerConfirmBar.classList.remove('hidden');
+        this.refs.pointerConfirmBar.innerHTML = pendingInfo
+          ? `
+            <div class="mt-ptr-bar-inner is-ready">
+              <div class="mt-ptr-bar-copy">
+                ${Art.renderPointerTackSvg('mt-ptr-mini-tack')}
+                <span>已高亮选中【<strong>${pendingInfo.kind === 'weapon' ? '凶器' : '线索'} · ${UI.escapeHtml(pendingInfo.card.name)}</strong>】（${UI.escapeHtml(pendingOwner?.nickname || '')} 面前）</span>
+              </div>
+              <div class="mt-ptr-bar-btns">
+                <button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" id="mt-btn-cancel-point">取消</button>
+                <button type="button" class="mt-btn mt-btn-crimson mt-btn-sm" id="mt-btn-confirm-point" ${this.isBusy ? 'disabled' : ''}>
+                  ${Art.renderUiIcon('pin', 'mt-btn-svg')}
+                  <span>确认落章指向（本轮剩 ${remPointers} 次）</span>
+                </button>
+              </div>
+            </div>
+          `
+          : `
+            <div class="mt-ptr-bar-inner">
+              <div class="mt-ptr-bar-copy">
+                ${Art.renderUiIcon('pin', 'mt-inline-svg')}
+                <span><strong>验尸官证物指向（凶器与线索同等适用）</strong>：${
+                  remPointers > 0
+                    ? `点选下方任意一张凶器卡或线索卡高亮并确认，聚光灯与印章将全桌同步演出（第 ${mt.round} 轮剩余 ${remPointers}/${maxPtrs} 次）`
+                    : `第 ${mt.round} 轮 2 次证物指向已用完，下轮将刷新`
+                }</span>
+              </div>
+            </div>
+          `;
+        this.refs.pointerConfirmBar.querySelector('#mt-btn-cancel-point')?.addEventListener('click', () => {
+          this.pendingPointerCardId = null;
+          this.render(this.host.getState());
+        });
+        this.refs.pointerConfirmBar.querySelector('#mt-btn-confirm-point')?.addEventListener('click', () => {
+          if (this.pendingPointerCardId) this.submitPointCard(mt.turnId, this.pendingPointerCardId);
+        });
+      } else {
+        this.refs.pointerConfirmBar.classList.add('hidden');
+        this.refs.pointerConfirmBar.innerHTML = '';
+      }
+
+      // Coroner plaque
       if (coroner) {
         const coronerTakeover = UI.isBotTakeover(coroner);
         const canKickCoroner = isHost && isPlaying && !coroner.isBot && !isMeCoroner;
@@ -1010,10 +1722,12 @@
 
       if (isKillerTruthPick) {
         this.refs.tableHint.textContent = '仅你可见：点选自己面前的 1 件凶器 + 1 条线索锁定真相';
-      } else if (isAccusePick) {
-        this.refs.tableHint.textContent = '点选其他嫌疑人面前的凶器与线索可快速填入指控；点放大镜查看任意卡牌';
+      } else if (isCoronerPointPhase && remPointers > 0) {
+        this.refs.tableHint.textContent = '验尸官可直接点选任意凶器或线索卡高亮并确认指向；点放大镜查阅详情';
+      } else if (this.quickMarkMode) {
+        this.refs.tableHint.textContent = '快捷私人标记模式：点任意证物循环标记「怀疑 → 排除 → 待定 → 清除」（仅自己可见）';
       } else {
-        this.refs.tableHint.textContent = '点击任意卡牌可放大查看详情；所有非验尸官座位外观与徽章保持一致';
+        this.refs.tableHint.textContent = '点击任意证物翻开详尽档案并打私人标记；全员座位外观保密一致';
       }
 
       const nowMs = Date.now();
@@ -1040,10 +1754,17 @@
 
           const renderCardTile = (card, kind) => {
             const isWeapon = kind === 'weapon';
+            const exhibitCode = `${isWeapon ? 'W' : 'C'}${String(card.id || '').slice(1).padStart(2, '0')}`;
             const pickedForTruth =
               isMyTruthZone && (isWeapon ? this.truthWeaponId === card.id : this.truthClueId === card.id);
             const pickedForAccuse =
               isAccuseSuspect && (isWeapon ? this.accuseWeaponId === card.id : this.accuseClueId === card.id);
+            const isPendingPointer = isCoronerPointPhase && this.pendingPointerCardId === card.id;
+            const ptrHits = pointersByCard.get(card.id) || [];
+            const isPointed = ptrHits.length > 0;
+            const latestCardPtr = isPointed ? ptrHits[ptrHits.length - 1] : null;
+            const myMarkKey = myPrivateMarks[card.id] || null;
+            const myMarkMeta = myMarkKey ? MARK_META[myMarkKey] : null;
             const isKnownTruth =
               (!isReveal &&
                 privateKillerId === entry.playerId &&
@@ -1053,14 +1774,20 @@
                 mt.reveal.truth &&
                 (isWeapon ? mt.reveal.truth.weaponId === card.id : mt.reveal.truth.clueId === card.id));
 
-            const pickable = isMyTruthZone || (isAccusePick && !isMe);
+            const pickable =
+              isMyTruthZone ||
+              (isCoronerPointPhase && remPointers > 0 && !roundPointers.some((p) => p.cardId === card.id)) ||
+              this.quickMarkMode;
+
             return `
               <div
                 class="mt-evidence-card is-${kind} ${pickable ? 'is-pickable' : ''} ${
                   pickedForTruth ? 'is-truth-selected' : ''
                 } ${pickedForAccuse ? 'is-accuse-selected' : ''} ${
-                  isKnownTruth ? 'is-known-truth' : ''
-                }"
+                  isPendingPointer ? 'is-pointer-pending' : ''
+                } ${isPointed ? 'is-coroner-pointed' : ''} ${
+                  this.justPointedCardId === card.id ? 'is-spotlight-target' : ''
+                } ${myMarkMeta ? myMarkMeta.cls : ''} ${isKnownTruth ? 'is-known-truth' : ''}"
                 data-player-id="${entry.playerId}"
                 data-card-id="${card.id}"
                 data-card-kind="${kind}"
@@ -1069,24 +1796,34 @@
                 role="button"
                 tabindex="0"
               >
+                <span class="mt-photo-tag-code">${exhibitCode}</span>
                 <div class="mt-card-art-box">${Art.renderCardIcon(card.id)}</div>
                 <div class="mt-card-title">${UI.escapeHtml(card.name)}</div>
+                ${
+                  isPointed
+                    ? `<span class="mt-pointed-pin" title="验尸官第 ${latestCardPtr.round} 轮勘验指向">${Art.renderPointerTackSvg('mt-pin-xs')}<span>R${latestCardPtr.round}指向</span></span>`
+                    : ''
+                }
+                ${
+                  myMarkMeta
+                    ? `<span class="mt-private-mark-tag ${myMarkMeta.cls}" title="私人标记（仅你可见）：${myMarkMeta.label}">${myMarkMeta.label}</span>`
+                    : ''
+                }
                 ${isKnownTruth ? '<span class="mt-truth-pin">真相</span>' : ''}
                 ${pickedForTruth ? '<span class="mt-pick-pin">已选</span>' : ''}
                 ${pickedForAccuse ? '<span class="mt-accuse-pin">指控</span>' : ''}
+                ${isPendingPointer ? '<span class="mt-pending-ptr-pin">待指向</span>' : ''}
                 <button
                   type="button"
                   class="mt-card-zoom-btn"
                   data-zoom-card="${card.id}"
-                  title="放大查看"
-                  aria-label="放大查看 ${UI.escapeHtml(card.name)}"
+                  title="翻开证物详尽档案"
+                  aria-label="翻开 ${UI.escapeHtml(card.name)} 详细档案"
                 >${Art.renderUiIcon('zoom', 'mt-zoom-mini-svg')}</button>
               </div>
             `;
           };
 
-          // Uniform accusation badge shown identically on ALL non-coroner seats during active play
-          // (NEVER reflects whether seat has accused, passed, or holds any particular role!)
           const uniformBadge = isPlaying
             ? `<span class="mt-uniform-badge" title="全员统一的指控徽章标识（不透露剩余与否）">${Art.renderUiIcon('badge', 'mt-xs-svg')}<span>徽章</span></span>`
             : '';
@@ -1159,7 +1896,6 @@
         })
         .join('');
 
-      // Bind host kick buttons inside seats
       this.refs.tableGrid.querySelectorAll('[data-kick-player]').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -1167,7 +1903,6 @@
         });
       });
 
-      // Bind card interactions
       this.refs.tableGrid.querySelectorAll('.mt-evidence-card').forEach((cardEl) => {
         const activate = (e) => {
           const cardObj = { id: cardEl.dataset.cardId, name: cardEl.dataset.cardName };
@@ -1177,7 +1912,7 @@
 
           if (e.target?.closest?.('.mt-card-zoom-btn')) {
             e.stopPropagation();
-            this.openZoomModal(cardObj, kind, ownerName);
+            this.openZoomModal(cardObj, kind, ownerId, ownerName);
             return;
           }
 
@@ -1185,27 +1920,29 @@
           if (isKillerTruthPick && ownerId === state.me?.id) {
             if (kind === 'weapon') this.truthWeaponId = cardObj.id;
             else this.truthClueId = cardObj.id;
-            SFX.voteCast();
+            MTA?.playMarkClick?.('suspect');
             this.render(this.host.getState());
             return;
           }
 
-          // Direct accusation selection on OTHER non-coroner seats during DISCUSS / FINAL_ACCUSE
-          if (isAccusePick && ownerId !== state.me?.id && ownerId !== mt.coronerId) {
-            if (this.accuseSuspectId !== ownerId) {
-              this.accuseSuspectId = ownerId;
-              this.accuseWeaponId = null;
-              this.accuseClueId = null;
-            }
-            if (kind === 'weapon') this.accuseWeaponId = cardObj.id;
-            else this.accuseClueId = cardObj.id;
-            SFX.voteCast();
+          // Coroner unified pointing selection (BOTH weapons & clues!)
+          if (isCoronerPointPhase && remPointers > 0 && !roundPointers.some((p) => p.cardId === cardObj.id)) {
+            this.pendingPointerCardId = this.pendingPointerCardId === cardObj.id ? null : cardObj.id;
+            MTA?.playMarkClick?.('pending');
             this.render(this.host.getState());
             return;
           }
 
-          // Default (including own cards during discussion): enlarge card for clear reading
-          this.openZoomModal(cardObj, kind, ownerName);
+          // Quick private mark cycling mode for non-coroner seated players
+          if (this.quickMarkMode && self && !isMeCoroner && isPlaying) {
+            const cur = myPrivateMarks[cardObj.id] || null;
+            const nextIdx = (MARK_CYCLE.indexOf(cur) + 1) % MARK_CYCLE.length;
+            this.submitPrivateMark(mt.turnId, cardObj.id, MARK_CYCLE[nextIdx]);
+            return;
+          }
+
+          // Default: flip open the full forensic dossier modal (which also offers Private Marks & Fill Accusation!)
+          this.openZoomModal(cardObj, kind, ownerId, ownerName);
         };
 
         cardEl.addEventListener('click', activate);
@@ -1221,9 +1958,7 @@
     renderIdentityCard(state, mt, self) {
       if (!self) {
         this.refs.idCardBtn.disabled = true;
-        this.refs.idFront.innerHTML = `
-          <div class="mt-id-spectator">观战席位 · 仅可浏览公开桌面</div>
-        `;
+        this.refs.idFront.innerHTML = `<div class="mt-id-spectator">观战席位 · 仅可浏览公开桌面</div>`;
         return;
       }
 
@@ -1234,7 +1969,6 @@
       const weaponName = self.truth?.weaponId ? this.findCardName(mt, self.truth.weaponId) : '';
       const clueName = self.truth?.clueId ? this.findCardName(mt, self.truth.clueId) : '';
 
-      // Strictly prefer server-sent roleText when present (e.g. second_witness 5p vs 6p+ copy)
       const ruleText = self.roleText || meta.summary;
 
       let intelHtml = '';
@@ -1295,7 +2029,6 @@
         return;
       }
 
-      // 1. TRUTH phase
       if (phase === 'TRUTH') {
         if (self.role === 'killer') {
           const wName = this.truthWeaponId ? this.findCardName(mt, this.truthWeaponId) : '未选择';
@@ -1324,7 +2057,7 @@
               ${Art.renderUiIcon('lantern', 'mt-panel-svg')}
               <div>
                 <strong>凶手正在暗中选定凶器与线索</strong>
-                <p>已提交进度：${mt.submittedCount || 0} / ${mt.requiredCount || 1}。你可以先翻开左下角卷宗查看自己的身份。</p>
+                <p>已提交进度：${mt.submittedCount || 0} / ${mt.requiredCount || 1}。你可以先翻开左下角卷宗查看身份，或点击桌上证物预先浏览档案。</p>
               </div>
             </div>
           `;
@@ -1332,7 +2065,6 @@
         return;
       }
 
-      // 2. HINT / REVISE phase
       if (phase === 'HINT' || phase === 'REVISE') {
         const isCoroner = self.role === 'coroner';
         const nextBoard = (mt.boards || []).find((b) => b.optionIndex === null);
@@ -1344,7 +2076,7 @@
               <strong>${
                 isCoroner
                   ? phase === 'HINT'
-                    ? `请点击上方「${nextBoard ? nextBoard.name : ''}」场景板盖下蜡印`
+                    ? `请点击上方「${nextBoard ? nextBoard.name : ''}」场景板盖下蜡印（亦可在桌面指向证物卡）`
                     : `请在上方选择 1 块旧板替换为「${self.nextBoard?.name || '新板'}」并落印（还需换 ${remRev} 块）`
                   : phase === 'HINT'
                     ? `验尸官正在逐一勘验 6 块场景板（${mt.submittedCount || 0} / ${mt.requiredCount || 6}）…`
@@ -1352,8 +2084,8 @@
               }</strong>
               <p>${
                 isCoroner
-                  ? '可随时翻开左下角身份卷宗核对真相；全程请勿语音或文字提示。'
-                  : '仔细观察场景板蜡印与历史旧板记录，它们是破案的唯一公开线索。'
+                  ? '凶器与线索卡采用同一套点选高亮确认指向交互；可随时翻看左下角身份卷宗核对真相。'
+                  : '可趁此时点击桌上任意凶器或线索卡翻开详细档案并打上私人笔记（仅自己可见）。'
               }</p>
             </div>
           </div>
@@ -1361,21 +2093,21 @@
         return;
       }
 
-      // 3. DISCUSS & FINAL_ACCUSE phases
       if (phase === 'DISCUSS' || phase === 'FINAL_ACCUSE') {
-        // Coroner NEVER sees phrases, chat input, or accusation controls
         if (self.role === 'coroner') {
+          const roundPtrs = (mt.pointers || []).filter((p) => p.round === mt.round).length;
+          const maxPtrs = mt.maxPointersPerRound || 2;
           panel.innerHTML = `
             <div class="mt-panel-notice is-coroner-mute">
               ${Art.renderUiIcon('mute', 'mt-panel-svg')}
               <div>
                 <strong>${
-                  phase === 'FINAL_ACCUSE' ? '最终指控 · 验尸官静默旁听中' : '验尸官静默旁听中'
+                  phase === 'FINAL_ACCUSE' ? '最终指控 · 验尸官静默旁听中' : '验尸官静默旁听 · 可落章指向证物'
                 }</strong>
                 <p>${
                   phase === 'FINAL_ACCUSE'
-                    ? `当前全桌进度：${mt.submittedCount || 0} / ${mt.requiredCount || 0}，验尸官仅在布线索与换板阶段放置指示物。`
-                    : '讨论阶段你不能发言、指控或发送快捷短语；本轮讨论结束后可更换场景板追加提示。'
+                    ? `当前全桌进度：${mt.submittedCount || 0} / ${mt.requiredCount || 0}，验尸官不发言不指控。`
+                    : `讨论阶段你不能发言或发短语，但可点选桌上凶器/线索卡高亮确认指向（本轮已用 ${roundPtrs}/${maxPtrs} 次）。`
                 }</p>
               </div>
             </div>
@@ -1468,7 +2200,7 @@
               </div>
             `
             : self.canAccuse
-              ? `<div class="mt-accuse-guide-line">步骤：点选嫌疑人 → 选其 1 件凶器 → 选其 1 条线索 → 确认指控（也可直接点桌上他人卡牌）</div>`
+              ? `<div class="mt-accuse-guide-line">步骤：点选嫌疑人 → 选其 1 件凶器 → 选其 1 条线索 → 确认指控（也可在证物展开档案中一键「填入正式指控」）</div>`
               : '';
 
         const accuseSectionHtml = `
@@ -1562,7 +2294,7 @@
                 </div>
               </div>
             `
-            : `<div class="mt-final-note">最终指控阶段仅可发起正式指控或选择放弃（倒计时结束未提交将自动放弃）。</div>`;
+            : `<div class="mt-final-note">最终指控阶段心跳加剧：请尽快完成正式指控或放弃（超时自动放弃）。</div>`;
 
         panel.innerHTML = `
           <div class="mt-discuss-dock">
@@ -1579,21 +2311,21 @@
               this.accuseWeaponId = null;
               this.accuseClueId = null;
             }
-            SFX.voteCast();
+            MTA?.playMarkClick?.('suspect');
             this.render(this.host.getState());
           });
         });
         panel.querySelectorAll('[data-pick-weapon]').forEach((btn) => {
           btn.addEventListener('click', () => {
             this.accuseWeaponId = btn.dataset.pickWeapon;
-            SFX.voteCast();
+            MTA?.playMarkClick?.('suspect');
             this.render(this.host.getState());
           });
         });
         panel.querySelectorAll('[data-pick-clue]').forEach((btn) => {
           btn.addEventListener('click', () => {
             this.accuseClueId = btn.dataset.pickClue;
-            SFX.voteCast();
+            MTA?.playMarkClick?.('suspect');
             this.render(this.host.getState());
           });
         });
@@ -1617,14 +2349,13 @@
         return;
       }
 
-      // 4. WITNESS counter-attack phase
       if (phase === 'WITNESS') {
         if (self.role === 'killer') {
           const candidates = (mt.table || []).filter((e) => e.playerId !== state.me?.id);
           panel.innerHTML = `
             <div class="mt-witness-dock">
               <div class="mt-witness-head">
-                <strong>案情已被调查员识破！指认任一「目击者」即可反败为胜：</strong>
+                <strong>案情已被识破！仅指中「目击者」方可翻盘（猜第二目击者判负）：</strong>
               </div>
               <div class="mt-witness-targets">
                 ${candidates
@@ -1649,7 +2380,7 @@
           panel.querySelectorAll('.mt-witness-pick-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
               this.witnessTargetId = btn.dataset.witnessId;
-              SFX.voteCast();
+              MTA?.playMarkClick?.('suspect');
               this.render(this.host.getState());
             });
           });
@@ -1662,7 +2393,7 @@
               ${Art.renderUiIcon('eye', 'mt-panel-svg')}
               <div>
                 <strong>案情告破！凶手正在最后指认目击者…</strong>
-                <p>若凶手在 30 秒内指中任一目击者，暗影阵营将反败为胜！</p>
+                <p>凶手必须在 30 秒内精准指认「目击者」才能反败为胜（猜中第二目击者或其他人则调查员方胜）！</p>
               </div>
             </div>
           `;
@@ -1670,7 +2401,6 @@
         return;
       }
 
-      // 5. GAME_OVER
       panel.innerHTML = `
         <div class="mt-panel-notice">
           ${Art.renderUiIcon('seal', 'mt-panel-svg')}
@@ -1695,7 +2425,8 @@
       if (!res.ok) {
         UI.showToast(res.error || '提交真相失败', 'danger');
       } else {
-        SFX.waxSeal();
+        if (MTA) MTA.playPointerStamp();
+        else SFX.waxSeal();
       }
       this.render(this.host.getState());
     },
@@ -1712,6 +2443,32 @@
       } else {
         this.reviseOldBoardId = null;
         this.reviseOptionIndex = null;
+      }
+      this.render(this.host.getState());
+    },
+
+    async submitPointCard(turnId, cardId) {
+      if (this.isBusy || !cardId) return;
+      this.isBusy = true;
+      const res = await this.host.emitGameAction('point_card', { turnId, cardId });
+      this.isBusy = false;
+      if (!res.ok) {
+        UI.showToast(res.error || '放置指向标记失败', 'danger');
+      } else {
+        this.pendingPointerCardId = null;
+      }
+      this.render(this.host.getState());
+    },
+
+    async submitPrivateMark(turnId, cardId, mark) {
+      if (this.isBusy || !cardId) return;
+      this.isBusy = true;
+      const res = await this.host.emitGameAction('mark_card', { turnId, cardId, mark });
+      this.isBusy = false;
+      if (!res.ok) {
+        UI.showToast(res.error || '私人标记更新失败', 'warn', 1800);
+      } else {
+        MTA?.playMarkClick?.(mark || 'none');
       }
       this.render(this.host.getState());
     },
@@ -1778,10 +2535,10 @@
       const invWon = state.winnerTeam === 'investigators';
       const reasonMap = {
         solved: '调查员准确指认凶手、凶器与线索，悬案告破！',
-        witness_found: '案情虽已识破，但凶手在最后关头精准指认了目击者，暗影阵营绝地翻盘！',
-        witness_missed: '调查员成功破案，凶手未能找出目击者，真相阵营守住胜局！',
+        witness_found: '案情虽已识破，但凶手在最后关头精准找出了「目击者」，暗影阵营绝地翻盘！',
+        witness_missed: '调查员成功破案，凶手未能找出真正的「目击者」，真相阵营守住胜局！',
         exhausted: '调查方指控徽章均已耗尽，凶手成功逍遥法外！',
-        time_up: '最终指控时间耗尽仍无人破案，凶手在午夜钟声中全身而退！'
+        time_up: '最终指控时间耗尽仍无人破案，凶手在午夜雨声中全身而退！'
       };
 
       const killerPlayer = reveal?.killerId ? this.findPlayer(state, reveal.killerId) : null;
@@ -1793,27 +2550,23 @@
       let witnessHtml = '';
       if (reveal?.reason === 'witness_found' || reveal?.reason === 'witness_missed') {
         const guessedPlayer = reveal.witnessGuess ? this.findPlayer(state, reveal.witnessGuess) : null;
-        const witnessNames = Object.entries(reveal.roles || {})
-          .filter(([, r]) => r === 'witness' || r === 'second_witness')
-          .map(([pid, r]) => {
-            const p = this.findPlayer(state, pid);
-            const rName = Art.ROLE_META[r]?.name || r;
-            return `${p?.nickname || pid}（${rName}）`;
-          });
+        const guessedRole = reveal.witnessGuess ? reveal.roles?.[reveal.witnessGuess] : null;
+        const trueWitnessEntry = Object.entries(reveal.roles || {}).find(([, r]) => r === 'witness');
+        const trueWitnessPlayer = trueWitnessEntry ? this.findPlayer(state, trueWitnessEntry[0]) : null;
         const hit = reveal.reason === 'witness_found';
         witnessHtml = `
           <div class="mt-reveal-witness-box ${hit ? 'is-hit' : 'is-miss'}">
             <div class="mt-reveal-witness-title">
               ${Art.renderUiIcon('eye', 'mt-inline-svg')}
-              <span>目击者翻盘环节 · ${hit ? '指认命中！凶手反胜' : '指认落空！调查员获胜'}</span>
+              <span>目击者翻盘环节 · ${hit ? '指中目击者！凶手反胜' : '未中目击者！调查员获胜'}</span>
             </div>
             <div class="mt-reveal-witness-detail">
               ${
                 guessedPlayer
-                  ? `凶手指认了 <strong>${UI.escapeHtml(guessedPlayer.nickname)}</strong>；`
+                  ? `凶手指认了 <strong>${UI.escapeHtml(guessedPlayer.nickname)}</strong>（${Art.ROLE_META[guessedRole]?.name || ''}）；`
                   : '凶手超时未指认；'
               }
-              本局目击者：<strong>${UI.escapeHtml(witnessNames.join('、') || '无')}</strong>。
+              本局目击者为 <strong>${UI.escapeHtml(trueWitnessPlayer?.nickname || '无')}</strong>（猜第二目击者不计翻盘）。
             </div>
           </div>
         `;

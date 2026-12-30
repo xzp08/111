@@ -3,6 +3,8 @@ import { isInvestigator, isWitness, prepareStart, privateKnowledge } from './rol
 import { botAction, botPhrase, botAccusation } from './bots.js';
 
 const clock = { now: Date.now, setTimeout, clearTimeout };
+const MAX_POINTERS_PER_ROUND = 2;
+const VALID_PRIVATE_MARKS = new Set(['suspect', 'clear', 'pending']);
 const phrases = [
   '先别急着指控。', '也许凶器只是个幌子。', '地点提示可能有别的含义。',
   '再看看死因和现场的关系。', '我更相信时间提示。', '大家对照一下桌上的线索。'
@@ -41,14 +43,27 @@ function progress(s, phase) {
   return [0, 0];
 }
 
+function findTableCard(s, cardId) {
+  if (!cardId) return null;
+  for (const row of s.table) {
+    const w = row.weapons.find(c => c.id === cardId);
+    if (w) return { ownerId: row.playerId, cardKind: 'weapon', card: w };
+    const c = row.clues.find(item => item.id === cardId);
+    if (c) return { ownerId: row.playerId, cardKind: 'clue', card: c };
+  }
+  return null;
+}
+
 function getViewForPlayer(room, id) {
   const s = room.midnight;
   if (!s || room.status === 'lobby') return { midnight: null, serverNow: Date.now() };
   const role = s.roles.get(id);
+  const marksMap = s.privateMarks?.get(id);
   const self = role ? {
     role, accused: s.used.has(id), passed: s.passed.has(id),
     canAccuse: isAccusation(room.phase) && hasBadge(s, id),
-    ...privateKnowledge(s, role)
+    ...privateKnowledge(s, role),
+    ...(marksMap && marksMap.size > 0 ? { privateMarks: Object.fromEntries(marksMap) } : {})
   } : null;
   if (role === 'coroner' && room.phase === 'REVISE') self.nextBoard = { ...s.reserve[0] };
   const [submittedCount, requiredCount] = progress(s, room.phase);
@@ -57,6 +72,8 @@ function getViewForPlayer(room, id) {
     midnight: {
       self, turnId: s.turnId, deadlineAt: s.deadlineAt, round: s.round, coronerId: s.coronerId,
       table: s.table, boards: s.boards.map(b => ({ ...b })), boardHistory: s.history.map(b => ({ ...b })), phrases,
+      pointers: (s.pointers || []).map(p => ({ ...p })),
+      maxPointersPerRound: MAX_POINTERS_PER_ROUND,
       changedBoardIds: [...s.changed], revisionLimit: s.limit, submittedCount, requiredCount,
       accusations: s.accusations.map(correct => ({ correct })),
       reveal: room.status === 'finished' ? {
@@ -224,6 +241,7 @@ function startGame(room, ctx, roles) {
     // Deal in seat order, never in the shuffled role order.
     table: deal(room.players.filter(p => p.id !== coronerId).map(p => p.id), ctx.rng),
     ...drawBoards(ctx.rng), changed: new Set(), sequence: 0, round: 1,
+    pointers: [], pointerSeq: 0, privateMarks: new Map(),
     used: new Set(), passed: new Set(), accusations: []
   };
   ctx.addLog('午夜钟声响起，证物已摆上长桌。');
@@ -287,6 +305,51 @@ function applyAction(room, ctx, player, action, params) {
       return enter(room, ctx, 'HINT');
     case 'mark_board':
       return markBoard(room, ctx, player, params);
+    case 'point_card': {
+      requireRule(id === s.coronerId, '仅验尸官可放置证物指向标记');
+      requireRule(
+        room.phase === 'HINT' || room.phase === 'REVISE' || room.phase === 'DISCUSS',
+        '当前阶段不能放置证物指向标记'
+      );
+      const found = findTableCard(s, params.cardId);
+      requireRule(found, '请选择桌面上有效的凶器或线索卡');
+      const roundPointers = s.pointers.filter(p => p.round === s.round);
+      requireRule(roundPointers.length < MAX_POINTERS_PER_ROUND, `本轮最多放置 ${MAX_POINTERS_PER_ROUND} 枚勘验指向标记`);
+      requireRule(!roundPointers.some(p => p.cardId === found.card.id), '本轮已指向过该证物卡');
+      const entry = {
+        seq: ++s.pointerSeq,
+        round: s.round,
+        cardId: found.card.id,
+        cardKind: found.cardKind,
+        cardName: found.card.name,
+        ownerId: found.ownerId
+      };
+      s.pointers.push(entry);
+      const kindLabel = found.cardKind === 'weapon' ? '凶器' : '线索';
+      ctx.addLog(`第 ${s.round} 轮勘验指向：验尸官将标记落于【${kindLabel}·${found.card.name}】。`);
+      return;
+    }
+    case 'mark_card': {
+      requireRule(id !== s.coronerId, '验尸官只能放置指示物，不能使用私人标记');
+      const found = findTableCard(s, params.cardId);
+      requireRule(found, '请选择桌面上有效的证物卡');
+      const rawMark = params.mark;
+      let playerMarks = s.privateMarks.get(id);
+      if (rawMark === null || rawMark === undefined || rawMark === '' || rawMark === 'none') {
+        if (playerMarks) {
+          playerMarks.delete(found.card.id);
+          if (playerMarks.size === 0) s.privateMarks.delete(id);
+        }
+        return;
+      }
+      requireRule(VALID_PRIVATE_MARKS.has(rawMark), '无效的私人标记类型');
+      if (!playerMarks) {
+        playerMarks = new Map();
+        s.privateMarks.set(id, playerMarks);
+      }
+      playerMarks.set(found.card.id, rawMark);
+      return;
+    }
     case 'accuse': {
       requireRule(isAccusation(room.phase) && hasBadge(s, id));
       requireRule(suspectId !== id && suspectId !== s.coronerId, '只能指控另一名非验尸官玩家');
@@ -296,7 +359,7 @@ function applyAction(room, ctx, player, action, params) {
       s.accusations.push(correct);
       ctx.addLog(correct ? '指控正确。' : '指控错误。');
       if (correct) {
-        if ([...s.roles.values()].some(isWitness)) return enter(room, ctx, 'WITNESS');
+        if ([...s.roles.values()].some(r => r === 'witness')) return enter(room, ctx, 'WITNESS');
         return finish(room, ctx, 'solved');
       }
       return checkExhaustion(room, ctx);
@@ -309,7 +372,8 @@ function applyAction(room, ctx, player, action, params) {
       requireRule(room.phase === 'WITNESS' && id === s.killerId);
       requireRule(s.roles.has(targetId) && id !== targetId && targetId !== s.coronerId, '请选择有效座位');
       s.witnessGuess = targetId;
-      return finish(room, ctx, isWitness(s.roles.get(targetId)) ? 'witness_found' : 'witness_missed');
+      // Per 2026-12-29 rule confirmation: Killer wins ONLY by identifying the Witness; guessing Second Witness loses.
+      return finish(room, ctx, s.roles.get(targetId) === 'witness' ? 'witness_found' : 'witness_missed');
     case 'discuss': {
       validateEmote(room, player);
       requireRule(Number.isInteger(phraseIndex) && phraseIndex >= 0 && phraseIndex < phrases.length);
@@ -329,7 +393,9 @@ function handleAction(room, player, action, payload, ctx) {
   const s = room.midnight;
   requireRule(room.status === 'playing' && !player.spectator && s.roles.has(player.id));
   requireRule(payload.turnId === s.turnId && s.clock.now() < s.deadlineAt, '操作已过期');
-  if (player.id === s.coronerId) requireRule(action === 'mark_board', '验尸官只能放置指示物，不能发言');
+  if (player.id === s.coronerId) {
+    requireRule(action === 'mark_board' || action === 'point_card', '验尸官只能放置指示物，不能发言');
+  }
   applyAction(room, ctx, player, action, payload);
   ctx.broadcastOnly();
 }
@@ -342,7 +408,8 @@ export const midnightModule = {
     '<li>讨论三轮。死因板固定，轮间 60 秒分别换两块、一块新板，旧板保留。最后可在 60 秒内指控或放弃。</li>' +
     '<li>除验尸官外每人可指控一次，只能指控他人。调查方徽章全部用完仍未破案，凶手方胜。</li>' +
     '<li>5 人起有两名目击者。目击者知道凶手，第二目击者在 5 人局只知道线索类别，6 人起只知道共犯。</li>' +
-    '<li>6 人起有共犯。破案后若有目击者，凶手 30 秒内指中任一目击者即可翻盘。</li></ul>',
+    '<li>6 人起有共犯。破案后若有目击者，凶手 30 秒内仅指中「目击者」（猜第二目击者判负）方可翻盘。</li>' +
+    '<li>验尸官每轮可在桌面指向最多 2 张凶器或线索卡落章强调；其他玩家可对任意证物打私人标记（仅自己可见）。</li></ul>',
   settingsSchema: [
     { key: 'discussionSeconds', label: '每轮讨论', options: [30, 60, 90, 120, 180, 300].map(value => ({ value, label: value + ' 秒' })) },
     { key: 'muteMode', label: '禁言提示', options: [{ value: true, label: '开' }, { value: false, label: '关' }] }

@@ -214,19 +214,19 @@
       name: '验尸官',
       team: 'investigators',
       teamLabel: '真相阵营',
-      summary: '知晓完整真相，全程静默，仅靠 6 块场景板蜡印引导破案。'
+      summary: '知晓完整真相，全程静默，靠 6 块场景板蜡印与证物指向引导破案。'
     },
     killer: {
       name: '凶手',
       team: 'killers',
       teamLabel: '暗影阵营',
-      summary: '秘密选定 1 凶器与 1 线索；若案破且有目击者，可指认翻盘。'
+      summary: '秘密选定 1 凶器与 1 线索；若案破且有目击者，仅指中「目击者」（猜第二目击者判负）方可翻盘。'
     },
     investigator: {
       name: '调查员',
       team: 'investigators',
       teamLabel: '真相阵营',
-      summary: '对照场景板蜡印推理；每人整局仅限 1 次正式指控，全对即胜。'
+      summary: '对照场景板蜡印与指向记录推理；每人整局仅限 1 次正式指控，全对即胜。'
     },
     witness: {
       name: '目击者',
@@ -238,7 +238,7 @@
       name: '第二目击者',
       team: 'investigators',
       teamLabel: '真相阵营',
-      summary: '掌握额外偏门视野（以本局身份卡提示为准）；协助同伴推理，切勿暴露自己。'
+      summary: '掌握额外偏门视野（以本局身份卡提示为准）；凶手猜你判负，协助同伴推理。'
     },
     accomplice: {
       name: '共犯',
@@ -247,6 +247,138 @@
       summary: '知晓凶手与完整真相，设法误导调查员、助凶手脱身。'
     }
   };
+
+  // Six atmospheric midnight horror-noir crime-scene room backdrops (书房/厨房/卧室/浴室/客厅/庭院雨夜)
+  const SCENE_ROOMS = [
+    { id: 'study', name: '书房' },
+    { id: 'kitchen', name: '厨房' },
+    { id: 'bedroom', name: '卧室' },
+    { id: 'bathroom', name: '浴室' },
+    { id: 'living', name: '客厅' },
+    { id: 'courtyard', name: '庭院雨夜' }
+  ];
+
+  function renderSceneBackdrop(slotIndex, cls = 'mt-scene-bg-svg') {
+    const idx = ((Number(slotIndex) || 0) % 6 + 6) % 6;
+    const draw = [
+      // 0: 书房 (Study — towering shelves, arched rainy window, warm banker desk lamp cone)
+      `
+        <rect width="320" height="190" fill="#101824"/>
+        <rect x="12" y="14" width="76" height="162" fill="#1a1615" stroke="#362c24" stroke-width="2"/>
+        <line x1="12" y1="52" x2="88" y2="52" stroke="#3c2f24" stroke-width="3"/>
+        <line x1="12" y1="92" x2="88" y2="92" stroke="#3c2f24" stroke-width="3"/>
+        <line x1="12" y1="132" x2="88" y2="132" stroke="#3c2f24" stroke-width="3"/>
+        <rect x="20" y="26" width="8" height="24" fill="#4f2228"/><rect x="31" y="22" width="10" height="28" fill="#2c3a4d"/>
+        <rect x="44" y="28" width="9" height="22" fill="#54422a"/><rect x="58" y="24" width="12" height="26" fill="#2b3d35"/>
+        <rect x="22" y="64" width="11" height="26" fill="#3a2f26"/><rect x="38" y="68" width="9" height="22" fill="#57262d"/>
+        <path d="M124 148 V48 A36 36 0 0 1 196 48 V148 Z" fill="#162436" stroke="#3d4f63" stroke-width="2.5"/>
+        <line x1="160" y1="12" x2="160" y2="148" stroke="#2c3a4a" stroke-width="2"/>
+        <line x1="124" y1="74" x2="196" y2="74" stroke="#2c3a4a" stroke-width="2"/>
+        <line x1="136" y1="30" x2="128" y2="56" stroke="#85a8c9" stroke-width="1.2" opacity="0.45"/>
+        <line x1="176" y1="42" x2="168" y2="68" stroke="#85a8c9" stroke-width="1.2" opacity="0.45"/>
+        <polygon points="248,96 202,178 298,178" fill="#d99a3e" opacity="0.22"/>
+        <path d="M236 96 H264 L258 84 H242 Z" fill="#2d6346" stroke="#c99b49" stroke-width="1.6"/>
+        <line x1="250" y1="96" x2="250" y2="136" stroke="#b5883b" stroke-width="3"/>
+        <rect x="200" y="136" width="108" height="44" fill="#211814" stroke="#473527" stroke-width="2"/>
+      `,
+      // 1: 厨房 (Kitchen — stone hearth, dying embers, hanging knives & copper pots)
+      `
+        <rect width="320" height="190" fill="#11161f"/>
+        <path d="M18 164 V64 A48 42 0 0 1 114 64 V164 Z" fill="#191618" stroke="#423b3b" stroke-width="2.5"/>
+        <path d="M36 164 V88 A30 28 0 0 1 96 88 V164 Z" fill="#0d0a0c"/>
+        <ellipse cx="66" cy="154" rx="22" ry="8" fill="#9c2e1f" opacity="0.52"/>
+        <path d="M56 154 C60 138 72 138 76 154 Z" fill="#d96b27" opacity="0.55"/>
+        <line x1="140" y1="36" x2="304" y2="36" stroke="#5e4b3c" stroke-width="4"/>
+        <path d="M164 36 V62 C154 68 154 88 164 94 H182 C192 88 192 68 182 62 V36" fill="#4f3524" stroke="#9e6d43" stroke-width="2"/>
+        <path d="M214 36 V54 L208 104 L220 100 L220 54 Z" fill="#8292a3" stroke="#222a33" stroke-width="1.8"/>
+        <path d="M242 36 V56 L235 94 H255 L252 56 Z" fill="#6f7e8f" stroke="#222a33" stroke-width="1.8"/>
+        <circle cx="282" cy="76" r="18" fill="#5e3e28" stroke="#a67546" stroke-width="2.2"/>
+        <rect x="130" y="138" width="176" height="40" fill="#1e1917" stroke="#40352e" stroke-width="2"/>
+        <path d="M10 176 H310" stroke="#333c4a" stroke-width="2"/>
+      `,
+      // 2: 卧室 (Bedroom — four-poster canopy bed, parted curtains, pale moonbeams, tall mirror)
+      `
+        <rect width="320" height="190" fill="#0d1421"/>
+        <rect x="20" y="20" width="64" height="106" fill="#18273b" stroke="#3f5166" stroke-width="2"/>
+        <polygon points="20,126 84,126 154,186 58,186" fill="#7ba2c7" opacity="0.14"/>
+        <path d="M18 20 Q34 62 24 126 M86 20 Q70 62 80 126" stroke="#361c24" stroke-width="8"/>
+        <rect x="112" y="24" width="128" height="150" fill="none" stroke="#453225" stroke-width="5"/>
+        <path d="M114 26 Q142 74 124 146 M238 26 Q210 74 228 146" fill="none" stroke="#4a1d26" stroke-width="12" opacity="0.82"/>
+        <rect x="120" y="120" width="112" height="44" rx="4" fill="#2c2429" stroke="#59464d" stroke-width="2"/>
+        <rect x="132" y="106" width="38" height="16" rx="5" fill="#7a746e" opacity="0.65"/>
+        <ellipse cx="282" cy="96" rx="22" ry="48" fill="#192838" stroke="#8a6c3f" stroke-width="3"/>
+        <line x1="270" y1="68" x2="292" y2="112" stroke="#9bc0de" stroke-width="1.6" opacity="0.35"/>
+      `,
+      // 3: 浴室 (Bathroom — clawfoot tub, misty tiles, foggy mirror with water drips)
+      `
+        <rect width="320" height="190" fill="#0d161f"/>
+        <g stroke="#223342" stroke-width="1.2" opacity="0.65">
+          <line x1="0" y1="108" x2="320" y2="108"/><line x1="0" y1="136" x2="320" y2="136"/>
+          <line x1="0" y1="164" x2="320" y2="164"/>
+          <line x1="40" y1="108" x2="40" y2="190"/><line x1="80" y1="108" x2="80" y2="190"/>
+          <line x1="120" y1="108" x2="120" y2="190"/><line x1="160" y1="108" x2="160" y2="190"/>
+          <line x1="200" y1="108" x2="200" y2="190"/><line x1="240" y1="108" x2="240" y2="190"/>
+          <line x1="280" y1="108" x2="280" y2="190"/>
+        </g>
+        <rect x="40" y="22" width="76" height="68" rx="6" fill="#213545" stroke="#5b7285" stroke-width="2.5"/>
+        <ellipse cx="78" cy="54" rx="22" ry="16" fill="#89afc9" opacity="0.24"/>
+        <line x1="68" y1="62" x2="68" y2="82" stroke="#a6cadf" stroke-width="1.6" opacity="0.5"/>
+        <line x1="86" y1="58" x2="86" y2="84" stroke="#a6cadf" stroke-width="1.6" opacity="0.5"/>
+        <path d="M138 112 H296 C294 148 278 164 258 164 H176 C154 164 140 148 138 112 Z" fill="#2c3a47" stroke="#6c8094" stroke-width="2.6"/>
+        <path d="M164 164 L156 178 M268 164 L276 178" stroke="#9e804e" stroke-width="4"/>
+        <path d="M274 96 C274 82 288 82 288 94 V112" stroke="#9e804e" stroke-width="3.2"/>
+        <circle cx="274" cy="103" r="2.2" fill="#8ec2e0"/>
+      `,
+      // 4: 客厅 (Living Parlor — extinguished fireplace, tall grandfather clock, wingback chair)
+      `
+        <rect width="320" height="190" fill="#101520"/>
+        <rect x="108" y="66" width="112" height="106" fill="#201b1b" stroke="#574638" stroke-width="2.5"/>
+        <rect x="98" y="56" width="132" height="12" rx="2" fill="#33261d" stroke="#75583a" stroke-width="2"/>
+        <path d="M132 172 V108 A32 24 0 0 1 196 108 V172 Z" fill="#0b0c10"/>
+        <rect x="122" y="34" width="6" height="22" fill="#d9cca8"/><circle cx="125" cy="30" r="4" fill="#e69b3e" opacity="0.8"/>
+        <rect x="198" y="34" width="6" height="22" fill="#d9cca8"/><circle cx="201" cy="30" r="4" fill="#e69b3e" opacity="0.8"/>
+        <rect x="24" y="24" width="46" height="150" rx="4" fill="#261c16" stroke="#6b4e31" stroke-width="2.4"/>
+        <circle cx="47" cy="56" r="14" fill="#d4c49c" stroke="#8a6532" stroke-width="2.2"/>
+        <path d="M47 46 V56 L55 58" stroke="#1e1712" stroke-width="2.2"/>
+        <circle cx="47" cy="134" r="6" fill="#b88c3e"/>
+        <line x1="47" y1="84" x2="47" y2="128" stroke="#b88c3e" stroke-width="2"/>
+        <path d="M244 102 C244 84 294 84 294 102 V168 H244 Z" fill="#3d1c24" stroke="#703542" stroke-width="2.4"/>
+      `,
+      // 5: 庭院雨夜 (Rainy Courtyard — wrought-iron gate, dead branches, stone lantern, slanted rain)
+      `
+        <rect width="320" height="190" fill="#09111c"/>
+        <circle cx="260" cy="38" r="18" fill="#c7d8e8" opacity="0.22"/>
+        <path d="M18 176 Q34 114 22 52 M24 96 L58 66 M26 122 L66 106" stroke="#1c2736" stroke-width="4.5"/>
+        <g stroke="#29384a" stroke-width="3">
+          <line x1="94" y1="44" x2="94" y2="176"/><line x1="122" y1="36" x2="122" y2="176"/>
+          <line x1="150" y1="30" x2="150" y2="176"/><line x1="178" y1="30" x2="178" y2="176"/>
+          <line x1="206" y1="36" x2="206" y2="176"/><line x1="234" y1="44" x2="234" y2="176"/>
+          <path d="M94 46 Q164 16 234 46" fill="none"/>
+          <line x1="94" y1="114" x2="234" y2="114"/>
+        </g>
+        <circle cx="268" cy="112" r="34" fill="#d99a3e" opacity="0.16"/>
+        <rect x="260" y="102" width="16" height="22" fill="#2c333d" stroke="#85745b" stroke-width="1.8"/>
+        <rect x="264" y="106" width="8" height="14" fill="#e6aa4c" opacity="0.72"/>
+        <rect x="263" y="124" width="10" height="50" fill="#252c36"/>
+        <g stroke="#8fb5d6" stroke-width="1.2" opacity="0.38">
+          <line x1="48" y1="14" x2="32" y2="62"/><line x1="108" y1="22" x2="90" y2="74"/>
+          <line x1="174" y1="10" x2="158" y2="58"/><line x1="222" y1="48" x2="206" y2="96"/>
+          <line x1="288" y1="20" x2="270" y2="72"/><line x1="76" y1="96" x2="60" y2="146"/>
+          <line x1="196" y1="112" x2="180" y2="162"/>
+        </g>
+      `
+    ];
+    return svgWrap(draw[idx], cls, '0 0 320 190');
+  }
+
+  function renderPointerTackSvg(cls = 'mt-pointer-tack-svg') {
+    return svgWrap(`
+      <circle cx="32" cy="30" r="21" fill="#8f1822" stroke="#f0c975" stroke-width="2.8"/>
+      <circle cx="32" cy="30" r="15" fill="#b32430" stroke="#590c12" stroke-width="1.8"/>
+      <circle cx="32" cy="30" r="5.5" fill="#ffe299" stroke="#590c12" stroke-width="1.5"/>
+      <path d="M32 51 L27 61 L37 61 Z" fill="#d9a441"/>
+    `, cls, '0 0 64 64');
+  }
 
   function renderRoleCrestSvg(role, cls = 'mt-role-crest') {
     const draw = {
@@ -325,15 +457,22 @@
       lock: `<rect x="16" y="28" width="32" height="24" rx="4" stroke="currentColor" stroke-width="4"/><path d="M23 28V20A9 9 0 0 1 41 20V28" stroke="currentColor" stroke-width="4"/>`,
       swap: `<path d="M14 22H48L40 14M50 42H16L24 50" stroke="currentColor" stroke-width="4"/>`,
       kick: `<circle cx="26" cy="24" r="9" stroke="currentColor" stroke-width="3.8"/><path d="M12 50C13 40 19 36 26 36C33 36 39 40 40 50" stroke="currentColor" stroke-width="3.8"/><path d="M42 22L54 34M54 22L42 34" stroke="currentColor" stroke-width="4"/>`,
-      bot: `<rect x="14" y="20" width="36" height="28" rx="6" stroke="currentColor" stroke-width="3.8"/><line x1="32" y1="10" x2="32" y2="20" stroke="currentColor" stroke-width="3.8"/><circle cx="25" cy="34" r="3" fill="currentColor"/><circle cx="39" cy="34" r="3" fill="currentColor"/>`
+      bot: `<rect x="14" y="20" width="36" height="28" rx="6" stroke="currentColor" stroke-width="3.8"/><line x1="32" y1="10" x2="32" y2="20" stroke="currentColor" stroke-width="3.8"/><circle cx="25" cy="34" r="3" fill="currentColor"/><circle cx="39" cy="34" r="3" fill="currentColor"/>`,
+      pin: `<path d="M22 14H42L38 28L46 36H34V54L30 54V36H18L26 28Z" fill="currentColor"/>`,
+      tag: `<path d="M12 32V14H30L52 36L34 54Z" stroke="currentColor" stroke-width="3.8"/><circle cx="22" cy="24" r="3" fill="currentColor"/>`,
+      ledger: `<rect x="14" y="10" width="36" height="44" rx="4" stroke="currentColor" stroke-width="3.6"/><line x1="22" y1="22" x2="42" y2="22" stroke="currentColor" stroke-width="3"/><line x1="22" y1="32" x2="42" y2="32" stroke="currentColor" stroke-width="3"/><line x1="22" y1="42" x2="36" y2="42" stroke="currentColor" stroke-width="3"/>`,
+      sound: `<path d="M12 24H22L36 12V52L22 40H12Z" fill="currentColor"/><path d="M43 22C48 27 48 37 43 42M49 16C57 24 57 40 49 48" stroke="currentColor" stroke-width="3.8"/>`
     };
     return svgWrap(icons[name] || icons.seal, cls);
   }
 
   window.MidnightArt = {
     ROLE_META,
+    SCENE_ROOMS,
     renderCardIcon,
     renderBoardIcon,
+    renderSceneBackdrop,
+    renderPointerTackSvg,
     renderWaxSealSvg,
     renderRoleCrestSvg,
     renderCardBackSvg,

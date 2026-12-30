@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import { Server } from 'socket.io';
 import { ALLOWED_EMOTES, ALLOWED_PHRASES } from './platform/constants.js';
 import { CARD_DEFS, REQUESTABLE_CARD_TYPES } from './games/bombCat/cards.js';
+import { midnightCatalog } from './games/midnightTestimony/cards.js';
 import { catalog as kingdomsCatalog } from './games/threeKingdoms/catalog.js';
 import { GameManager, createDefaultRegistry } from './gameEngine.js';
 
@@ -82,6 +83,7 @@ export function createGameServer(options = {}) {
   });
 
   app.get('/api/three-kingdoms', (_req, res) => res.json(kingdomsCatalog));
+  app.get('/api/midnight', (_req, res) => res.json(midnightCatalog));
 
   // Backward-compatible Bomb Cat card metadata endpoint
   app.get('/api/cards', (_req, res) => {
