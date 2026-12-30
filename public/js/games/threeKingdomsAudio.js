@@ -1282,9 +1282,13 @@
       .then((res) => (res && res.ok ? res.json() : null))
       .then((data) => {
         if (data && Array.isArray(data.available)) {
-          voiceManifest = { loaded: true, available: new Set(data.available) };
+          voiceManifest = {
+            loaded: true,
+            version: data.version || 1,
+            available: new Set(data.available)
+          };
         } else {
-          voiceManifest = { loaded: false, available: null };
+          voiceManifest = { loaded: false, version: 1, available: null };
         }
         return voiceManifest;
       })
@@ -1441,7 +1445,9 @@
         logCue('voiceMissing', { url, generalId: cue?.generalId, actionKey: cue?.actionKey, viaManifest: true });
         return;
       }
-      loadVoiceBuffer(url).then((buf) => {
+      const fetchUrl =
+        !opts.overrideUrl && voiceManifest?.version ? `${url}?v=${voiceManifest.version}` : url;
+      loadVoiceBuffer(fetchUrl).then((buf) => {
         if (!buf) {
           logCue('voiceMissing', { url, generalId: cue?.generalId, actionKey: cue?.actionKey });
           return;
