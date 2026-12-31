@@ -11,6 +11,20 @@
     all_in_tavern: ['全押酒馆', '欢乐', 20, '虚拟筹码，仅供娱乐。收手还是再翻一张？', '酒馆掌柜'],
     three_kingdoms: ['三国风云', '谋略', 25, '主公亮旗，众将藏心。谁会为你挡下这一箭？', '小策士']
   };
+  // Local WebP covers (<= 250KB each, named by game id). Missing ids gracefully fall back to SVG scene().
+  const COVER_ART = {
+    bomb_cat: { src: '/images/covers/bomb_cat.webp', srcset: '/images/covers/bomb_cat.webp 1x, /images/bomb-cat/cover@2x.webp 2x' },
+    avalon: { src: '/images/covers/avalon.webp' },
+    freak_games: { src: '/images/covers/freak_games.webp' },
+    banquet_bell: { src: '/images/covers/banquet_bell.webp' }
+  };
+  function coverMarkup(id, prefix) {
+    const fallback = scene(id, prefix);
+    const art = COVER_ART[id];
+    if (!art) return fallback;
+    const srcset = art.srcset ? ` srcset="${art.srcset}"` : '';
+    return `${fallback}<img class="pm-cover-img" src="${art.src}"${srcset} alt="" draggable="false" loading="eager" decoding="async" onerror="this.remove()">`;
+  }
   const ids = Object.keys(games);
   const $ = id => document.getElementById(id);
   function read(key, fallback) {
@@ -111,25 +125,22 @@
     root.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
     $('pm-logo').innerHTML = logo();
     $('pm-details').innerHTML = window.PartyDecor.castleDetails();
-    const castle = $('pm-scene'), crew = $('pm-crew');
+    const castle = $('pm-scene');
     let frame = 0, x = 0, y = 0, targetX = 0, targetY = 0;
     function resetPan() {
       if (frame) cancelAnimationFrame(frame);
       frame = x = y = targetX = targetY = 0;
-      castle.style.transform = crew.style.transform = '';
+      castle.style.transform = '';
     }
     function pan() {
-      // Only update the two layers, never inherited properties on the menu.
+      // Only update the backdrop layer, never inherited properties on the menu.
       x += (targetX - x) * .16;
       y += (targetY - y) * .16;
       const done = Math.abs(targetX-x) + Math.abs(targetY-y) < .08;
       if (done) { x = targetX; y = targetY; }
       castle.style.transform = 'translate3d('+(-x)+'px,'+(-y)+'px,0)';
-      crew.style.transform = 'translate3d('+x+'px,'+y+'px,0)';
       frame = done ? 0 : requestAnimationFrame(pan);
     }
-    crew.innerHTML = ids.map((id,i) =>
-      `<div class="pm-pal" style="--i:${i}">${mascot(id, 'pal'+i)}</div>`).join('');
     $('pm-avatars').innerHTML = ids.map((id,i) =>
       `<button data-avatar="${id}" aria-label="${games[id][4]}" title="${games[id][4]}">${mascot(id,'avatar'+i)}</button>`).join('');
     function profile() {
@@ -250,7 +261,7 @@
       rule = (i + ids.length) % ids.length;
       const id = ids[rule];
       $('pm-tabs').innerHTML = ids.map((id,j) => `<button aria-pressed="${rule===j}">${games[id][0]}</button>`).join('');
-      $('pm-guide').innerHTML = `<div>${scene(id,'guide')}</div><section tabindex="0">${getRulesContent(id).html}</section>`;
+      $('pm-guide').innerHTML = `<div>${coverMarkup(id,'guide')}</div><section tabindex="0">${getRulesContent(id).html}</section>`;
     }
     $('pm-tabs').onclick = e => {
       if (!e.target.matches('button')) return;
@@ -265,16 +276,16 @@
       order.push('locked');
       grid.innerHTML = order.map((id,i) => {
         const game = catalog.find(g => g.id === id);
-        const [name,tag,minutes,pitch] = games[id] || ['敬请期待','','','城堡里还有一扇神秘的门……'];
+        const [name,tag,minutes,pitch] = games[id] || ['敬请期待','','','城堡里还有一扇上锁的小门，下次聚会见！'];
         return `<button class="pm-card" data-game-id="${id}" aria-label="${name}">
-          <span class="pm-art">${scene(id,'card'+i)}</span>
+          <span class="pm-art">${coverMarkup(id,'card'+i)}</span>
           ${id === last ? '<span class="pm-last">上次玩过</span>' : ''}
           <strong>${name}</strong>
-          <span class="pm-meta">${!game ? '下次冒险，等你来解锁' :
+          <span class="pm-meta">${!game ? '<span class="pm-meta-locked">神秘新游 · 敬请期待</span>' :
             `<span>${icon('friends')}${game.minPlayers}–${game.maxPlayers} 人</span>
             <span>${icon('clock')}${minutes} 分钟</span><b>${tag}</b>`}</span>
           <span class="pm-pitch">${pitch}</span>
-          <span class="pm-enter">${game ? '进入房间' : '尚未开放'}</span>
+          <span class="pm-enter${game ? '' : ' is-locked'}" aria-disabled="${!game}">${game ? '进入房间' : '尚未开放'}</span>
         </button>`;
       }).join('');
       $('pm-dots').innerHTML = order.map((id,i) => `<button aria-label="第 ${i+1} 张"></button>`).join('');

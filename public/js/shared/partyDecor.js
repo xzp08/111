@@ -68,34 +68,35 @@
     </svg>`;
   }
 
-  // Coordinates are in the 1600 × 900 castle viewBox. Each detail has its own
-  // small surface, so its animation never invalidates the background SVG.
+  // Coordinates are in the 1600 × 900 cartoon hall-hero viewBox.
+  // Subtle twinkling stars and warm lantern shimmers stay locked to the hero illustration.
   function castleDetails() {
-    const flags = [
-      [864, 189.75, -0.75, 0.75],
-      [1182, 109.69, 0.81, 0.81],
-      [965, 132.77, -0.73, 0.73],
-      [1051, 50.68, 1.76, 1.32],
-      [939, 194.12, -0.88, 0.88],
-      [1150, 214.16, 0.84, 0.84],
-      [841, 260.45, -1.05, 1.05],
-      [1257, 268.92, 1.08, 1.08],
-      [730, 379.85, -0.65, 0.65],
-      [1383, 379.32, 0.68, 0.68]
+    const stars = [
+      [112, 118, 16], [244, 62, 22], [358, 140, 14], [472, 92, 15],
+      [636, 142, 18], [716, 294, 18], [1142, 92, 18], [1330, 58, 18],
+      [1490, 298, 14], [84, 322, 16]
     ];
-    const stars = [[78,237], [127,108], [239,85], [595,200], [685,319],
-      [775,67], [890,115], [1313,58], [1425,344], [1540,123]];
-    const lights = [[1013,317], [1051,321], [1089,317], [939,375], [1150,386],
-      [841,476], [1257,490], [730,513], [1383,516]];
-    function part(type, x, y, w, h, i, mirror = false) {
-      const style = 'left:'+x/16+'%;top:'+y/9+'%;width:'+w/16+'%;height:'+h/9+
-        '%;animation-delay:-'+(i*0.47)+'s';
-      return '<span class="pm-'+type+(mirror ? ' pm-mirror' : '')+'" style="'+style+'"></span>';
+    const lanterns = [
+      [690, 618, 56], [748, 628, 56], [798, 620, 52],
+      [866, 608, 44], [916, 598, 42],
+      [1120, 582, 54], [1292, 604, 46], [1346, 616, 52],
+      [1404, 624, 58], [1448, 628, 60], [1496, 616, 56]
+    ];
+    const confetti = [
+      [840, 822, '#ff6b6b', -22], [932, 790, '#ffd44c', 18],
+      [1188, 794, '#56d1c6', -14], [1268, 832, '#ff9f43', 26]
+    ];
+    function part(type, x, y, w, h, i) {
+      const style = 'left:' + (x / 16).toFixed(3) + '%;top:' + (y / 9).toFixed(3) + '%;width:' +
+        (w / 16).toFixed(3) + '%;height:' + (h / 9).toFixed(3) + '%;animation-delay:-' + (i * 0.53).toFixed(2) + 's';
+      return '<span class="pm-' + type + '" style="' + style + '"></span>';
     }
-    return flags.map(([x,y,sx,sy],i) =>
-      part('flag', x, y, 68*Math.abs(sx), 35*sy, i, sx<0)).join('') +
-      stars.map(([x,y],i) => part('star', x-9, y-12, 18, 24, i)).join('') +
-      lights.map(([x,y],i) => part('light', x-24, y-28, 48, 56, i)).join('');
+    return stars.map(([x, y, s], i) => part('star', x - s / 2, y - s * 0.65, s, s * 1.3, i)).join('') +
+      lanterns.map(([x, y, r], i) => part('light', x - r / 2, y - r / 2, r, r, i)).join('') +
+      confetti.map(([x, y, c, rot], i) =>
+        '<span class="pm-confetti" style="left:' + (x / 16).toFixed(3) + '%;top:' + (y / 9).toFixed(3) +
+        '%;background:' + c + ';--rot:' + rot + 'deg;animation-delay:-' + (i * 1.1).toFixed(2) + 's"></span>'
+      ).join('');
   }
   window.PartyDecor = { icon, logo, castleDetails };
 })();
