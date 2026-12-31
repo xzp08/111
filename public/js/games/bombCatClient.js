@@ -347,6 +347,25 @@
     }
   }
 
+  // Short captions stay on one line. Use these word boundaries when there is no comma.
+  const CAPTION_BREAK_BEFORE = {
+    defuse: '并放回', favor: '1 张', nope: '功能/', peek: '1张', shield: '索要/'
+  };
+
+  function setCardCaption(slot, { type, desc = '' }) {
+    const comma = desc.indexOf('，');
+    const split = comma >= 0 ? comma + 1 : desc.indexOf(CAPTION_BREAK_BEFORE[type] || '(');
+    if (split <= 0 || split === desc.length) {
+      slot.textContent = desc;
+      return;
+    }
+    for (const part of [desc.slice(0, split), desc.slice(split)]) {
+      const phrase = document.createElement('span');
+      phrase.textContent = part;
+      slot.appendChild(phrase);
+    }
+  }
+
   function createCardElement(
     card,
     {
@@ -384,9 +403,10 @@
       </div>
       <div class="card-art-stage"></div>
       <div class="card-footer">
-        <div class="card-desc">${card.desc}</div>
+        <div class="card-desc"></div>
       </div>
     `;
+    setCardCaption(el.querySelector('.card-desc'), card);
     mountCardArt(el.querySelector('.card-art-stage'), card.type, el);
     return el;
   }

@@ -10,13 +10,19 @@
 .game-card[data-card-type="seal"] { background: #475569; border-color: #0f172a; color: #f8fafc; }
 .game-card[data-card-type="coin"] { background: #ca8a04; border-color: #422006; color: #fefce8; }
 
-/* Expansion Card High-Contrast One-Line Effect Strip */
+/* Balance short card captions without separating quantities from their units. */
 .game-card .card-desc {
   padding: 2px 4px;
   border-radius: 5px;
   background: rgba(0, 0, 0, 0.24);
-  font-size: 10.5px;
+  font-size: 10px;
   line-height: 1.25;
+  text-wrap: balance;
+}
+.game-card .card-desc > span {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
 }
 .game-card[data-card-type="swap"] .card-desc,
 .game-card[data-card-type="peek"] .card-desc,
@@ -164,6 +170,10 @@
   .my-hand:has(.has-bc-art.nope-window-active) { padding-top: 31px; }
   .game-card.has-bc-art .card-footer { min-height: 29px; }
   .game-card.has-bc-art .card-desc { font-size: 9.5px; }
+  .game-card.has-bc-art:is(.card-type-copycat, .card-type-shield) .card-footer {
+    padding-inline: 2px;
+    letter-spacing: -.25px;
+  }
   .discard-slot .game-card.discard-mini.has-bc-art .card-art-stage { border-radius: 0 0 10px 10px; }
 }
 
