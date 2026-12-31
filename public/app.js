@@ -840,7 +840,10 @@
     const gameIcon = state.gameIcon || '🎲';
     const gameName = state.gameName || '桌游';
 
-    els.app.className = state.themeClass || 'theme-bomb-cat';
+    // Preserve game-scoped reduced-motion modifier class when syncing theme class
+    const keepReduced =
+      state.gameType === 'bomb_cat' && els.app.classList.contains('bc-reduced-motion');
+    els.app.className = `${state.themeClass || 'theme-bomb-cat'}${keepReduced ? ' bc-reduced-motion' : ''}`;
     els.lobbyGameBadge.textContent = `${gameIcon} ${gameName}`;
     els.lobbyRoomCode.textContent = state.code;
     els.lobbyCountText.textContent = `当前 ${state.players.length} / ${maxP} 人（至少 ${minP} 人开始）`;
@@ -1068,7 +1071,10 @@
 
   // ==================== SHARED GAME FRAME RENDERER ====================
   function renderGameFrame(state) {
-    els.app.className = state.themeClass || 'theme-bomb-cat';
+    // Preserve game-scoped reduced-motion modifier class when syncing theme class
+    const keepReduced =
+      state.gameType === 'bomb_cat' && els.app.classList.contains('bc-reduced-motion');
+    els.app.className = `${state.themeClass || 'theme-bomb-cat'}${keepReduced ? ' bc-reduced-motion' : ''}`;
 
     els.gameRoomCode.textContent = state.code;
     els.gameNameBadge.textContent = `${state.gameIcon || ''} ${state.gameName || ''}`.trim();
@@ -1120,7 +1126,11 @@
         lastFinishedRoundCelebrated = state.roundNumber;
         if (state.gameType !== 'three_kingdoms' && state.gameType !== 'midnight_testimony') SFX.win();
       }
-      if (state.gameType !== 'midnight_testimony') {
+      if (state.gameType === 'bomb_cat') {
+        const isLoser =
+          Boolean(state.winnerId && state.me && !state.me.spectator && state.winnerId !== state.me.id);
+        UI.startConfetti(els.confettiLayer, { mode: isLoser ? 'ash' : 'storybook_win' });
+      } else if (state.gameType !== 'midnight_testimony') {
         UI.startConfetti(els.confettiLayer);
       }
 

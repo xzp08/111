@@ -293,6 +293,64 @@
     return [card.desc || '功能卡牌'];
   }
 
+  const REDUCED_MOTION_KEY = 'bc_reduced_motion_v1';
+
+  const PAW_TRAIL_SVG = `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx="20" cy="25" rx="9" ry="7" fill="#f07b2e" stroke="#2c1416" stroke-width="2.4"/>
+    <ellipse cx="10.5" cy="14.5" rx="3.4" ry="4.6" transform="rotate(-18 10.5 14.5)" fill="#ffcf6b" stroke="#2c1416" stroke-width="2.2"/>
+    <ellipse cx="16.8" cy="10.2" rx="3.2" ry="4.7" transform="rotate(-6 16.8 10.2)" fill="#ffcf6b" stroke="#2c1416" stroke-width="2.2"/>
+    <ellipse cx="23.4" cy="10.2" rx="3.2" ry="4.7" transform="rotate(6 23.4 10.2)" fill="#ffcf6b" stroke="#2c1416" stroke-width="2.2"/>
+    <ellipse cx="29.6" cy="14.5" rx="3.4" ry="4.6" transform="rotate(18 29.6 14.5)" fill="#ffcf6b" stroke="#2c1416" stroke-width="2.2"/>
+  </svg>`;
+
+  function createNopeCrossSvg(isCounter = false) {
+    const strokeMain = isCounter ? '#2e8b57' : '#c42b23';
+    const strokeHi = isCounter ? '#86efac' : '#ff8a75';
+    return `<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M18 18 L78 78 M78 18 L18 78" stroke="#2c1416" stroke-width="20" stroke-linecap="round"/>
+      <path d="M18 18 L78 78 M78 18 L18 78" stroke="${strokeMain}" stroke-width="13" stroke-linecap="round"/>
+      <path d="M22 22 L74 74 M74 22 L22 74" stroke="${strokeHi}" stroke-width="3" stroke-linecap="round" opacity="0.55"/>
+    </svg>`;
+  }
+
+  function wrapPrivateFlipCard(cardEl, delaySec = 0) {
+    const stage = document.createElement('div');
+    stage.className = 'bc-flip-stage';
+    const inner = document.createElement('div');
+    inner.className = 'bc-flip-card';
+    inner.style.setProperty('--flip-delay', `${delaySec.toFixed(2)}s`);
+    const back = document.createElement('div');
+    back.className = 'bc-flip-face-back';
+    const front = document.createElement('div');
+    front.className = 'bc-flip-face-front';
+    front.appendChild(cardEl);
+    inner.appendChild(back);
+    inner.appendChild(front);
+    stage.appendChild(inner);
+    return stage;
+  }
+
+  function loadReducedMotionPref() {
+    try {
+      const saved = localStorage.getItem(REDUCED_MOTION_KEY);
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+      const partyPrefs = JSON.parse(localStorage.getItem('party_prefs') || 'null');
+      if (partyPrefs && partyPrefs.motion === false) return true;
+    } catch (_) {}
+    try {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function saveReducedMotionPref(val) {
+    try {
+      localStorage.setItem(REDUCED_MOTION_KEY, val ? '1' : '0');
+    } catch (_) {}
+  }
+
   function getCardSvg(type) {
     return CARD_SVGS[type] || CARD_SVGS.cat_potato;
   }
@@ -451,19 +509,42 @@
       this.longPressTimer = null;
       this.suppressNextCardClickUntil = 0;
       this.roomStats = { code: null, parsedLogIds: new Set(), exploded: {}, wins: {} };
+      this.reducedMotion = loadReducedMotionPref();
+      this.isVisible = false;
+      this.lastTurnPlayerId = null;
+      this.lastPendingAction = null;
+      this.lastSkipResolvedAt = 0;
+      this.prevHandIds = new Set();
+      this.prevAliveIds = new Set();
+      this.newlyExplodedIds = new Set();
+      this.stageActiveTimer = null;
+      this.bombDramaTimer = null;
+      this.nopeStampTimer = null;
+      this.defuseFxUntil = 0;
+      this.deckCalloutTimer = null;
+      this.lastSwapTransferAt = 0;
+      this.swapArcSign = 1;
 
       const $ = (id) => document.getElementById(id);
       this.els = {
         app: $('app'),
         bombFxOverlay: $('bomb-fx-overlay'),
+        bcBombDrama: $('bc-bomb-drama'),
+        bcBombParticles: $('bc-bomb-particles'),
+        bcBombBanner: $('bc-bomb-banner'),
+        bcBombCardSlot: $('bc-bomb-card-slot'),
+        btnSkipBombFx: $('btn-skip-bomb-fx'),
         nopeStampOverlay: $('nope-stamp-overlay'),
         nopeStampBox: $('nope-stamp-box'),
+        nopeTargetCard: $('nope-target-card'),
+        nopeCrossStack: $('nope-cross-stack'),
         nopeStampText: $('nope-stamp-text'),
         nopeStackSub: $('nope-stack-sub'),
         bcStageOverlay: $('bc-stage-overlay'),
         bcStageBanner: $('bc-stage-banner'),
         bcStageCardSlot: $('bc-stage-card-slot'),
         bcStageDesc: $('bc-stage-desc'),
+        btnSkipStageFx: $('btn-skip-stage-fx'),
         bcAlertBanner: $('bc-target-alert-banner'),
         bcAlertTitle: $('bc-alert-title'),
         bcAlertDesc: $('bc-alert-desc'),
@@ -495,6 +576,8 @@
         btnPeekClose: $('btn-peek-close'),
         favorCountdownBadge: $('favor-countdown-badge'),
         defuseFxOverlay: $('defuse-fx-overlay'),
+        defuseFxLabel: $('defuse-fx-label'),
+        defuseFxSub: $('defuse-fx-sub'),
         fxFlightLayer: $('fx-flight-layer'),
         fxBoltLayer: $('fx-bolt-layer'),
         watermarks: $('bombcat-watermarks'),
@@ -506,12 +589,15 @@
         turnBanner: $('turn-banner'),
         directionPill: $('direction-pill'),
         btnDrawPile: $('btn-draw-pile'),
+        deckStackBox: $('deck-stack-box'),
+        bcDeckCallout: $('bc-deck-callout'),
         deckCount: $('deck-count'),
         bombRiskBadge: $('bomb-risk-badge'),
         discardPreview: $('discard-preview'),
         discardCount: $('discard-count'),
         debugToolbar: $('debug-toolbar'),
         btnSortHand: $('btn-sort-hand'),
+        btnMotionToggle: $('btn-bc-motion-toggle'),
         handCountTag: $('hand-count-tag'),
         handHint: $('hand-hint'),
         actionButtons: $('bombcat-action-buttons'),
@@ -611,15 +697,70 @@
           this.renderHand(st);
         }
       });
+      this.els.btnMotionToggle?.addEventListener('click', () => {
+        this.setReducedMotion(!this.reducedMotion, true);
+      });
+      this.els.btnSkipStageFx?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.skipCurrentStage();
+      });
+      this.els.btnSkipBombFx?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.skipBombDrama();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !this.isVisible) return;
+        if (!this.els.bcBombDrama?.classList.contains('hidden')) {
+          this.skipBombDrama();
+        } else if (!this.els.bcStageOverlay?.classList.contains('hidden')) {
+          this.skipCurrentStage();
+        }
+      });
+      this.syncMotionButton();
+    },
+
+    syncMotionButton() {
+      const btn = this.els.btnMotionToggle;
+      if (!btn) return;
+      btn.textContent = this.reducedMotion ? '🪶 减少动效: 开' : '✨ 动效: 开';
+      btn.setAttribute('aria-pressed', this.reducedMotion ? 'true' : 'false');
+      btn.classList.toggle('is-reduced', this.reducedMotion);
+      if (this.isVisible) {
+        this.els.app.classList.toggle('bc-reduced-motion', this.reducedMotion);
+      } else {
+        this.els.app.classList.remove('bc-reduced-motion');
+      }
+    },
+
+    setReducedMotion(enabled, notify = false) {
+      this.reducedMotion = Boolean(enabled);
+      saveReducedMotionPref(this.reducedMotion);
+      this.syncMotionButton();
+      if (this.reducedMotion) {
+        window.PlatformUI.stopConfetti(document.getElementById('confetti-layer'));
+        this.els.fxFlightLayer?.replaceChildren();
+        this.els.bcBombParticles?.replaceChildren();
+        this.els.app.classList.remove('bomb-shake');
+      }
+      if (notify) {
+        window.PlatformUI.showToast(
+          this.reducedMotion ? '🪶 已开启「减少动效」，仅保留必要状态提示' : '✨ 已恢复完整卡牌特效',
+          'info',
+          2200
+        );
+      }
     },
 
     setVisible(visible) {
+      this.isVisible = Boolean(visible);
       this.els.watermarks.classList.toggle('hidden', !visible);
       this.els.tableCenter.classList.toggle('hidden', !visible);
       this.els.myHand.classList.toggle('hidden', !visible);
       this.els.actionButtons.classList.toggle('hidden', !visible);
       this.els.btnSortHand.classList.toggle('hidden', !visible);
+      this.els.btnMotionToggle?.classList.toggle('hidden', !visible);
       this.els.handCountTag.classList.toggle('hidden', !visible);
+      this.syncMotionButton();
       if (!visible) {
         this.els.debugToolbar.classList.add('hidden');
         this.hideOverlays();
@@ -631,6 +772,11 @@
     resetRoomTracking() {
       this.lastRoundAnimated = 0;
       this.lastDiscardCardId = null;
+      this.lastTurnPlayerId = null;
+      this.lastPendingAction = null;
+      this.prevHandIds.clear();
+      this.prevAliveIds.clear();
+      this.newlyExplodedIds.clear();
       this.selectedCardIds = [];
       this.pendingPlayMode = null;
       this.hideOverlays();
@@ -656,21 +802,42 @@
       cancelAnimationFrame(this.dealFrame);
       this.stageQueue.length = 0;
       this.stageRunning = false;
+      this.stageActiveTimer = null;
+      this.bombDramaTimer = null;
+      this.nopeStampTimer = null;
+      this.defuseFxUntil = 0;
+      this.deckCalloutTimer = null;
       this.lastTargetedId = this.recentlyDrawnCardId = null;
       this.lastTargetedTimer = this.alertTimer = null;
       const el = this.els;
-      for (const overlay of [el.bcStageOverlay, el.nopeStampOverlay,
-        el.shieldStampOverlay, el.coinFxOverlay, el.defuseFxOverlay]) {
-        overlay.classList.add('hidden');
+      for (const overlay of [
+        el.bcStageOverlay,
+        el.bcBombDrama,
+        el.nopeStampOverlay,
+        el.shieldStampOverlay,
+        el.coinFxOverlay,
+        el.defuseFxOverlay,
+        el.bcDeckCallout
+      ]) {
+        overlay?.classList.add('hidden');
       }
-      el.bcStageCardSlot.replaceChildren();
-      el.bcStageBanner.textContent = el.bcStageDesc.textContent = '';
-      el.fxFlightLayer.replaceChildren();
-      el.fxBoltLayer.replaceChildren();
-      el.bombFxOverlay.classList.remove('active');
-      el.app.classList.remove('bomb-shake');
-      el.discardPreview.classList.remove('shattered');
-      el.app.querySelectorAll('.seat-targeted-shake').forEach(seat => seat.classList.remove('seat-targeted-shake'));
+      el.bcStageCardSlot?.replaceChildren();
+      el.bcBombCardSlot?.replaceChildren();
+      el.bcBombParticles?.replaceChildren();
+      el.nopeCrossStack?.replaceChildren();
+      el.nopeTargetCard?.replaceChildren();
+      if (el.bcStageBanner) el.bcStageBanner.textContent = '';
+      if (el.bcStageDesc) el.bcStageDesc.textContent = '';
+      if (el.bcBombBanner) el.bcBombBanner.textContent = '';
+      el.fxFlightLayer?.replaceChildren();
+      el.fxBoltLayer?.replaceChildren();
+      el.bombFxOverlay?.classList.remove('active');
+      el.app?.classList.remove('bomb-shake');
+      el.discardPreview?.classList.remove('shattered', 'bc-noped-gray', 'bc-noped-shake');
+      el.deckStackBox?.classList.remove('deck-insert-bounce', 'deck-shuffling', 'deck-peeking');
+      el.app?.querySelectorAll('.seat-targeted-shake, .seat-attack-flash, .just-exploded').forEach((seat) => {
+        seat.classList.remove('seat-targeted-shake', 'seat-attack-flash', 'just-exploded');
+      });
       this.stopLoops();
     },
 
@@ -747,6 +914,15 @@
 
     render(state) {
       this.syncStats(state);
+      const isNewRound = state.status === 'playing' && state.roundNumber > this.lastRoundAnimated;
+      if (isNewRound) {
+        this.prevHandIds.clear();
+        this.lastTurnPlayerId = null;
+        this.lastPendingAction = null;
+        this.newlyExplodedIds.clear();
+      }
+      this.trackServerActionTransitions(state);
+
       if (!this.canAct(state)) {
         this.selectedCardIds = [];
       } else {
@@ -755,14 +931,83 @@
       }
 
       this.renderTable(state);
-      this.renderHand(state);
+      this.renderHand(state, isNewRound);
       this.renderDebug(state);
       this.renderOverlays(state);
 
-      if (state.status === 'playing' && state.roundNumber > this.lastRoundAnimated) {
+      if (isNewRound) {
         this.lastRoundAnimated = state.roundNumber;
         this.dealFrame = requestAnimationFrame(() => this.playDealAnimation());
       }
+    },
+
+    trackServerActionTransitions(state) {
+      if (!state || state.status !== 'playing') {
+        this.lastPendingAction = null;
+        this.prevAliveIds.clear();
+        return;
+      }
+
+      // Detect alive -> dead transitions (ensures seat gray-out & stamp drop stays synced even on reconnect)
+      const currentAlive = new Set(
+        (state.players || []).filter((p) => !p.spectator && p.alive).map((p) => p.id)
+      );
+      if (this.prevAliveIds.size > 0) {
+        for (const prevId of this.prevAliveIds) {
+          if (!currentAlive.has(prevId)) {
+            this.markSeatJustExploded(prevId);
+          }
+        }
+      }
+      this.prevAliveIds = currentAlive;
+
+      // Track pendingAction resolution strictly from server state (so noped cards never animate as resolved!)
+      if (state.phase === 'NOPE_WINDOW' && state.pendingAction) {
+        this.lastPendingAction = {
+          id: state.pendingAction.id,
+          actionType: state.pendingAction.actionType,
+          actorId: state.pendingAction.actorId,
+          actorName: state.pendingAction.actorName,
+          targetId: state.pendingAction.targetId,
+          targetName: state.pendingAction.targetName,
+          isCancelled: Boolean(state.pendingAction.isCancelled)
+        };
+      } else if (state.phase === 'SHIELD_WINDOW' && state.pendingShield) {
+        this.lastPendingAction = {
+          id: state.pendingShield.id,
+          actionType: state.pendingShield.actionType,
+          actorId: state.pendingShield.actorId,
+          actorName: state.pendingShield.actorName,
+          targetId: state.pendingShield.targetId,
+          targetName: state.pendingShield.targetName,
+          isCancelled: false
+        };
+      } else if (this.lastPendingAction) {
+        const resolved = this.lastPendingAction;
+        this.lastPendingAction = null;
+        if (!resolved.isCancelled) {
+          if (resolved.actionType === 'shuffle') {
+            this.playShuffleAnimation(resolved.actorName);
+          } else if (resolved.actionType === 'future') {
+            this.playPublicDeckPeekFx(resolved.actorName);
+          } else if (resolved.actionType === 'peek' && resolved.targetId) {
+            // Non-actors see a face-down peek cue beside the target seat (zero card face revealed!)
+            if (resolved.actorId !== state.me?.id) {
+              this.playPublicHandPeekFx(resolved.actorName, resolved.targetId);
+            }
+          } else if (resolved.actionType === 'skip') {
+            this.lastSkipResolvedAt = Date.now();
+          }
+        }
+      }
+    },
+
+    markSeatJustExploded(playerId) {
+      if (!playerId) return;
+      this.newlyExplodedIds.add(playerId);
+      this.fxTimers.after(() => {
+        this.newlyExplodedIds.delete(playerId);
+      }, 1350);
     },
 
     renderTable(state) {
@@ -797,6 +1042,12 @@
       const riskRatio = state.deckCount > 0 ? bombsLeft / state.deckCount : 0;
       this.els.bombRiskBadge.classList.toggle('risk-high', riskRatio >= 0.3);
 
+      const isDeckTense =
+        state.status === 'playing' &&
+        state.deckCount > 0 &&
+        (state.deckCount <= 6 || riskRatio >= 0.35);
+      this.els.btnDrawPile.classList.toggle('deck-tense', isDeckTense);
+
       const canDraw = this.canAct(state) && state.deckCount > 0;
       this.els.btnDrawPile.classList.toggle('can-draw', canDraw);
       this.els.btnDrawPile.disabled = !canDraw;
@@ -809,7 +1060,7 @@
         this.els.discardPreview.appendChild(
           createCardElement(state.topDiscard, { clickable: false, mini: true })
         );
-        if (isNewDiscard) {
+        if (isNewDiscard && !this.reducedMotion) {
           this.els.discardPreview.classList.remove('fly-in');
           void this.els.discardPreview.offsetWidth;
           this.els.discardPreview.classList.add('fly-in');
@@ -820,6 +1071,7 @@
         this.els.discardPreview.innerHTML = '<span>弃牌堆</span>';
       }
 
+      const prevTurnId = this.lastTurnPlayerId;
       this.renderOpponentSeats(state, seatedPlayers);
 
       if (state.me) {
@@ -829,18 +1081,19 @@
           state.status === 'playing' && state.nextPlayerId === state.me.id && state.me.alive;
         const showMeTimer = (isMyTurn && state.phase === 'PLAYER_TURN') || isMeDefusing;
         const myBgIdx = Math.max(0, state.me.seatIndex || 0) % 8;
+        const meJustExploded = !state.me.alive && this.newlyExplodedIds.has(state.me.id);
 
         this.els.selfSeatBadge.className = `self-seat-badge${
           isMyTurn ? ' active-turn' : ''
         }${isMyTurn && isAttackedTurn ? ' under-attack' : ''}${
           !state.me.alive ? ' dead' : ''
-        }`;
+        }${meJustExploded ? ' just-exploded' : ''}`;
 
         let chips = '';
         if (state.me.spectator) {
           chips += '<span class="offline-chip">👀 观战（下局入座）</span>';
         } else if (!state.me.alive) {
-          chips += '<span class="offline-chip">💥 已出局 · 观战中</span>';
+          chips += '<span class="self-dead-stamp">💥 已出局</span>';
         } else {
           if (isMyTurn) {
             chips += `<span class="turn-chip${isAttackedTurn ? ' attacked' : ''}">${
@@ -884,6 +1137,17 @@
       }
 
       this.updateLiveCountdowns(state);
+
+      // Smooth turn-switch gliding indicator between seats (including Skip swoosh!)
+      if (state.status === 'playing' && state.currentPlayerId) {
+        if (prevTurnId && prevTurnId !== state.currentPlayerId) {
+          const isSkip = Date.now() - this.lastSkipResolvedAt < 1800;
+          this.playTurnGlide(prevTurnId, state.currentPlayerId, isSkip);
+        }
+        this.lastTurnPlayerId = state.currentPlayerId;
+      } else {
+        this.lastTurnPlayerId = null;
+      }
     },
 
     renderOpponentSeats(state, seatedPlayers) {
@@ -922,8 +1186,8 @@
         seat.className = `opponent-seat${isTurn ? ' active-turn' : ''}${
           isAttacked ? ' under-attack' : ''
         }${isNext ? ' next-player' : ''}${!p.alive ? ' dead' : ''}${
-          !p.connected ? ' offline' : ''
-        }${pStatus.sealed ? ' is-sealed' : ''}${
+          !p.alive && this.newlyExplodedIds.has(p.id) ? ' just-exploded' : ''
+        }${!p.connected ? ' offline' : ''}${pStatus.sealed ? ' is-sealed' : ''}${
           this.lastTargetedId === p.id ? ' seat-last-targeted' : ''
         }`;
         seat.style.left = `${x}%`;
@@ -983,7 +1247,21 @@
       });
     },
 
-    renderHand(state) {
+    renderHand(state, isNewRound = false) {
+      // Snapshot current hand rects before re-render for smooth slide-out on card removal
+      const prevCardsById = new Map();
+      if (!isNewRound && !this.reducedMotion && this.els.myHand) {
+        this.els.myHand.querySelectorAll('.game-card[data-card-id]').forEach((node) => {
+          const r = node.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            prevCardsById.set(node.dataset.cardId, {
+              rect: r,
+              clone: node.cloneNode(true)
+            });
+          }
+        });
+      }
+
       this.els.myHand.innerHTML = '';
       const isSpectator = !state.me || state.me.spectator;
       const isDead = state.me && !state.me.alive;
@@ -997,12 +1275,14 @@
 
       if (canAct) {
         this.els.btnDrawAction.disabled = state.deckCount === 0;
+        this.els.btnDrawAction.classList.toggle('bc-draw-breathe', state.deckCount > 0);
         this.els.btnDrawAction.textContent =
           state.turnsRemaining > 1
             ? `🃏 抽 1 张（待行动 ×${state.turnsRemaining}）`
             : '🃏 抽 1 张牌结束回合';
       } else {
         this.els.btnDrawAction.disabled = true;
+        this.els.btnDrawAction.classList.remove('bc-draw-breathe');
         if (state.status === 'finished') {
           this.els.btnDrawAction.textContent = '本局已结束';
         } else if (state.phase === 'NOPE_WINDOW') {
@@ -1063,6 +1343,26 @@
           state.pendingShield?.targetId === state.me?.id;
         const amISealed = Boolean(state.playerStatuses?.[state.me?.id]?.sealed);
 
+        const nextHandIds = new Set(hand.map((c) => c.id));
+        const shouldSlideEnter = !isNewRound && !this.reducedMotion && this.prevHandIds.size > 0;
+
+        // Spawn lightweight slide-out ghosts for cards that just left hand (capped to 3)
+        if (!isNewRound && !this.reducedMotion && prevCardsById.size > 0 && this.els.fxFlightLayer) {
+          let exitCount = 0;
+          prevCardsById.forEach(({ rect, clone }, cid) => {
+            if (!nextHandIds.has(cid) && exitCount < 3) {
+              exitCount += 1;
+              clone.className = `${clone.className.replace(/\b(selected|just-drawn|bc-card-enter|nope-window-active)\b/g, '')} bc-card-exit-ghost`;
+              clone.style.left = `${rect.left}px`;
+              clone.style.top = `${rect.top}px`;
+              clone.style.width = `${rect.width}px`;
+              clone.style.height = `${rect.height}px`;
+              this.els.fxFlightLayer.appendChild(clone);
+              this.fxTimers.after(() => clone.remove(), 310);
+            }
+          });
+        }
+
         displayHand.forEach((card) => {
           const isNopeCard = card.type === 'nope';
           const isShieldCard = card.type === 'shield';
@@ -1075,16 +1375,18 @@
               : !canAct || amISealed;
           const isSelected = canAct && !amISealed && !isNopeCard && !isShieldCard && this.selectedCardIds.includes(card.id);
           const isJustDrawn = card.id === this.recentlyDrawnCardId;
+          const isNewlyAdded = shouldSlideEnter && !this.prevHandIds.has(card.id) && !isJustDrawn;
           const comboCount = CAT_TYPES.has(card.type) ? catCounts[card.type] || 0 : 0;
 
           const cardEl = createCardElement(card, {
             clickable: nopeActive || shieldActive || (canAct && !amISealed && !isNopeCard && !isShieldCard),
             selected: isSelected,
-            justDrawn: isJustDrawn,
+            justDrawn: !this.reducedMotion && isJustDrawn,
             disabled: cardDisabled,
             nopeActive,
             comboCount
           });
+          if (isNewlyAdded) cardEl.classList.add('bc-card-enter');
           if (shieldActive) cardEl.classList.add('shield-highlight');
           this.attachCardLongPress(cardEl, card);
           cardEl.addEventListener('click', () => {
@@ -1097,6 +1399,7 @@
           });
           this.els.myHand.appendChild(cardEl);
         });
+        this.prevHandIds = nextHandIds;
         if (this.recentlyDrawnCardId) {
           this.fxTimers.after(() => {
             this.recentlyDrawnCardId = null;
@@ -1104,6 +1407,7 @@
         }
       }
 
+      if (hand.length === 0) this.prevHandIds.clear();
       this.updateHandSelectionUI(state, canAct, currentPlayer);
     },
 
@@ -1153,7 +1457,9 @@
       this.els.modalBcCardDetail.classList.remove('hidden');
       window.PlatformSFX.cardFlip?.();
       try {
-        if (navigator.vibrate) navigator.vibrate(25);
+        if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
+          navigator.vibrate(25);
+        }
       } catch (_) {}
     },
 
@@ -2022,15 +2328,51 @@
 
     enqueueStageCard(payload) {
       if (!payload?.card || !this.els.bcStageOverlay) return;
-      this.stageQueue.push(payload);
+      this.stageQueue.push({ ...payload, holdMs: payload.holdMs || 800 });
       if (!this.stageRunning) this.runNextStageItem();
+    },
+
+    skipCurrentStage() {
+      if (this.stageActiveTimer) {
+        this.fxTimers.cancel(this.stageActiveTimer);
+        this.stageActiveTimer = null;
+      }
+      this.els.bcStageOverlay?.classList.add('hidden');
+      this.els.bcStageOverlay?.classList.remove('is-effect-stage', 'is-effect-warn');
+      this.stageRunning = false;
+      if (this.stageQueue.length > 0) {
+        this.fxTimers.after(() => this.runNextStageItem(), 40);
+      }
+    },
+
+    skipBombDrama() {
+      if (this.bombDramaTimer) {
+        this.fxTimers.cancel(this.bombDramaTimer);
+        this.bombDramaTimer = null;
+      }
+      this.els.bcBombDrama?.classList.add('hidden');
+      this.els.bcBombParticles?.replaceChildren();
+      this.els.bcBombCardSlot?.replaceChildren();
+      this.els.app?.classList.remove('bomb-shake');
+      this.els.bombFxOverlay?.classList.remove('active');
     },
 
     runNextStageItem() {
       if (this.stageQueue.length === 0) {
         this.stageRunning = false;
+        this.stageActiveTimer = null;
         this.els.bcStageOverlay.classList.add('hidden');
         this.els.bcStageOverlay.classList.remove('is-effect-stage', 'is-effect-warn');
+        return;
+      }
+      // Wait cleanly if Defuse scissors overlay is currently playing so overlays never collide
+      const defuseWaitMs = this.defuseFxUntil - Date.now();
+      if (defuseWaitMs > 40 && !this.els.defuseFxOverlay?.classList.contains('hidden')) {
+        this.stageRunning = true;
+        this.stageActiveTimer = this.fxTimers.after(() => {
+          this.stageActiveTimer = null;
+          this.runNextStageItem();
+        }, Math.min(defuseWaitMs + 30, 1250));
         return;
       }
       this.stageRunning = true;
@@ -2038,6 +2380,20 @@
       const isEffect = item.kind === 'effect';
       this.els.bcStageOverlay.classList.toggle('is-effect-stage', isEffect);
       this.els.bcStageOverlay.classList.toggle('is-effect-warn', Boolean(isEffect && item.warnTone));
+
+      // Quick flight from actor seat/hand into center stage before showcase (~200ms visual trail)
+      if (!isEffect && !this.reducedMotion && item.actorId) {
+        const st = this.host.getState();
+        const isActorMe = st?.me?.id === item.actorId;
+        const fromEl = isActorMe ? this.els.myHand : this.host.getSeatAnchorElement(item.actorId);
+        const fromRect = fromEl?.getBoundingClientRect();
+        if (fromRect && fromRect.width > 0) {
+          const cx = window.innerWidth / 2;
+          const cy = window.innerHeight * 0.42;
+          const centerRect = { left: cx - 34, top: cy - 47, width: 68, height: 94 };
+          this.spawnFlyingCard(fromRect, centerRect, 0, 'bc-back-card');
+        }
+      }
 
       const bannerText = isEffect
         ? item.banner
@@ -2051,16 +2407,121 @@
       this.els.bcStageCardSlot.appendChild(createCardElement(item.card, { clickable: false }));
       this.els.bcStageOverlay.classList.remove('hidden');
 
-      this.fxTimers.after(() => {
-        if (!isEffect) {
+      const holdMs = this.reducedMotion ? Math.min(item.holdMs || 800, 620) : (item.holdMs || 800);
+      this.stageActiveTimer = this.fxTimers.after(() => {
+        this.stageActiveTimer = null;
+        if (!isEffect && !this.reducedMotion) {
           const discardRect = this.els.discardPreview?.getBoundingClientRect();
           const stageRect = this.els.bcStageCardSlot?.getBoundingClientRect();
-          if (discardRect && stageRect) this.spawnFlyingCard(stageRect, discardRect, 0);
+          if (discardRect && stageRect) {
+            this.spawnFlyingCard(stageRect, discardRect, 0, 'bc-back-card');
+          }
         }
         this.els.bcStageOverlay.classList.add('hidden');
         this.els.bcStageOverlay.classList.remove('is-effect-stage', 'is-effect-warn');
-        this.fxTimers.after(() => this.runNextStageItem(), 120);
-      }, item.holdMs || 1000);
+        this.fxTimers.after(() => this.runNextStageItem(), 90);
+      }, holdMs);
+    },
+
+    showDeckCallout(text, durationMs = 2000) {
+      if (!this.els.bcDeckCallout || !text) return;
+      this.els.bcDeckCallout.textContent = text;
+      this.els.bcDeckCallout.classList.remove('hidden');
+      if (this.deckCalloutTimer) this.fxTimers.cancel(this.deckCalloutTimer);
+      this.deckCalloutTimer = this.fxTimers.after(() => {
+        this.deckCalloutTimer = null;
+        this.els.bcDeckCallout?.classList.add('hidden');
+      }, durationMs);
+    },
+
+    playPublicDeckPeekFx(actorName) {
+      const label = actorName ? `🔮 ${actorName} 查看了牌堆顶` : '🔮 查看了牌堆顶';
+      this.showDeckCallout(label, 2100);
+      if (this.reducedMotion || !this.els.deckStackBox) return;
+      this.els.deckStackBox.classList.remove('deck-peeking');
+      void this.els.deckStackBox.offsetWidth;
+      this.els.deckStackBox.classList.add('deck-peeking');
+      this.fxTimers.after(() => this.els.deckStackBox?.classList.remove('deck-peeking'), 820);
+    },
+
+    playPublicHandPeekFx(actorName, targetId) {
+      const toRect = this.host.getSeatAnchorElement(targetId)?.getBoundingClientRect();
+      if (!toRect || !this.els.fxFlightLayer) return;
+      const chip = document.createElement('div');
+      chip.className = 'bc-public-peek-chip';
+      chip.style.left = `${(toRect.left + toRect.width / 2).toFixed(1)}px`;
+      chip.style.top = `${Math.max(58, toRect.top - 4).toFixed(1)}px`;
+      const thumb = document.createElement('span');
+      thumb.className = 'bc-public-peek-thumb';
+      const txt = document.createElement('span');
+      txt.textContent = `🔍 ${actorName || '玩家'} 查看了手牌`;
+      chip.appendChild(thumb);
+      chip.appendChild(txt);
+      this.els.fxFlightLayer.appendChild(chip);
+      this.fxTimers.after(() => chip.remove(), 1600);
+    },
+
+    playShuffleAnimation(actorName) {
+      window.PlatformSFX.deal?.();
+      this.showDeckCallout(actorName ? `🔀 ${actorName} 洗混了牌堆` : '🔀 牌堆重新洗牌', 1900);
+      const deckRect = this.els.deckStackBox?.getBoundingClientRect();
+      if (this.reducedMotion || !deckRect || deckRect.width === 0 || !this.els.fxFlightLayer) return;
+
+      this.els.deckStackBox.classList.remove('deck-shuffling');
+      void this.els.deckStackBox.offsetWidth;
+      this.els.deckStackBox.classList.add('deck-shuffling');
+      this.fxTimers.after(() => this.els.deckStackBox?.classList.remove('deck-shuffling'), 720);
+
+      const offsets = [
+        { sx: -68, sy: -18, rot: -18, delay: 0 },
+        { sx: 68, sy: -16, rot: 18, delay: 0.04 },
+        { sx: -52, sy: 24, rot: -12, delay: 0.08 },
+        { sx: 54, sy: 22, rot: 14, delay: 0.12 },
+        { sx: -26, sy: -34, rot: -8, delay: 0.15 },
+        { sx: 28, sy: -32, rot: 9, delay: 0.18 }
+      ];
+      const cx = deckRect.left + deckRect.width / 2 - 33;
+      const cy = deckRect.top + deckRect.height / 2 - 46;
+      offsets.forEach((o) => {
+        const card = document.createElement('div');
+        card.className = 'bc-shuffle-card';
+        card.style.left = `${cx.toFixed(1)}px`;
+        card.style.top = `${cy.toFixed(1)}px`;
+        card.style.setProperty('--sx', `${o.sx}px`);
+        card.style.setProperty('--sy', `${o.sy}px`);
+        card.style.setProperty('--srot', `${o.rot}deg`);
+        card.style.setProperty('--delay', `${o.delay}s`);
+        this.els.fxFlightLayer.appendChild(card);
+        this.fxTimers.after(() => card.remove(), 960);
+      });
+    },
+
+    playTurnGlide(fromId, toId, isSkip = false) {
+      if (this.reducedMotion || !this.els.fxFlightLayer) return;
+      const fromRect = this.host.getSeatAnchorElement(fromId)?.getBoundingClientRect();
+      const toRect = this.host.getSeatAnchorElement(toId)?.getBoundingClientRect();
+      if (!fromRect || !toRect || fromRect.width === 0 || toRect.width === 0) return;
+
+      const x1 = fromRect.left + fromRect.width / 2;
+      const y1 = fromRect.top + fromRect.height / 2;
+      const x2 = toRect.left + toRect.width / 2;
+      const y2 = toRect.top + toRect.height / 2;
+
+      const token = document.createElement('div');
+      token.className = `bc-turn-glide-token${isSkip ? ' is-skip' : ''}`;
+      token.textContent = isSkip ? '⏭️ 跳过 · 下家' : '🐾 轮到行动';
+      token.style.left = `${x1.toFixed(1)}px`;
+      token.style.top = `${y1.toFixed(1)}px`;
+      token.style.opacity = '1';
+      this.els.fxFlightLayer.appendChild(token);
+
+      requestAnimationFrame(() => {
+        token.style.transform = `translate(calc(-50% + ${(x2 - x1).toFixed(1)}px), calc(-50% + ${(y2 - y1).toFixed(1)}px)) scale(1.04)`;
+      });
+      this.fxTimers.after(() => {
+        token.style.opacity = '0';
+      }, 420);
+      this.fxTimers.after(() => token.remove(), 680);
     },
 
     playTargetRibbon(fromId, toId) {
@@ -2070,48 +2531,52 @@
       const toRect = toEl?.getBoundingClientRect();
       if (!fromRect || !toRect || !this.els.fxBoltLayer) return;
 
-      const x1 = fromRect.left + fromRect.width / 2;
-      const y1 = fromRect.top + fromRect.height / 2;
-      const x2 = toRect.left + toRect.width / 2;
-      const y2 = toRect.top + toRect.height / 2;
-      const mx = (x1 + x2) / 2;
-      const my = (y1 + y2) / 2 - 48;
-      const d = `M${x1.toFixed(1)},${y1.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
-      const ns = 'http://www.w3.org/2000/svg';
+      if (!this.reducedMotion) {
+        const x1 = fromRect.left + fromRect.width / 2;
+        const y1 = fromRect.top + fromRect.height / 2;
+        const x2 = toRect.left + toRect.width / 2;
+        const y2 = toRect.top + toRect.height / 2;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2 - 48;
+        const d = `M${x1.toFixed(1)},${y1.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+        const ns = 'http://www.w3.org/2000/svg';
 
-      if (!this.els.fxBoltLayer.querySelector('#bc-arrow-head')) {
-        const defs = document.createElementNS(ns, 'defs');
-        const marker = document.createElementNS(ns, 'marker');
-        marker.setAttribute('id', 'bc-arrow-head');
-        marker.setAttribute('markerWidth', '10');
-        marker.setAttribute('markerHeight', '10');
-        marker.setAttribute('refX', '8');
-        marker.setAttribute('refY', '3.5');
-        marker.setAttribute('orient', 'auto');
-        const poly = document.createElementNS(ns, 'polygon');
-        poly.setAttribute('points', '0 0, 10 3.5, 0 7');
-        poly.setAttribute('fill', '#fde047');
-        marker.appendChild(poly);
-        defs.appendChild(marker);
-        this.els.fxBoltLayer.appendChild(defs);
+        if (!this.els.fxBoltLayer.querySelector('#bc-arrow-head')) {
+          const defs = document.createElementNS(ns, 'defs');
+          const marker = document.createElementNS(ns, 'marker');
+          marker.setAttribute('id', 'bc-arrow-head');
+          marker.setAttribute('markerWidth', '11');
+          marker.setAttribute('markerHeight', '11');
+          marker.setAttribute('refX', '8');
+          marker.setAttribute('refY', '4');
+          marker.setAttribute('orient', 'auto');
+          const poly = document.createElementNS(ns, 'polygon');
+          poly.setAttribute('points', '0 0, 10 4, 0 8');
+          poly.setAttribute('fill', '#f4a640');
+          poly.setAttribute('stroke', '#2c1416');
+          poly.setAttribute('stroke-width', '1.2');
+          marker.appendChild(poly);
+          defs.appendChild(marker);
+          this.els.fxBoltLayer.appendChild(defs);
+        }
+
+        const outer = document.createElementNS(ns, 'path');
+        outer.setAttribute('d', d);
+        outer.setAttribute('class', 'target-ribbon-outer');
+        const inner = document.createElementNS(ns, 'path');
+        inner.setAttribute('d', d);
+        inner.setAttribute('class', 'target-ribbon-inner');
+        inner.setAttribute('marker-end', 'url(#bc-arrow-head)');
+        this.els.fxBoltLayer.appendChild(outer);
+        this.els.fxBoltLayer.appendChild(inner);
+        this.fxTimers.after(() => {
+          outer.remove();
+          inner.remove();
+        }, 1550);
       }
 
-      const outer = document.createElementNS(ns, 'path');
-      outer.setAttribute('d', d);
-      outer.setAttribute('class', 'target-ribbon-outer');
-      const inner = document.createElementNS(ns, 'path');
-      inner.setAttribute('d', d);
-      inner.setAttribute('class', 'target-ribbon-inner');
-      inner.setAttribute('marker-end', 'url(#bc-arrow-head)');
-      this.els.fxBoltLayer.appendChild(outer);
-      this.els.fxBoltLayer.appendChild(inner);
-      this.fxTimers.after(() => {
-        outer.remove();
-        inner.remove();
-      }, 1550);
-
-      // Shake + red ring + 3s last-targeted highlight
-      if (toEl.classList.contains('opponent-seat')) {
+      // Shake + highlight + 3s last-targeted ring
+      if (toEl.classList.contains('opponent-seat') && !this.reducedMotion) {
         toEl.classList.remove('seat-targeted-shake');
         void toEl.offsetWidth;
         toEl.classList.add('seat-targeted-shake');
@@ -2131,9 +2596,13 @@
     showVictimAlert(payload) {
       if (!this.els.bcAlertBanner) return;
       window.PlatformSFX.alertWarn?.();
-      try {
-        if (navigator.vibrate) navigator.vibrate([140, 60, 180]);
-      } catch (_) {}
+      if (!this.reducedMotion) {
+        try {
+          if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
+            navigator.vibrate([140, 60, 180]);
+          }
+        } catch (_) {}
+      }
       this.els.bcAlertTitle.textContent = payload.title || '⚠️ 注意！你被针对了！';
       this.els.bcAlertDesc.textContent = payload.desc || '';
       this.els.bcAlertBanner.classList.remove('hidden');
@@ -2144,30 +2613,52 @@
     },
 
     // ===== FX & SOCKET EVENT HOOKS =====
-    spawnFlyingCard(fromRect, toRect, delayMs = 0, extraClass = '', icon = '🐾') {
-      if (!fromRect || !toRect) return;
+    spawnFlyingCard(fromRect, toRect, delayMs = 0, extraClass = 'bc-back-card', icon = '', arcLift = 0) {
+      if (this.reducedMotion || !fromRect || !toRect || !this.els.fxFlightLayer) return;
       this.fxTimers.after(() => {
         const card = document.createElement('div');
         card.className = `flying-card${extraClass ? ' ' + extraClass : ''}`;
-        card.textContent = icon;
-        const startX = fromRect.left + fromRect.width / 2 - 32;
-        const startY = fromRect.top + fromRect.height / 2 - 45;
+        if (icon && !extraClass.includes('bc-back-card')) card.textContent = icon;
+        const w = extraClass.includes('bc-back-card') ? 68 : 64;
+        const h = extraClass.includes('bc-back-card') ? 94 : 90;
+        const startX = fromRect.left + fromRect.width / 2 - w / 2;
+        const startY = fromRect.top + fromRect.height / 2 - h / 2;
         const dx = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2);
         const dy = toRect.top + toRect.height / 2 - (fromRect.top + fromRect.height / 2);
+        const endRot = (Math.random() * 20 - 10).toFixed(1);
         card.style.left = `${startX}px`;
         card.style.top = `${startY}px`;
-        card.style.transform = 'translate(0, 0) scale(0.85)';
+        card.style.transform = 'translate(0, 0) scale(0.86)';
         card.style.opacity = '1';
         this.els.fxFlightLayer.appendChild(card);
+
+        if (arcLift && typeof card.animate === 'function') {
+          const anim = card.animate(
+            [
+              { transform: 'translate(0px, 0px) scale(0.86) rotate(0deg)', opacity: 1 },
+              {
+                transform: `translate(${(dx * 0.5).toFixed(1)}px, ${(dy * 0.5 + arcLift).toFixed(1)}px) scale(0.98) rotate(${(arcLift > 0 ? 8 : -8)}deg)`,
+                opacity: 1
+              },
+              { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(0.72) rotate(${endRot}deg)`, opacity: 0.25 }
+            ],
+            { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+          );
+          anim.onfinish = () => card.remove();
+          this.fxTimers.after(() => card.remove(), 540);
+          return;
+        }
+
         requestAnimationFrame(() => {
-          card.style.transform = `translate(${dx}px, ${dy}px) scale(0.72) rotate(${(Math.random() * 24 - 12).toFixed(1)}deg)`;
-          card.style.opacity = '0.18';
+          card.style.transform = `translate(${dx}px, ${dy}px) scale(0.74) rotate(${endRot}deg)`;
+          card.style.opacity = '0.24';
         });
-        this.fxTimers.after(() => card.remove(), 470);
+        this.fxTimers.after(() => card.remove(), 520);
       }, delayMs);
     },
 
     playDealAnimation() {
+      if (this.reducedMotion) return;
       const deckRect = this.els.btnDrawPile?.getBoundingClientRect();
       if (!deckRect || deckRect.width === 0) return;
       const targets = [
@@ -2177,59 +2668,358 @@
       targets.forEach((el, idx) => {
         const rect = el.getBoundingClientRect();
         if (rect.width > 0) {
-          this.spawnFlyingCard(deckRect, rect, idx * 75);
-          this.fxTimers.after(() => window.PlatformSFX.deal(), idx * 75);
+          this.spawnFlyingCard(deckRect, rect, idx * 70, 'bc-back-card');
+          this.fxTimers.after(() => window.PlatformSFX.deal(), idx * 70);
         }
       });
     },
 
-    playAttackLightning(attackerId, victimId) {
-      const fromRect = this.host.getSeatAnchorElement(attackerId)?.getBoundingClientRect();
-      const toRect = this.host.getSeatAnchorElement(victimId)?.getBoundingClientRect();
-      if (!fromRect || !toRect || !this.els.fxBoltLayer) return;
+    playAttackFx(payload) {
+      window.PlatformSFX.attack();
+      const fromEl = this.host.getSeatAnchorElement(payload?.attackerId);
+      const toEl = this.host.getSeatAnchorElement(payload?.victimId);
+      const fromRect = fromEl?.getBoundingClientRect();
+      const toRect = toEl?.getBoundingClientRect();
+
+      if (toEl) {
+        toEl.classList.remove('seat-attack-flash');
+        void toEl.offsetWidth;
+        toEl.classList.add('seat-attack-flash');
+        this.fxTimers.after(() => toEl.classList.remove('seat-attack-flash'), 1200);
+
+        if (toRect && this.els.fxFlightLayer) {
+          const pop = document.createElement('div');
+          pop.className = 'bc-attack-turns-pop';
+          pop.textContent = `🐾 还要行动 ${payload.turnsRemaining} 次！`;
+          pop.style.left = `${(toRect.left + toRect.width / 2).toFixed(1)}px`;
+          pop.style.top = `${Math.max(58, toRect.top - 4).toFixed(1)}px`;
+          this.els.fxFlightLayer.appendChild(pop);
+          this.fxTimers.after(() => pop.remove(), 2150);
+        }
+      }
+
+      if (this.reducedMotion || !fromRect || !toRect || !this.els.fxBoltLayer) return;
 
       const x1 = fromRect.left + fromRect.width / 2;
       const y1 = fromRect.top + fromRect.height / 2;
       const x2 = toRect.left + toRect.width / 2;
       const y2 = toRect.top + toRect.height / 2;
-      const pts = [[x1, y1]];
-      const segments = 6;
-      const perpX = -(y2 - y1);
-      const perpY = x2 - x1;
-      const len = Math.hypot(perpX, perpY) || 1;
-      for (let i = 1; i < segments; i++) {
-        const t = i / segments;
-        const jitter = (i % 2 === 0 ? 1 : -1) * (16 + Math.random() * 14);
-        pts.push([x1 + (x2 - x1) * t + (perpX / len) * jitter, y1 + (y2 - y1) * t + (perpY / len) * jitter]);
-      }
-      pts.push([x2, y2]);
-      const d = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2 - 54;
+      const d = `M${x1.toFixed(1)},${y1.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
       const ns = 'http://www.w3.org/2000/svg';
+
+      if (!this.els.fxBoltLayer.querySelector('#bc-attack-arrow')) {
+        const defs = document.createElementNS(ns, 'defs');
+        const marker = document.createElementNS(ns, 'marker');
+        marker.setAttribute('id', 'bc-attack-arrow');
+        marker.setAttribute('markerWidth', '12');
+        marker.setAttribute('markerHeight', '12');
+        marker.setAttribute('refX', '9');
+        marker.setAttribute('refY', '4.5');
+        marker.setAttribute('orient', 'auto');
+        const poly = document.createElementNS(ns, 'polygon');
+        poly.setAttribute('points', '0 0, 11 4.5, 0 9');
+        poly.setAttribute('fill', '#e24329');
+        poly.setAttribute('stroke', '#2c1416');
+        poly.setAttribute('stroke-width', '1.4');
+        marker.appendChild(poly);
+        defs.appendChild(marker);
+        this.els.fxBoltLayer.appendChild(defs);
+      }
+
       const outer = document.createElementNS(ns, 'path');
       outer.setAttribute('d', d);
-      outer.setAttribute('class', 'lightning-bolt-path');
-      const core = document.createElementNS(ns, 'path');
-      core.setAttribute('d', d);
-      core.setAttribute('class', 'lightning-bolt-core');
+      outer.setAttribute('class', 'bc-attack-arc-outer');
+      const inner = document.createElementNS(ns, 'path');
+      inner.setAttribute('d', d);
+      inner.setAttribute('class', 'bc-attack-arc-inner');
+      inner.setAttribute('marker-end', 'url(#bc-attack-arrow)');
       this.els.fxBoltLayer.appendChild(outer);
-      this.els.fxBoltLayer.appendChild(core);
+      this.els.fxBoltLayer.appendChild(inner);
       this.fxTimers.after(() => {
         outer.remove();
-        core.remove();
-      }, 680);
+        inner.remove();
+      }, 1580);
+
+      // Stamp 4 hand-drawn orange cat paw-prints stepping along the attack arc
+      const steps = [0.22, 0.42, 0.62, 0.82];
+      steps.forEach((t, idx) => {
+        const mt = 1 - t;
+        const px = mt * mt * x1 + 2 * mt * t * mx + t * t * x2;
+        const py = mt * mt * y1 + 2 * mt * t * my + t * t * y2;
+        const dx = 2 * mt * (mx - x1) + 2 * t * (x2 - mx);
+        const dy = 2 * mt * (my - y1) + 2 * t * (y2 - my);
+        const deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+        this.fxTimers.after(() => {
+          if (!this.els.fxFlightLayer) return;
+          const paw = document.createElement('div');
+          paw.className = 'bc-attack-paw';
+          paw.style.left = `${px.toFixed(1)}px`;
+          paw.style.top = `${py.toFixed(1)}px`;
+          paw.style.setProperty('--rot', `${deg.toFixed(1)}deg`);
+          paw.innerHTML = PAW_TRAIL_SVG;
+          this.els.fxFlightLayer.appendChild(paw);
+          this.fxTimers.after(() => paw.remove(), 1100);
+        }, idx * 75);
+      });
     },
 
-    triggerBombFx() {
+    triggerBombDrama({ playerId, playerName, avatar, eliminated = false }) {
       window.PlatformSFX.bomb();
-      this.els.app.classList.remove('bomb-shake');
-      this.els.bombFxOverlay.classList.remove('active');
-      void this.els.app.offsetWidth;
-      this.els.app.classList.add('bomb-shake');
-      this.els.bombFxOverlay.classList.add('active');
-      this.fxTimers.after(() => {
+      const st = this.host.getState();
+      const isMeDefusing = !eliminated && Boolean(st?.me && st.me.id === playerId);
+
+      if (eliminated && playerId) {
+        this.markSeatJustExploded(playerId);
+      }
+
+      if (!this.reducedMotion) {
         this.els.app.classList.remove('bomb-shake');
         this.els.bombFxOverlay.classList.remove('active');
-      }, 1000);
+        void this.els.app.offsetWidth;
+        this.els.app.classList.add('bomb-shake');
+        this.els.bombFxOverlay.classList.add('active');
+        this.fxTimers.after(() => {
+          this.els.app.classList.remove('bomb-shake');
+          this.els.bombFxOverlay.classList.remove('active');
+        }, 950);
+      }
+
+      // Do not obstruct the defuser's own placement modal when they have Defuse!
+      if (isMeDefusing || !this.els.bcBombDrama) return;
+
+      if (this.bombDramaTimer) {
+        this.fxTimers.cancel(this.bombDramaTimer);
+        this.bombDramaTimer = null;
+      }
+
+      const bombMeta = this.cardMeta.bomb || {
+        id: 'fx_bomb_cat',
+        type: 'bomb',
+        name: '爆炸猫',
+        emoji: '💣',
+        category: 'bomb',
+        desc: '抽到且无拆除立即出局！'
+      };
+
+      this.els.bcBombBanner.textContent = eliminated
+        ? `💥 ${avatar ? avatar + ' ' : ''}${playerName || '玩家'} 抽到爆炸猫 · 轰然出局！`
+        : `🚨 ${playerName || '玩家'} 抽到了【爆炸猫】！`;
+
+      this.els.bcBombCardSlot.replaceChildren(
+        createCardElement({ ...bombMeta, id: `fx_bomb_${Date.now()}` }, { clickable: false })
+      );
+
+      this.els.bcBombParticles.replaceChildren();
+      if (!this.reducedMotion) {
+        const smokeSpecs = [
+          { tx: -148, ty: -92, sz: 62, bg: '#f2e4cc', delay: 0, dur: 1.15 },
+          { tx: 146, ty: -98, sz: 58, bg: '#e8d4b8', delay: 0.04, dur: 1.18 },
+          { tx: -172, ty: 18, sz: 54, bg: '#dfd0bc', delay: 0.07, dur: 1.12 },
+          { tx: 170, ty: 26, sz: 56, bg: '#f2e4cc', delay: 0.05, dur: 1.14 },
+          { tx: -112, ty: 118, sz: 50, bg: '#e5d6c3', delay: 0.09, dur: 1.1 },
+          { tx: 116, ty: 114, sz: 52, bg: '#f2e4cc', delay: 0.06, dur: 1.12 },
+          { tx: 0, ty: -148, sz: 60, bg: '#e9d8be', delay: 0.02, dur: 1.16 },
+          { tx: -58, ty: -132, sz: 46, bg: '#f5ead6', delay: 0.1, dur: 1.08 }
+        ];
+        smokeSpecs.forEach((s) => {
+          const puff = document.createElement('span');
+          puff.className = 'bc-smoke-puff';
+          puff.style.setProperty('--tx', `${s.tx}px`);
+          puff.style.setProperty('--ty', `${s.ty}px`);
+          puff.style.setProperty('--sz', `${s.sz}px`);
+          puff.style.setProperty('--bg', s.bg);
+          puff.style.setProperty('--delay', `${s.delay}s`);
+          puff.style.setProperty('--dur', `${s.dur}s`);
+          this.els.bcBombParticles.appendChild(puff);
+        });
+
+        const emberColors = ['#ffcf4d', '#f07b2e', '#e24329', '#ffe8a3'];
+        for (let i = 0; i < 8; i++) {
+          const ang = (i * Math.PI * 2) / 8 + 0.28;
+          const dist = 128 + (i % 2) * 32;
+          const ember = document.createElement('span');
+          ember.className = 'bc-ember-spark';
+          ember.style.setProperty('--tx', `${(Math.cos(ang) * dist).toFixed(0)}px`);
+          ember.style.setProperty('--ty', `${(Math.sin(ang) * dist).toFixed(0)}px`);
+          ember.style.setProperty('--bg', emberColors[i % emberColors.length]);
+          ember.style.setProperty('--delay', `${(i * 0.025).toFixed(3)}s`);
+          ember.style.setProperty('--dur', '0.78s');
+          this.els.bcBombParticles.appendChild(ember);
+        }
+      }
+
+      this.els.bcBombDrama.classList.remove('hidden');
+      const holdMs = this.reducedMotion ? 850 : 1220;
+      this.bombDramaTimer = this.fxTimers.after(() => {
+        this.bombDramaTimer = null;
+        this.els.bcBombDrama?.classList.add('hidden');
+        this.els.bcBombParticles?.replaceChildren();
+      }, holdMs);
+    },
+
+    playDefuseFx(payload) {
+      window.PlatformSFX.defuseRelief();
+      const playerName = payload?.playerName || '玩家';
+      if (this.els.defuseFxLabel) {
+        this.els.defuseFxLabel.textContent = `✂️ ${playerName} 拆除成功！`;
+      }
+      if (this.els.defuseFxSub) {
+        this.els.defuseFxSub.textContent = '💣 炸弹已秘密放回牌堆';
+      }
+
+      // Replay SVG scissors-cut + spark-extinguish + emerald checkmark cleanly every time
+      const sceneWrap = this.els.defuseFxOverlay?.querySelector('.wire-scene');
+      const svg = sceneWrap?.querySelector('.defuse-scene-svg');
+      if (sceneWrap && svg) {
+        const freshSvg = svg.cloneNode(true);
+        svg.replaceWith(freshSvg);
+      }
+
+      const cardBox = this.els.defuseFxOverlay?.querySelector('.defuse-fx-card');
+      if (cardBox) {
+        cardBox.style.animation = 'none';
+        void cardBox.offsetWidth;
+        cardBox.style.animation = '';
+      }
+
+      const defuseDuration = this.reducedMotion ? 900 : 1450;
+      this.defuseFxUntil = Date.now() + defuseDuration;
+      this.els.defuseFxOverlay?.classList.remove('hidden');
+      this.fxTimers.after(() => {
+        this.defuseFxUntil = 0;
+        this.els.defuseFxOverlay?.classList.add('hidden');
+      }, defuseDuration);
+
+      // Secret bomb re-insert animation into center of draw pile (strictly zero position leak!)
+      const insertDelay = this.reducedMotion ? 80 : 480;
+      this.fxTimers.after(() => {
+        this.showDeckCallout('💣 已秘密放回牌堆', 2200);
+        if (this.reducedMotion) return;
+        const deckRect = this.els.deckStackBox?.getBoundingClientRect();
+        const actorEl = this.host.getSeatAnchorElement(payload?.playerId);
+        const actorRect = actorEl?.getBoundingClientRect();
+        const fallbackCenter = {
+          left: window.innerWidth / 2 - 34,
+          top: window.innerHeight * 0.44 - 47,
+          width: 68,
+          height: 94
+        };
+        if (deckRect && deckRect.width > 0) {
+          this.spawnFlyingCard(
+            actorRect && actorRect.width > 0 ? actorRect : fallbackCenter,
+            deckRect,
+            0,
+            'bc-back-card bc-insert-card',
+            '',
+            -46
+          );
+          this.fxTimers.after(() => {
+            this.els.deckStackBox?.classList.remove('deck-insert-bounce');
+            void this.els.deckStackBox?.offsetWidth;
+            this.els.deckStackBox?.classList.add('deck-insert-bounce');
+            this.fxTimers.after(() => this.els.deckStackBox?.classList.remove('deck-insert-bounce'), 500);
+          }, 360);
+        }
+      }, insertDelay);
+    },
+
+    playNopeFx(payload) {
+      window.PlatformSFX.nopeSlam();
+      const count = Math.max(1, Number(payload?.nopeCount || 1));
+      const cancelled = Boolean(payload?.cancelled);
+
+      // Show the affected played card directly under the crimson cross stack (shaken & grayed when cancelled!)
+      if (this.els.nopeTargetCard) {
+        this.els.nopeTargetCard.innerHTML = '';
+        const st = this.host.getState();
+        const actType = st?.pendingAction?.actionType || this.lastPendingAction?.actionType;
+        const fallbackType =
+          actType === 'cat_pair' || actType === 'cat_triple' ? 'cat_taco' : actType;
+        const targetCardMeta =
+          (fallbackType && this.cardMeta[fallbackType]) ||
+          (st?.topDiscard && st.topDiscard.type !== 'nope' ? st.topDiscard : null);
+        if (targetCardMeta) {
+          this.els.nopeTargetCard.appendChild(
+            createCardElement(
+              { ...targetCardMeta, id: `nope_preview_${Date.now()}` },
+              { clickable: false, mini: true }
+            )
+          );
+        }
+        this.els.nopeTargetCard.classList.remove('is-cancelled', 'is-restored');
+        void this.els.nopeTargetCard.offsetWidth;
+        this.els.nopeTargetCard.classList.add(cancelled ? 'is-cancelled' : 'is-restored');
+      }
+
+      // Build visual stacked crimson 「×」marks matching nope chain depth
+      if (this.els.nopeCrossStack) {
+        this.els.nopeCrossStack.innerHTML = '';
+        const visualLayers = Math.min(count, 5);
+        const offsets = [
+          { ox: 0, oy: 0, rot: -7 },
+          { ox: 8, oy: -4, rot: 8 },
+          { ox: -8, oy: 5, rot: -13 },
+          { ox: 6, oy: 6, rot: 12 },
+          { ox: -5, oy: -6, rot: -4 }
+        ];
+        for (let i = 0; i < visualLayers; i++) {
+          const isLayerCounter = (i + 1) % 2 === 0;
+          const mark = document.createElement('div');
+          mark.className = `nope-cross-mark${i === visualLayers - 1 ? ' is-latest' : ''}`;
+          const o = offsets[i % offsets.length];
+          mark.style.setProperty('--ox', `${o.ox}px`);
+          mark.style.setProperty('--oy', `${o.oy}px`);
+          mark.style.setProperty('--rot', `${o.rot}deg`);
+          mark.innerHTML = createNopeCrossSvg(isLayerCounter);
+          this.els.nopeCrossStack.appendChild(mark);
+        }
+      }
+
+      this.els.nopeStampText.textContent = cancelled
+        ? count === 1 ? '否决！' : `否决 ×${count}！`
+        : `反否决 ×${count}！`;
+      if (this.els.nopeStackSub) {
+        this.els.nopeStackSub.textContent = cancelled
+          ? `第 ${count} 层（奇数）· 原牌已被取消`
+          : `第 ${count} 层（偶数）· 原牌恢复生效`;
+      }
+      this.els.nopeStampBox.classList.toggle('counter', !cancelled);
+      this.els.nopeStampOverlay.classList.remove('hidden');
+      this.els.nopeStampBox.style.animation = 'none';
+      void this.els.nopeStampBox.offsetWidth;
+      this.els.nopeStampBox.style.animation = '';
+
+      // Shake and gray out the noped card on stage & discard (or restore on even counter-nope!)
+      const stageCard = this.els.bcStageCardSlot;
+      const discard = this.els.discardPreview;
+      if (stageCard && !this.els.bcStageOverlay?.classList.contains('hidden')) {
+        if (!this.reducedMotion) {
+          stageCard.classList.remove('bc-noped-shake');
+          void stageCard.offsetWidth;
+          stageCard.classList.add('bc-noped-shake');
+        }
+        stageCard.classList.toggle('bc-noped-gray', cancelled);
+      }
+      if (discard) {
+        discard.classList.toggle('bc-noped-gray', cancelled);
+        if (!this.reducedMotion) {
+          discard.classList.remove('bc-discard-shake');
+          void discard.offsetWidth;
+          discard.classList.add('bc-discard-shake');
+          this.fxTimers.after(() => discard.classList.remove('bc-discard-shake'), 440);
+        }
+      }
+
+      if (this.nopeStampTimer) {
+        this.fxTimers.cancel(this.nopeStampTimer);
+        this.nopeStampTimer = null;
+      }
+      this.nopeStampTimer = this.fxTimers.after(() => {
+        this.nopeStampTimer = null;
+        this.els.nopeStampOverlay?.classList.add('hidden');
+      }, this.reducedMotion ? 850 : 1450);
     },
 
     onSocketEvent(eventName, payload) {
@@ -2248,50 +3038,56 @@
               tag.className = 'future-order-tag';
               tag.textContent = i === 0 ? '第 1 张（牌堆顶）' : `第 ${i + 1} 张`;
               wrap.appendChild(tag);
-              wrap.appendChild(createCardElement(card, { clickable: false }));
+              const cardEl = createCardElement(card, { clickable: false });
+              wrap.appendChild(this.reducedMotion ? cardEl : wrapPrivateFlipCard(cardEl, i * 0.14));
               this.els.futureCardsRow.appendChild(wrap);
             });
           }
+          window.PlatformSFX.cardFlip?.();
           this.els.modalFuture.classList.remove('hidden');
           break;
         }
         case 'card_played': {
           window.PlatformSFX.playCard();
+          this.els.discardPreview?.classList.remove('bc-noped-gray');
           this.enqueueStageCard(payload);
-          if (payload?.actorId && payload?.targetId && payload.actorId !== payload.targetId) {
+          if (
+            payload?.actorId &&
+            payload?.targetId &&
+            payload.actorId !== payload.targetId &&
+            payload.actionType !== 'attack'
+          ) {
             this.playTargetRibbon(payload.actorId, payload.targetId);
           }
           break;
         }
         case 'nope_played': {
-          window.PlatformSFX.nopeSlam();
-          this.els.nopeStampText.textContent = payload?.cancelled ? '否决！' : '反否决！';
-          if (this.els.nopeStackSub) {
-            this.els.nopeStackSub.textContent = payload?.cancelled
-              ? `第 ${payload.nopeCount} 张（奇数）· 原牌已取消`
-              : `第 ${payload.nopeCount} 张（偶数）· 原牌已恢复`;
-          }
-          this.els.nopeStampBox.classList.toggle('counter', !payload?.cancelled);
-          this.els.nopeStampOverlay.classList.remove('hidden');
-          this.els.nopeStampBox.style.animation = 'none';
-          void this.els.nopeStampBox.offsetWidth;
-          this.els.nopeStampBox.style.animation = '';
-          this.fxTimers.after(() => this.els.nopeStampOverlay.classList.add('hidden'), 1400);
+          this.playNopeFx(payload);
           break;
         }
         case 'action_cancelled': {
-          this.els.bcStageCardSlot?.classList.add('shattered');
-          this.els.discardPreview?.classList.add('shattered');
-          this.fxTimers.after(() => this.els.discardPreview?.classList.remove('shattered'), 600);
+          if (this.lastPendingAction) this.lastPendingAction.isCancelled = true;
+          if (this.els.bcStageCardSlot) {
+            this.els.bcStageCardSlot.classList.add('bc-noped-gray');
+            if (!this.reducedMotion) this.els.bcStageCardSlot.classList.add('shattered');
+          }
+          if (this.els.discardPreview) {
+            this.els.discardPreview.classList.add('bc-noped-gray');
+            if (!this.reducedMotion) {
+              this.els.discardPreview.classList.add('shattered');
+              this.fxTimers.after(() => this.els.discardPreview?.classList.remove('shattered'), 580);
+            }
+          }
           break;
         }
         case 'shield_blocked': {
+          if (this.lastPendingAction) this.lastPendingAction.isCancelled = true;
           window.PlatformSFX.shieldBlock?.();
           if (this.els.shieldStampOverlay) {
             this.els.shieldStampOverlay.querySelector('.shield-stamp-box').textContent =
               `🛡️ ${payload.blockerName} 护盾抵消！`;
             this.els.shieldStampOverlay.classList.remove('hidden');
-            this.fxTimers.after(() => this.els.shieldStampOverlay.classList.add('hidden'), 1500);
+            this.fxTimers.after(() => this.els.shieldStampOverlay.classList.add('hidden'), this.reducedMotion ? 900 : 1500);
           }
           UI.showToast(`🛡️ ${payload.blockerName} 使用【护盾】抵消了 ${payload.attackerName} 的攻击！`, 'success', 3600);
           break;
@@ -2300,7 +3096,11 @@
           if (this.els.modalPeekCard && payload?.card) {
             this.els.peekCardDesc.textContent = `你私下透视到了 ${payload.targetName} 的 1 张手牌（仅你可见）：`;
             this.els.peekCardSlot.innerHTML = '';
-            this.els.peekCardSlot.appendChild(createCardElement(payload.card, { clickable: false }));
+            const cardEl = createCardElement(payload.card, { clickable: false });
+            this.els.peekCardSlot.appendChild(
+              this.reducedMotion ? cardEl : wrapPrivateFlipCard(cardEl, 0.06)
+            );
+            window.PlatformSFX.cardFlip?.();
             this.els.modalPeekCard.classList.remove('hidden');
           }
           break;
@@ -2315,7 +3115,7 @@
               ? `🪙 ${payload.actorName} 抛到正面！免抽牌结束回合`
               : `🪙 ${payload.actorName} 抛到反面！立即连抽 2 张！`;
             this.els.coinFxOverlay.classList.remove('hidden');
-            this.fxTimers.after(() => this.els.coinFxOverlay.classList.add('hidden'), 1800);
+            this.fxTimers.after(() => this.els.coinFxOverlay.classList.add('hidden'), this.reducedMotion ? 1000 : 1800);
           }
           break;
         }
@@ -2336,16 +3136,13 @@
           break;
         }
         case 'bomb_defused': {
-          window.PlatformSFX.defuseRelief();
-          this.els.defuseFxOverlay.classList.remove('hidden');
-          this.fxTimers.after(() => this.els.defuseFxOverlay.classList.add('hidden'), 1550);
+          this.playDefuseFx(payload);
           break;
         }
         case 'player_attacked': {
-          window.PlatformSFX.attack();
-          this.playAttackLightning(payload.attackerId, payload.victimId);
+          this.playAttackFx(payload);
           UI.showToast(
-            `⚡ ${payload.attackerName} 发动攻击！${payload.victimName} 待行动变为 ×${payload.turnsRemaining}！`,
+            `🐾 ${payload.attackerName} 发动攻击！${payload.victimName} 还要行动 ${payload.turnsRemaining} 次！`,
             'warn',
             4200
           );
@@ -2355,7 +3152,21 @@
           window.PlatformSFX.playCard();
           const fromRect = this.host.getSeatAnchorElement(payload.fromPlayerId)?.getBoundingClientRect();
           const toRect = this.host.getSeatAnchorElement(payload.toPlayerId)?.getBoundingClientRect();
-          if (fromRect && toRect) this.spawnFlyingCard(fromRect, toRect, 0, 'transfer-card', '🃏');
+          if (fromRect && toRect) {
+            let arcLift = -38;
+            if (payload.kind === 'swap') {
+              const now = Date.now();
+              if (now - this.lastSwapTransferAt < 350) {
+                this.swapArcSign *= -1;
+              } else {
+                this.swapArcSign = 1;
+              }
+              this.lastSwapTransferAt = now;
+              arcLift = 48 * this.swapArcSign;
+            }
+            // Strictly face-down illustrated card back so nobody sees the transferred card face
+            this.spawnFlyingCard(fromRect, toRect, 0, 'bc-back-card', '', arcLift);
+          }
           break;
         }
         case 'card_drawn': {
@@ -2365,12 +3176,21 @@
           break;
         }
         case 'bomb_drawn': {
-          this.triggerBombFx();
+          this.triggerBombDrama({
+            playerId: payload?.playerId,
+            playerName: payload?.playerName,
+            eliminated: false
+          });
           UI.showToast(`🚨 ${payload.playerName} 抽到了爆炸猫！`, 'danger', 3800);
           break;
         }
         case 'player_exploded': {
-          this.triggerBombFx();
+          this.triggerBombDrama({
+            playerId: payload?.playerId,
+            playerName: payload?.playerName,
+            avatar: payload?.avatar,
+            eliminated: true
+          });
           UI.showToast(`💥 ${payload.avatar} ${payload.playerName} 爆炸出局！`, 'danger', 4500);
           break;
         }

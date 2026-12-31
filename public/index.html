@@ -22,22 +22,37 @@
 </head>
 <body>
   <div id="app" class="theme-bomb-cat">
-    <!-- Full-screen Bomb Red Flash Overlay -->
+    <!-- Full-screen Bomb Warm Fireburst + Smoke Overlay -->
     <div id="bomb-fx-overlay" class="bomb-fx-overlay" aria-hidden="true"></div>
 
-    <!-- Center Stamp Overlay (Nope! Slam + Odd/Even Stack) -->
+    <!-- Centered Bomb Cat Explosion Drama Overlay (~1.2s, non-blocking, skippable) -->
+    <div id="bc-bomb-drama" class="bc-bomb-drama hidden" aria-hidden="true">
+      <div id="bc-bomb-particles" class="bc-bomb-particles" aria-hidden="true"></div>
+      <div id="bc-bomb-banner" class="bc-bomb-banner"></div>
+      <div id="bc-bomb-card-slot" class="bc-bomb-card-slot"></div>
+      <button id="btn-skip-bomb-fx" class="bc-fx-skip-chip" type="button" title="跳过当前演出">跳过 ▸</button>
+    </div>
+
+    <!-- Center Stamp Overlay (Nope Crimson Cross Stamp + Stacked Layers) -->
     <div id="nope-stamp-overlay" class="nope-stamp-overlay hidden" aria-hidden="true">
       <div id="nope-stamp-box" class="nope-stamp-box">
-        <span id="nope-stamp-text">否决！</span>
-        <span id="nope-stack-sub" class="nope-stack-sub"></span>
+        <div class="nope-visual-stage">
+          <div id="nope-target-card" class="nope-target-card" aria-hidden="true"></div>
+          <div id="nope-cross-stack" class="nope-cross-stack" aria-hidden="true"></div>
+        </div>
+        <div class="nope-stamp-label-wrap">
+          <span id="nope-stamp-text">否决！</span>
+          <span id="nope-stack-sub" class="nope-stack-sub"></span>
+        </div>
       </div>
     </div>
 
-    <!-- Central Card Play Stage Queue Overlay -->
+    <!-- Central Card Play Stage Queue Overlay (~0.8s, non-blocking, skippable) -->
     <div id="bc-stage-overlay" class="bc-stage-overlay hidden" aria-hidden="true">
       <div id="bc-stage-banner" class="bc-stage-banner"></div>
       <div id="bc-stage-card-slot" class="bc-stage-card-slot"></div>
       <div id="bc-stage-desc" class="bc-stage-desc"></div>
+      <button id="btn-skip-stage-fx" class="bc-fx-skip-chip" type="button" title="跳过展示">跳过 ▸</button>
     </div>
 
     <!-- Strong Victim Alert Banner -->
@@ -57,16 +72,58 @@
       <div id="coin-caption" class="coin-caption">抛掷命运硬币...</div>
     </div>
 
-    <!-- Defuse Wire-Cut FX Overlay -->
+    <!-- Defuse Wire-Cut + Extinguish + Checkmark FX Overlay -->
     <div id="defuse-fx-overlay" class="defuse-fx-overlay hidden" aria-hidden="true">
       <div class="defuse-fx-card">
         <div class="wire-scene">
-          <div class="wire-left"></div>
-          <div class="wire-spark">✦</div>
-          <div class="wire-right"></div>
-          <div class="scissors-snip">✂️</div>
+          <svg class="defuse-scene-svg" viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <!-- Left braided fuse segment -->
+            <g class="df-wire-left">
+              <path d="M18 58 Q56 44 104 54" stroke="#2c1416" stroke-width="11" stroke-linecap="round"/>
+              <path d="M18 58 Q56 44 104 54" stroke="#d48c46" stroke-width="6.5" stroke-linecap="round"/>
+              <path d="M24 56 Q56 46 100 54" stroke="#8f3626" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"/>
+            </g>
+            <!-- Right braided fuse segment + extinguishing spark -->
+            <g class="df-wire-right">
+              <path d="M116 54 Q158 64 196 46" stroke="#2c1416" stroke-width="11" stroke-linecap="round"/>
+              <path d="M116 54 Q158 64 196 46" stroke="#d48c46" stroke-width="6.5" stroke-linecap="round"/>
+              <path d="M120 55 Q158 63 192 48" stroke="#8f3626" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"/>
+              <!-- Burning spark that extinguishes -->
+              <g class="df-fuse-spark">
+                <polygon points="198,44 205,30 206,42 218,41 207,48 212,60 201,51 190,56 196,46" fill="#ffcf4d" stroke="#c42b23" stroke-width="2" stroke-linejoin="round"/>
+                <circle cx="201" cy="45" r="4" fill="#fff7d6"/>
+              </g>
+              <!-- Tiny smoke puff after spark dies -->
+              <g class="df-smoke-puff">
+                <circle cx="198" cy="36" r="7" fill="#e8dcc8" stroke="#5b4638" stroke-width="1.6"/>
+                <circle cx="206" cy="28" r="5" fill="#f5ead6" stroke="#5b4638" stroke-width="1.4"/>
+              </g>
+            </g>
+            <!-- Hand-drawn Scissors Snipping -->
+            <g class="df-scissors">
+              <g class="df-blade-top">
+                <path d="M84 18 L126 56" stroke="#2c1416" stroke-width="9" stroke-linecap="round"/>
+                <path d="M84 18 L126 56" stroke="#e5ebf0" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="76" cy="14" r="9" fill="#3da365" stroke="#2c1416" stroke-width="3"/>
+                <circle cx="76" cy="14" r="4" fill="#fff4da"/>
+              </g>
+              <g class="df-blade-bot">
+                <path d="M134 18 L92 56" stroke="#2c1416" stroke-width="9" stroke-linecap="round"/>
+                <path d="M134 18 L92 56" stroke="#cbd5e1" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="142" cy="14" r="9" fill="#3da365" stroke="#2c1416" stroke-width="3"/>
+                <circle cx="142" cy="14" r="4" fill="#fff4da"/>
+              </g>
+              <circle cx="109" cy="38" r="3.5" fill="#f4b942" stroke="#2c1416" stroke-width="2"/>
+            </g>
+            <!-- Emerald Checkmark Burst -->
+            <g class="df-check-burst">
+              <circle cx="110" cy="48" r="28" fill="#dcfce7" stroke="#1f7a46" stroke-width="3.5"/>
+              <path d="M96 49 L106 59 L126 37" stroke="#166534" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+          </svg>
         </div>
-        <div class="defuse-fx-label">剪线成功 · 化险为夷！</div>
+        <div id="defuse-fx-label" class="defuse-fx-label">拆除成功 · 化险为夷！</div>
+        <div id="defuse-fx-sub" class="defuse-fx-sub">炸弹已秘密放回牌堆</div>
       </div>
     </div>
 
@@ -353,7 +410,7 @@
 
                   <div class="piles-row">
                     <button id="btn-draw-pile" class="pile-box draw-pile" type="button" title="点击抽 1 张牌">
-                      <div class="deck-stack">
+                      <div id="deck-stack-box" class="deck-stack">
                         <div class="deck-thickness layer-3"></div>
                         <div class="deck-thickness layer-2"></div>
                         <div class="deck-thickness layer-1"></div>
@@ -363,6 +420,19 @@
                             <span class="deck-label">拆弹猫</span>
                           </div>
                         </div>
+                        <!-- Low-deck fuse spark tension indicator (visible only when deck is low/high-risk) -->
+                        <div class="deck-fuse-spark" aria-hidden="true">
+                          <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M8 34 Q14 18 28 14" stroke="#2c1416" stroke-width="5" stroke-linecap="round"/>
+                            <path d="M8 34 Q14 18 28 14" stroke="#d48c46" stroke-width="2.6" stroke-linecap="round"/>
+                            <g class="deck-spark-star">
+                              <polygon points="30,13 34,4 35,11 43,10 36,15 39,23 32,17 25,20 29,14" fill="#ffcf4d" stroke="#c42b23" stroke-width="1.5" stroke-linejoin="round"/>
+                              <circle cx="32" cy="13" r="2.5" fill="#fff9dc"/>
+                            </g>
+                          </svg>
+                        </div>
+                        <!-- Non-leaking deck action callout pill (e.g. "已秘密放回牌堆" / "查看了牌堆顶") -->
+                        <div id="bc-deck-callout" class="bc-deck-callout hidden" aria-hidden="true"></div>
                       </div>
                       <div class="wood-tags-row">
                         <span class="wood-tag">剩 <strong id="deck-count">0</strong> 张</span>
@@ -399,8 +469,11 @@
             <button class="btn btn-debug btn-xs" data-debug="next_bomb">💣 下张炸弹</button>
             <button class="btn btn-debug btn-xs" data-debug="give_defuse">✂️ 拆除</button>
             <button class="btn btn-debug btn-xs" data-debug="give_nope">🚫 否决</button>
-            <button class="btn btn-debug btn-xs" data-debug="give_favor">🤝 索要</button>
             <button class="btn btn-debug btn-xs" data-debug="give_attack">⚡ 攻击</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_skip">⏭️ 跳过</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_future">🔮 未来</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_shuffle">🔀 洗牌</button>
+            <button class="btn btn-debug btn-xs" data-debug="give_favor">🤝 索要</button>
             <button class="btn btn-debug btn-xs" data-debug="give_copycat">🪞 复制猫</button>
             <button class="btn btn-debug btn-xs" data-debug="give_shield">🛡️ 护盾</button>
             <button class="btn btn-debug btn-xs" data-debug="give_swap">🔄 调包</button>
@@ -429,6 +502,7 @@
                   <div id="phrase-popover" class="phrase-popover hidden"></div>
                 </div>
                 <button id="btn-sort-hand" class="btn btn-wood btn-xs" type="button" title="按牌型自动理牌">🗂️ 理牌: 开</button>
+                <button id="btn-bc-motion-toggle" class="btn btn-wood btn-xs" type="button" aria-pressed="false" title="开启后跳过粒子、震屏与飞牌，只保留必要状态变化">✨ 动效: 开</button>
                 <span id="hand-count-tag" class="hand-count-tag">手牌 0 张</span>
                 <div id="hand-hint" class="hand-hint">
                   点选或双击出牌；2–3 张相同猫咪可组合打出

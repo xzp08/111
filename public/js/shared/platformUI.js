@@ -137,12 +137,41 @@
     if (mobileBtnEl) mobileBtnEl.textContent = `📜 日志 (${logs.length})`;
   }
 
-  function startConfetti(layerEl) {
-    if (!layerEl || !layerEl.classList.contains('hidden')) return;
+  function startConfetti(layerEl, options = {}) {
+    if (!layerEl) return;
+    if (document.getElementById('app')?.classList.contains('bc-reduced-motion')) {
+      stopConfetti(layerEl);
+      return;
+    }
+    const mode = options.mode || 'default';
+    if (!layerEl.classList.contains('hidden') && layerEl.dataset.fxMode === mode) return;
     layerEl.innerHTML = '';
-    layerEl.classList.remove('hidden');
-    const colors = ['#f7c948', '#ef4444', '#22c55e', '#38bdf8', '#f472b6', '#a855f7', '#fb923c'];
-    for (let i = 0; i < 48; i++) {
+    layerEl.dataset.fxMode = mode;
+    layerEl.classList.remove('hidden', 'bc-firework-mode', 'bc-ash-mode');
+
+    if (mode === 'ash') {
+      layerEl.classList.add('bc-ash-mode');
+      for (let i = 0; i < 28; i++) {
+        const flake = document.createElement('div');
+        flake.className = 'bc-ash-flake';
+        const size = 5 + Math.floor(Math.random() * 6);
+        flake.style.left = `${(Math.random() * 100).toFixed(1)}%`;
+        flake.style.width = `${size}px`;
+        flake.style.height = `${Math.max(4, size - 1)}px`;
+        flake.style.setProperty('--drift', `${(Math.random() * 44 - 22).toFixed(0)}px`);
+        flake.style.animationDuration = `${(3.2 + Math.random() * 2.8).toFixed(2)}s`;
+        flake.style.animationDelay = `${(Math.random() * 2.2).toFixed(2)}s`;
+        layerEl.appendChild(flake);
+      }
+      return;
+    }
+
+    const colors =
+      mode === 'storybook_win'
+        ? ['#f7c948', '#e88735', '#d95d39', '#4db3a8', '#fff1ce', '#56a868']
+        : ['#f7c948', '#ef4444', '#22c55e', '#38bdf8', '#f472b6', '#a855f7', '#fb923c'];
+    const count = mode === 'storybook_win' ? 38 : 48;
+    for (let i = 0; i < count; i++) {
       const piece = document.createElement('div');
       piece.className = 'confetti-piece';
       piece.style.left = `${(Math.random() * 100).toFixed(1)}%`;
@@ -153,11 +182,38 @@
       piece.style.height = `${12 + Math.floor(Math.random() * 10)}px`;
       layerEl.appendChild(piece);
     }
+
+    if (mode === 'storybook_win') {
+      layerEl.classList.add('bc-firework-mode');
+      const bursts = [
+        { x: '20%', y: '24%', delay: '0s' },
+        { x: '80%', y: '22%', delay: '0.45s' },
+        { x: '50%', y: '16%', delay: '0.9s' }
+      ];
+      const rayColors = ['#f7c948', '#e88735', '#4db3a8', '#e24329', '#fff1ce', '#56a868', '#f4a640', '#d95d39'];
+      bursts.forEach((b) => {
+        const burstEl = document.createElement('div');
+        burstEl.className = 'bc-firework-burst';
+        burstEl.style.setProperty('--fx', b.x);
+        burstEl.style.setProperty('--fy', b.y);
+        for (let r = 0; r < 8; r++) {
+          const ray = document.createElement('span');
+          ray.className = 'bc-fw-ray';
+          ray.style.setProperty('--ang', `${r * 45}deg`);
+          ray.style.setProperty('--col', rayColors[r % rayColors.length]);
+          ray.style.setProperty('--fdelay', b.delay);
+          burstEl.appendChild(ray);
+        }
+        layerEl.appendChild(burstEl);
+      });
+    }
   }
 
   function stopConfetti(layerEl) {
     if (!layerEl) return;
     layerEl.classList.add('hidden');
+    layerEl.classList.remove('bc-firework-mode', 'bc-ash-mode');
+    delete layerEl.dataset.fxMode;
     layerEl.innerHTML = '';
   }
 
