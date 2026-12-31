@@ -1174,7 +1174,7 @@
             ${isCap ? '<div class="captain-pennant">👑 队长</div>' : ''}
             ${isSel ? '<div class="team-pennant-flag">⚑ 上车</div>' : ''}
             <div class="seat-top-row">
-              <div class="shield-avatar-wrap"><div class="shield-avatar-inner">${p.avatar}</div></div>
+              <div class="shield-avatar-wrap"><div class="shield-avatar-inner">${UI.renderAvatar(p, { isMe: false, prefix: 'avop' })}</div></div>
               <div class="seat-info-col">
                 <span class="seat-name" title="${UI.escapeHtml(p.nickname)}">${UI.escapeHtml(p.nickname)}</span>
                 ${orderNum ? `<span class="avalon-order-pill">🗣️ #${orderNum}</span>` : ''}
@@ -1214,9 +1214,9 @@
           isCaptainProposing ? ' selectable-seat' : ''
         }`;
         this.els.selfSeatBadge.innerHTML = `
-          <span class="self-avatar-mini avatar-bg-${myBgIdx}">${state.me.avatar}</span>
+          <span class="self-avatar-mini">${UI.renderAvatar(state.me, { isMe: true, size: 'sm', prefix: 'avme' })}</span>
           <span>${UI.escapeHtml(state.me.nickname)} (我)</span>
-          ${myOrder ? `<span class="avalon-order-pill">🗣️ #${myOrder}</span>` : ''}
+          ${myOrder ? `<span class="avalon-order-pill">#${myOrder}</span>` : ''}
           ${myTags.join('')}
         `;
         this.els.selfSeatBadge.onclick = isCaptainProposing
@@ -1310,7 +1310,7 @@
               const picked = this.selectedTeamIds.includes(p.id);
               return `
                 <button type="button" class="knight-pick-chip${picked ? ' picked' : ''}" data-pick-knight="${p.id}">
-                  <span>${p.avatar}</span>
+                  ${UI.renderAvatar(p, { isMe: p.id === state.me?.id, size: 'xs', prefix: 'avpk' })}
                   <span>${UI.escapeHtml(p.nickname)}${p.id === me.id ? ' (我)' : ''}</span>
                   ${picked ? '<span>✓</span>' : ''}
                 </button>
@@ -1507,7 +1507,7 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = `assassinate-target-btn${this.selectedAssassinateId === p.id ? ' selected' : ''}`;
-          btn.innerHTML = `<span style="font-size:22px">${p.avatar}</span><span>${UI.escapeHtml(p.nickname)}</span>`;
+          btn.innerHTML = `${UI.renderAvatar(p, { isMe: p.id === state.me?.id, size: 'sm', prefix: 'avas' })}<span>${UI.escapeHtml(p.nickname)}</span>`;
           btn.addEventListener('mouseenter', () => {
             this.hoveredAssassinateId = p.id;
             this.updateAssassinSilhouette(p.id);

@@ -119,8 +119,23 @@
       music: true, fx: true, volume: 35, sounds: 50, avatar: ids[0],
       motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, ...read('prefs', {})
     };
-    if (!ids.includes(prefs.avatar)) prefs.avatar = ids[0];
+    const isValidAv = (k) =>
+      (window.PlatformAvatars?.isValidKey ? window.PlatformAvatars.isValidKey(k) : ids.includes(k));
+    if (!isValidAv(prefs.avatar)) prefs.avatar = ids[0];
     const audio = soundtrack(prefs);
+    const musicListeners = new Set();
+    window.PartyMenuAudio = {
+      isMusicEnabled: () => Boolean(prefs.music && prefs.volume > 0),
+      toggleMusic() {
+        prefs.music = !prefs.music;
+        if (prefs.music && !prefs.volume) prefs.volume = 35;
+        updatePrefs();
+        return Boolean(prefs.music && prefs.volume > 0);
+      },
+      onChange(fn) {
+        if (typeof fn === 'function') musicListeners.add(fn);
+      }
+    };
     let page = 'home', history = [], catalog = [], order = [], pos = 0, rule = 0;
     let selected = ids[0], step = 0, visible = true, lastFocus;
     const recent = () => read('recent', '');
@@ -146,18 +161,35 @@
       castle.style.transform = 'translate3d('+(-x)+'px,'+(-y)+'px,0)';
       frame = done ? 0 : requestAnimationFrame(pan);
     }
-    $('pm-avatars').innerHTML = ids.map((id,i) =>
-      `<button data-avatar="${id}" aria-label="${games[id][4]}" title="${games[id][4]}">${mascot(id,'avatar'+i)}</button>`).join('');
+    const pickerItems = window.PlatformAvatars?.getPickerList
+      ? window.PlatformAvatars.getPickerList()
+      : ids.map((id) => ({ key: id, label: games[id][4] }));
+    $('pm-avatars').innerHTML = pickerItems
+      .map((item, i) => {
+        const html = window.PlatformAvatars?.renderByKey
+          ? window.PlatformAvatars.renderByKey(item.key, 'avatar' + i)
+          : mascot(item.key, 'avatar' + i);
+        return `<button data-avatar="${item.key}" aria-label="${item.label}" title="${item.label}">${html}</button>`;
+      })
+      .join('');
     function profile() {
       const name = nick.value.trim() || initialName;
       $('pm-name').textContent = name;
-      $('pm-portrait').innerHTML = mascot(prefs.avatar, 'badge');
+      $('pm-portrait').innerHTML = window.PlatformAvatars?.renderByKey
+        ? window.PlatformAvatars.renderByKey(prefs.avatar, 'badge')
+        : mascot(prefs.avatar, 'badge');
       root.querySelector('.pm-identity span').textContent = '以「' + name + '」加入';
       for (const b of $('pm-avatars').children) b.setAttribute('aria-pressed', b.dataset.avatar === prefs.avatar);
+      try {
+        window.dispatchEvent(new CustomEvent('party:profile-change', { detail: { name, avatar: prefs.avatar } }));
+      } catch (_) {}
     }
     function updatePrefs() {
       write('prefs', prefs);
       audio.sync();
+      musicListeners.forEach((fn) => {
+        try { fn(Boolean(prefs.music && prefs.volume > 0)); } catch (_) {}
+      });
       for (const key of ['music','fx']) {
         const symbol = icon(key === 'music' ? 'music' : 'sound');
         const label = key === 'music' ? '背景音乐' : '菜单音效';
@@ -251,7 +283,22 @@
     }
     function showRecords() {
       const results = Object.values(read('records', {}));
-      $('pm-wall').innerHTML = ids.map((id, i) => {
+      const wall = $('pm-wall');
+      if (!results.length) {
+        wall.classList.add('is-empty-wall');
+        wall.innerHTML = `
+          <div class="pc-empty-state">
+            <div class="pc-empty-art">${window.PlatformIcons?.svg ? window.PlatformIcons.svg('trophy') : icon('cup')}</div>
+            <div class="pc-empty-title">奖杯架还空着呢</div>
+            <div class="pc-empty-desc">在这台设备上打完第一局后，你的胜场与胜率徽章就会亮在这里！</div>
+            <button type="button" class="btn btn-primary btn-sm" id="pm-empty-play-btn">挑款游戏开一局</button>
+          </div>
+        `;
+        wall.querySelector('#pm-empty-play-btn')?.addEventListener('click', () => navigate('catalog'));
+        return;
+      }
+      wall.classList.remove('is-empty-wall');
+      wall.innerHTML = ids.map((id, i) => {
         const played = results.filter(r => r.id === id);
         const wins = played.filter(r => r.won).length;
         const rate = played.length ? Math.round(wins*100/played.length)+'%' : '—';
@@ -399,7 +446,16 @@
       $('btn-back-hall').hidden = page === 'home';
       $('pm-footer').hidden = page !== 'home';
       if (page === 'catalog') {
-        if (!reverse || !order.length) { buildDeck(); choose(0); }
+        if (!order.length) {
+          buildDeck();
+          const keepIdx = selected ? order.indexOf(selected) : -1;
+          choose(keepIdx >= 0 ? keepIdx : 0);
+        } else if (!reverse) {
+          const prevSelected = order[pos] || selected;
+          buildDeck();
+          const keepIdx = prevSelected ? order.indexOf(prevSelected) : -1;
+          choose(keepIdx >= 0 ? keepIdx : 0);
+        }
       }
       if (page === 'records') showRecords();
       if (page === 'rules' && !reverse) showRule(old === 'entry' ? ids.indexOf(selected) : 0);
@@ -528,7 +584,20 @@
         catalog = data;
         if (page === 'catalog') { buildDeck(); choose(0); }
       },
-      home() { history = []; navigate('home', true); },
+      home(keepGameId) {
+        if (keepGameId && ids.includes(keepGameId)) {
+          selected = keepGameId;
+          if (order.length) {
+            const idx = order.indexOf(keepGameId);
+            if (idx >= 0) pos = idx;
+          }
+          history = ['home'];
+          navigate('catalog', true);
+          return;
+        }
+        history = [];
+        navigate('home', true);
+      },
       setVisible(value) {
         if (visible === value) return;
         visible = value;

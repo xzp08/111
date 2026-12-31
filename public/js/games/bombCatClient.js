@@ -1123,9 +1123,9 @@
         }
 
         this.els.selfSeatBadge.innerHTML = `
-          <span class="self-avatar-mini avatar-bg-${myBgIdx}">${state.me.avatar}</span>
+          <span class="self-avatar-mini">${UI.renderAvatar(state.me, { isMe: true, size: 'sm', prefix: 'bcme' })}</span>
           <span>${UI.escapeHtml(state.me.nickname)} (我)</span>
-          ${state.me.isHost ? '<span class="mini-tag host">👑</span>' : ''}
+          ${state.me.isHost ? `<span class="mini-tag host">${window.PlatformIcons?.svg ? window.PlatformIcons.svg('crown') : '房主'}</span>` : ''}
           ${chips}
         `;
         this.els.selfSeatBadge.querySelectorAll('[data-tip]').forEach((el) => {
@@ -1221,7 +1221,7 @@
           ${isTurn ? '<div class="active-flag">🚩 行动中</div>' : isNext ? '<div class="next-flag">➡️ 下家</div>' : ''}
           ${!p.alive ? '<div class="dead-stamp"><span>💥 已出局</span></div>' : ''}
           <div class="seat-top-row">
-            <div class="seat-avatar-ring avatar-bg-${bgIdx}">${p.avatar}</div>
+            <div class="seat-avatar-ring">${UI.renderAvatar(p, { isMe: false, prefix: 'bcop' + idx })}</div>
             <div class="seat-info-col">
               <span class="seat-name" title="${UI.escapeHtml(p.nickname)}">${UI.escapeHtml(p.nickname)}</span>
               ${p.alive ? `<span class="hand-count-pill">🃏 ${p.handCount}</span>` : ''}

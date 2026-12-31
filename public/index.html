@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23352c83'/%3E%3Cpath fill='%23ffcd39' d='M4 13 15 21 24 5 33 21 44 13 39 37H9Z'/%3E%3Cpath fill='%23ef4844' d='M24 18 29 25 24 31 19 25Z'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@600;700;900&family=Special+Elite&family=ZCOOL+KuaiLe&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@600;700;900&family=Special+Elite&family=ZCOOL+KuaiLe&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/styles/castle.css" />
   <link rel="stylesheet" href="/styles/bombcat-fx.css" />
@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/styles/allInTavern.css" />
   <link rel="stylesheet" href="/styles/threeKingdoms.css" />
   <link rel="stylesheet" href="/styles/partyMenu.css" />
+  <link rel="stylesheet" href="/styles/designSystem.css" />
 </head>
 <body>
   <div id="app" class="theme-bomb-cat">
@@ -240,26 +241,69 @@
       </aside>
     </section>
 
-    <!-- ==================== SHARED LOBBY SCREEN ==================== -->
-    <section id="screen-lobby" class="screen">
-      <div class="lobby-container">
-        <div class="lobby-header">
-          <div class="lobby-ticket-wrap">
-            <div class="lobby-label">
-              <span id="lobby-game-badge" class="lobby-game-pill">💣🐱 拆弹猫</span>
-              <span>🎟️ 房间入场票据（发给好友加入）</span>
-            </div>
-            <div class="lobby-code-row">
-              <button id="btn-copy-code" class="room-ticket-big" type="button" title="点击复制房间码">
-                <span class="ticket-stub">ROOM</span>
-                <span id="lobby-room-code" class="room-code-big">------</span>
-                <span class="ticket-copy-hint">复制</span>
-              </button>
-              <button id="btn-copy-link" class="btn btn-wood btn-sm">🔗 复制邀请链接</button>
-            </div>
-          </div>
+    <!-- ==================== SHARED LOBBY SCREEN (SCENIC REDESIGN) ==================== -->
+    <section id="screen-lobby" class="screen" data-game-type="bomb_cat">
+      <!-- Per-Game Themed Atmospheric Backdrop -->
+      <div class="lobby-scene-backdrop" aria-hidden="true">
+        <img id="lobby-scene-bg" class="lobby-scene-bg-img" src="/images/covers/bomb_cat.webp" alt="" draggable="false" />
+        <div class="lobby-scene-tint"></div>
+      </div>
 
-          <div class="lobby-header-right">
+      <!-- Unified Topbar (Consistent across Home / Lobby / Game) -->
+      <header class="pc-topbar lobby-topbar">
+        <div class="pc-topbar-left">
+          <button id="btn-lobby-top-leave" class="btn btn-wood btn-xs" type="button" title="返回大厅">
+            <span class="pc-icon-wrap" data-pc-icon="back"></span><span>离开</span>
+          </button>
+          <div class="lobby-top-brand">
+            <img id="lobby-top-thumb" class="lobby-top-thumb" src="/images/covers/bomb_cat.webp" alt="" draggable="false" />
+            <span id="lobby-top-title" class="lobby-top-title">拆弹猫</span>
+            <span id="lobby-top-count" class="lobby-top-count-pill">
+              <span class="pc-icon-wrap" data-pc-icon="users"></span>
+              <span id="lobby-top-count-val">0 / 8</span>
+            </span>
+          </div>
+        </div>
+        <div class="pc-topbar-right">
+          <button id="btn-lobby-music" class="pc-round-btn" type="button" aria-label="背景音乐" title="开启/关闭背景音乐">
+            <span class="pc-icon-wrap" data-pc-icon="musicOn"></span>
+          </button>
+          <button id="btn-lobby-sfx" class="pc-round-btn" type="button" aria-label="音效" title="开启/关闭音效">
+            <span class="pc-icon-wrap" data-pc-icon="soundOn"></span>
+          </button>
+          <button id="btn-lobby-rules-top" class="btn btn-wood btn-xs hide-xs" type="button" title="玩法说明">
+            <span class="pc-icon-wrap" data-pc-icon="rules"></span><span>规则</span>
+          </button>
+          <div id="lobby-user-capsule" class="pc-user-capsule" title="当前玩家">
+            <span id="lobby-user-avatar" class="pc-user-capsule-avatar"></span>
+            <span id="lobby-user-name" class="pc-user-capsule-name">玩家</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="lobby-container">
+        <!-- Room Ticket + QR + Grouped Host Settings -->
+        <div class="lobby-info-band">
+          <div class="lobby-cream-card lobby-ticket-card">
+            <div class="lobby-ticket-left">
+              <div class="lobby-game-meta-row">
+                <img id="lobby-game-cover" class="lobby-game-cover-mini" src="/images/covers/bomb_cat.webp" alt="" draggable="false" />
+                <div class="lobby-game-heading">
+                  <span id="lobby-game-badge" class="lobby-game-pill">拆弹猫</span>
+                  <span id="lobby-game-pitch" class="lobby-game-pitch">抽牌避雷、否决反制，把爆炸猫留给下家！</span>
+                </div>
+              </div>
+              <div class="lobby-code-row">
+                <button id="btn-copy-code" class="room-ticket-big" type="button" title="点击复制房间码">
+                  <span class="ticket-stub">房号</span>
+                  <span id="lobby-room-code" class="room-code-big">------</span>
+                  <span class="ticket-copy-hint"><span class="pc-icon-wrap" data-pc-icon="copy"></span>复制</span>
+                </button>
+                <button id="btn-copy-link" class="btn btn-secondary btn-sm" type="button">
+                  <span class="pc-icon-wrap" data-pc-icon="link"></span><span>邀请链接</span>
+                </button>
+              </div>
+            </div>
             <div id="lobby-qr-card" class="lobby-qr-card" title="手机扫码直接加入本房间">
               <div class="lobby-qr-frame">
                 <svg class="lobby-qr-placeholder" viewBox="0 0 72 72" fill="none" aria-hidden="true">
@@ -275,55 +319,113 @@
               </div>
               <span id="lobby-qr-status" role="status">生成中…</span>
             </div>
-            <button id="btn-lobby-leave" class="btn btn-danger-outline btn-sm">🚪 离开房间</button>
+          </div>
+
+          <!-- Grouped Host Settings Card -->
+          <div id="lobby-settings-card" class="lobby-cream-card lobby-settings-card">
+            <div class="lobby-settings-head">
+              <span class="lobby-settings-title">
+                <span class="pc-icon-wrap" data-pc-icon="sliders"></span>
+                <span>本局房间设置</span>
+              </span>
+              <span id="lobby-settings-role-hint" class="lobby-settings-role-hint">房主可调整</span>
+            </div>
+            <div id="lobby-settings-bar" class="lobby-settings-bar"></div>
           </div>
         </div>
 
-        <div class="lobby-status-bar">
-          <span id="lobby-count-text" class="wood-plaque-inline">当前 0 / 8 人（至少 4 人开始）</span>
-          <div class="lobby-tools-right">
-            <button id="btn-add-bot" class="btn btn-emerald btn-sm hidden">🤖 添加电脑</button>
-            <button id="btn-lobby-rules" class="btn btn-wood btn-sm">📖 规则说明</button>
+        <!-- Central Wooden Table Seat Stage -->
+        <section class="lobby-table-stage" aria-label="房间座位">
+          <div class="lobby-table-header">
+            <span id="lobby-count-text" class="lobby-table-caption">
+              <span class="pc-icon-wrap" data-pc-icon="users"></span>
+              <span>当前 0 / 8 人（至少 4 人开始）</span>
+            </span>
+            <div class="lobby-progress-wrap" aria-hidden="true">
+              <div class="lobby-progress-track">
+                <div id="lobby-progress-fill" class="lobby-progress-fill"></div>
+              </div>
+            </div>
           </div>
-        </div>
-
-        <!-- Dynamic Per-Game Settings Bar -->
-        <div id="lobby-settings-bar" class="lobby-settings-bar"></div>
-
-        <div id="lobby-players-grid" class="lobby-players-grid"></div>
-
-        <div class="lobby-actions">
-          <button id="btn-start-game" type="button" class="btn btn-primary btn-lg btn-block" disabled>
-            🚀 开始游戏
-          </button>
-          <p id="lobby-wait-tip" class="lobby-wait-tip hidden">
-            ⏳ 等待房主点击开始游戏...
-          </p>
-        </div>
+          <div id="lobby-players-grid" class="lobby-players-grid"></div>
+        </section>
       </div>
+
+      <!-- Fixed Bottom Action Dock (Start button ALWAYS visible without scrolling) -->
+      <footer class="lobby-bottom-dock">
+        <div class="lobby-bottom-inner">
+          <div class="lobby-dock-left">
+            <button id="btn-add-bot" class="btn btn-emerald btn-sm hidden" type="button">
+              <span class="pc-icon-wrap" data-pc-icon="bot"></span><span>添加电脑</span>
+            </button>
+            <button id="btn-lobby-rules" class="btn btn-secondary btn-sm" type="button">
+              <span class="pc-icon-wrap" data-pc-icon="rules"></span><span>玩法规则</span>
+            </button>
+          </div>
+          <div class="lobby-dock-primary">
+            <button id="btn-start-game" type="button" class="btn btn-primary btn-lg btn-block" disabled>
+              <span class="pc-icon-wrap" data-pc-icon="play"></span>
+              <span id="btn-start-game-label">开始游戏</span>
+            </button>
+            <div id="lobby-wait-tip" class="lobby-wait-pill hidden">
+              <span class="pc-icon-wrap" data-pc-icon="check"></span>
+              <span id="lobby-wait-tip-text">已就绪，等待房主开始游戏…</span>
+            </div>
+          </div>
+          <div class="lobby-dock-right">
+            <button id="btn-lobby-leave" class="btn btn-danger btn-sm" type="button">
+              <span class="pc-icon-wrap" data-pc-icon="exit"></span><span>离开房间</span>
+            </button>
+          </div>
+        </div>
+      </footer>
     </section>
 
     <!-- ==================== SHARED GAME TABLE SCREEN ==================== -->
     <section id="screen-game" class="screen">
       <header class="game-topbar">
         <div class="topbar-left">
+          <button id="btn-game-leave" class="btn btn-danger btn-xs" type="button" title="退出对局">
+            <span class="pc-icon-wrap" data-pc-icon="exit"></span><span class="hide-xs">退出</span>
+          </button>
           <button id="btn-topbar-code" class="room-ticket-mini" type="button" title="点击复制房间码">
-            <span class="ticket-mini-label">🎟️ 房</span>
+            <span class="pc-icon-wrap" data-pc-icon="copy"></span>
             <strong id="game-room-code">------</strong>
           </button>
           <span id="game-name-badge" class="wood-chip hide-xs">拆弹猫</span>
           <span id="game-round-badge" class="wood-chip hide-xs">第 1 局</span>
           <span id="game-alive-badge" class="wood-chip alive">存活 0/0</span>
-          <span id="top-countdown-pill" class="wood-chip countdown-pill hidden">⏱️ 60s</span>
+          <span id="top-countdown-pill" class="wood-chip countdown-pill hidden">60s</span>
         </div>
         <div class="topbar-right">
-          <button id="btn-host-roster" class="btn btn-wood btn-xs hidden" type="button" title="房主成员管理与移出"><span class="hide-xs">成员</span>移出</button>
-          <button id="btn-sound-toggle" class="btn btn-wood btn-xs" title="开启/关闭音效">🔊 音效</button>
-          <button id="btn-game-rules" class="btn btn-wood btn-xs">📖 规则</button>
-          <button id="btn-mobile-log" class="btn btn-wood btn-xs mobile-only">📜 日志</button>
-          <button id="btn-game-leave" class="btn btn-danger-outline btn-xs">退出</button>
+          <button id="btn-host-roster" class="btn btn-wood btn-xs hidden" type="button" title="房主成员管理与移出">
+            <span class="pc-icon-wrap" data-pc-icon="roster"></span><span class="hide-xs">成员</span>
+          </button>
+          <button id="btn-mobile-log" class="btn btn-wood btn-xs mobile-only" type="button" title="展开/收起对局日志">
+            <span class="pc-icon-wrap" data-pc-icon="log"></span><span>日志</span>
+            <span id="pc-log-unread" class="pc-log-unread hidden">0</span>
+          </button>
+          <button id="btn-game-music" class="pc-round-btn hide-xs" type="button" aria-label="背景音乐" title="开启/关闭背景音乐">
+            <span class="pc-icon-wrap" data-pc-icon="musicOn"></span>
+          </button>
+          <button id="btn-sound-toggle" class="pc-round-btn" type="button" aria-label="音效" title="开启/关闭音效">
+            <span class="pc-icon-wrap" data-pc-icon="soundOn"></span>
+          </button>
+          <button id="btn-game-rules" class="btn btn-wood btn-xs" type="button" title="玩法说明">
+            <span class="pc-icon-wrap" data-pc-icon="rules"></span><span class="hide-xs">规则</span>
+          </button>
+          <div id="game-user-capsule" class="pc-user-capsule" title="当前玩家">
+            <span id="game-user-avatar" class="pc-user-capsule-avatar"></span>
+            <span id="game-user-name" class="pc-user-capsule-name">玩家</span>
+          </div>
         </div>
       </header>
+
+      <!-- Live 1-Line Commentary Preview Ticker (click to expand Log Drawer) -->
+      <button id="pc-live-ticker" class="pc-live-ticker hidden" type="button" title="点击展开完整对局日志">
+        <span id="pc-live-ticker-icon" class="pc-icon-wrap" data-pc-icon="log"></span>
+        <span id="pc-live-ticker-text" class="pc-live-ticker-text">对局开始</span>
+      </button>
 
       <div class="game-body">
         <!-- Main Table + Bottom Dock Column -->
@@ -570,14 +672,20 @@
         <!-- Mobile Drawer Backdrop -->
         <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
 
-        <!-- Shared Right Sidebar / Mobile Collapsible Drawer -->
-        <aside id="sidebar-panel" class="sidebar-panel">
+        <!-- Shared Collapsible Log & Card Guide Drawer (Right Slide-over Desktop / Bottom Sheet Mobile) -->
+        <aside id="sidebar-panel" class="sidebar-panel" aria-label="对局日志与图鉴抽屉">
           <div class="sidebar-header">
             <div class="sidebar-tabs">
-              <button class="sidebar-tab active" data-tab="log">📜 对局日志</button>
-              <button id="tab-btn-guide" class="sidebar-tab" data-tab="cards">🃏 卡牌图鉴</button>
+              <button class="sidebar-tab active" data-tab="log" type="button">
+                <span class="pc-icon-wrap" data-pc-icon="log"></span><span>对局日志</span>
+              </button>
+              <button id="tab-btn-guide" class="sidebar-tab" data-tab="cards" type="button">
+                <span class="pc-icon-wrap" data-pc-icon="cards"></span><span>卡牌图鉴</span>
+              </button>
             </div>
-            <button id="btn-close-sidebar" class="btn btn-wood btn-xs mobile-only">收起 ✕</button>
+            <button id="btn-close-sidebar" class="btn btn-wood btn-xs mobile-only" type="button" aria-label="收起日志">
+              <span class="pc-icon-wrap" data-pc-icon="close"></span><span>收起</span>
+            </button>
           </div>
           <div id="tab-log" class="sidebar-content active">
             <div id="log-list" class="log-list"></div>
@@ -777,15 +885,19 @@
     <div id="modal-gameover" class="modal-backdrop hidden">
       <div class="modal-box modal-gold modal-wide">
         <div class="champion-stage">
-          <div class="champion-crown">👑</div>
-          <div id="gameover-avatar" class="champion-avatar">🏆</div>
+          <div class="champion-crown" data-pc-icon="crown"></div>
+          <div id="gameover-avatar" class="champion-avatar"></div>
         </div>
         <h2 id="gameover-title" class="modal-title">游戏结束！</h2>
         <p id="gameover-subtitle" class="modal-subtitle">本局结算</p>
         <div id="gameover-standings" class="gameover-standings"></div>
         <div class="modal-actions center">
-          <button id="btn-rematch" class="btn btn-primary btn-lg">🔄 一键再来一局</button>
-          <button id="btn-back-lobby" class="btn btn-secondary">🏠 返回等待室</button>
+          <button id="btn-rematch" class="btn btn-primary btn-lg" type="button">
+            <span class="pc-icon-wrap" data-pc-icon="refresh"></span><span>一键再来一局</span>
+          </button>
+          <button id="btn-back-lobby" class="btn btn-secondary" type="button">
+            <span class="pc-icon-wrap" data-pc-icon="home"></span><span>返回等待室</span>
+          </button>
         </div>
       </div>
     </div>
@@ -793,10 +905,11 @@
     <!-- ==================== SHARED RULES MODAL ==================== -->
     <div id="modal-rules" class="modal-backdrop hidden">
       <div class="modal-box modal-wide">
-        <h2 id="rules-modal-title" class="modal-title">📖 玩法说明</h2>
+        <button id="btn-rules-close-x" class="pc-modal-close" type="button" aria-label="关闭" data-pc-icon="close"></button>
+        <h2 id="rules-modal-title" class="modal-title">玩法说明</h2>
         <div id="rules-modal-body" class="rules-body"></div>
         <div class="modal-actions center">
-          <button id="btn-rules-close" class="btn btn-primary">明白了</button>
+          <button id="btn-rules-close" class="btn btn-primary" type="button">明白了</button>
         </div>
       </div>
     </div>
@@ -804,17 +917,19 @@
     <!-- ==================== SHARED HOST ROSTER & KICK MODALS ==================== -->
     <div id="modal-host-roster" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="host-roster-title">
       <div class="modal-box host-roster-modal">
+        <button id="btn-host-roster-x" class="pc-modal-close" type="button" aria-label="关闭" data-pc-icon="close"></button>
         <h2 id="host-roster-title" class="modal-title">房主成员管理</h2>
         <p class="modal-subtitle">仅当前房主可见。对局中移出真人后，其座位将由电脑接管至本局结束。</p>
         <div id="host-roster-list" class="host-roster-list"></div>
         <div class="modal-actions center">
-          <button id="btn-host-roster-close" type="button" class="btn btn-wood">关闭</button>
+          <button id="btn-host-roster-close" type="button" class="btn btn-secondary">关闭</button>
         </div>
       </div>
     </div>
 
     <div id="modal-kick-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="kick-confirm-title">
       <div class="modal-box modal-danger kick-confirm-modal">
+        <button id="btn-kick-close-x" class="pc-modal-close" type="button" aria-label="关闭" data-pc-icon="close"></button>
         <h2 id="kick-confirm-title" class="modal-title">确认移出玩家</h2>
         <p id="kick-confirm-desc" class="modal-subtitle">确定要将该玩家移出房间吗？</p>
         <div id="kick-confirm-takeover" class="kick-takeover-warn hidden">
@@ -822,8 +937,21 @@
         </div>
         <p id="kick-confirm-ban-note" class="kick-ban-note">移出后对方在本房间内将无法重新加入。</p>
         <div class="modal-actions center">
-          <button id="btn-kick-cancel" type="button" class="btn btn-wood">取消</button>
-          <button id="btn-kick-confirm" type="button" class="btn btn-danger-outline">确认移出</button>
+          <button id="btn-kick-cancel" type="button" class="btn btn-secondary">取消</button>
+          <button id="btn-kick-confirm" type="button" class="btn btn-danger">确认移出</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SHARED LEAVE CONFIRMATION MODAL ==================== -->
+    <div id="modal-leave-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="leave-confirm-title">
+      <div class="modal-box modal-danger">
+        <button id="btn-leave-close-x" class="pc-modal-close" type="button" aria-label="关闭" data-pc-icon="close"></button>
+        <h2 id="leave-confirm-title" class="modal-title">确定离开？</h2>
+        <p id="leave-confirm-desc" class="modal-subtitle">离开后将返回大厅，并为你保留当前选中的游戏位置。</p>
+        <div class="modal-actions center">
+          <button id="btn-leave-cancel" type="button" class="btn btn-secondary">继续留下</button>
+          <button id="btn-leave-confirm" type="button" class="btn btn-danger">确定离开</button>
         </div>
       </div>
     </div>
@@ -838,6 +966,14 @@
       </div>
     </div>
 
+    <!-- ==================== UNIFIED LOADING OVERLAY ==================== -->
+    <div id="pc-loading-overlay" class="pc-loading-overlay hidden" role="status" aria-live="polite">
+      <div class="pc-loading-card">
+        <div class="pc-loading-emblem" data-pc-icon="flag"></div>
+        <div id="pc-loading-text" class="pc-loading-text">正在布置牌桌…</div>
+      </div>
+    </div>
+
     <!-- ==================== TOAST CONTAINER ==================== -->
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
   </div>
@@ -845,6 +981,9 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/shared/sfx.js"></script>
   <script src="/js/shared/quickQr.js"></script>
+  <script src="/js/shared/partyArt.js"></script>
+  <script src="/js/shared/partyDecor.js"></script>
+  <script src="/js/shared/designSystem.js"></script>
   <script src="/js/shared/platformUI.js"></script>
   <script src="/js/games/bombCatClient.js"></script>
   <script src="/js/games/avalonPortraits.js"></script>
@@ -865,8 +1004,6 @@
   <script src="/js/games/threeKingdomsVoices.js"></script>
   <script src="/js/games/threeKingdomsAudio.js"></script>
   <script src="/js/games/threeKingdomsClient.js"></script>
-  <script src="/js/shared/partyArt.js"></script>
-  <script src="/js/shared/partyDecor.js"></script>
   <script src="/js/shared/partyMenu.js"></script>
   <script src="/app.js"></script>
 </body>

@@ -576,7 +576,7 @@
 
           return `
             <div class="${seatClasses}" data-player-id="${p.id}">
-              <div class="sb-seat-avatar avatar-bg-${idx % 8}">${p.avatar}</div>
+              <div class="sb-seat-avatar">${UI.renderAvatar(p, { isMe, prefix: 'sb' + idx })}</div>
               <div class="sb-seat-info">
                 <div class="sb-seat-name-row">
                   <span class="sb-seat-name">${UI.escapeHtml(p.nickname)}</span>

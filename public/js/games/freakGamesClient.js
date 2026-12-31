@@ -3441,7 +3441,7 @@
             .join(' ');
           return `
             <div class="${seatCls}" data-fg-auction-seat="${p.id}">
-              <span class="fg-auc-seat-av">${p.avatar}</span>
+              <span class="fg-auc-seat-av">${UI.renderAvatar(p, { isMe, size: 'sm', prefix: 'fgauc' })}</span>
               <div class="fg-auc-seat-meta">
                 <div class="fg-auc-seat-name">${UI.escapeHtml(p.nickname)}${isMe ? '<span class="fg-auc-me-tag">我</span>' : ''}</div>
                 <div class="fg-auc-seat-count">阵容 ${count}/${a.totalRounds}</div>

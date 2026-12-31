@@ -25,7 +25,10 @@
   let startGameSafetyTimer = null;
   let lastLobbySettingsSig = '';
   let lastLobbyPlayersSig = '';
+  let lastLobbyPlayerIds = new Set();
+  let lastLobbyRoomCode = '';
   let pendingKickTargetId = null;
+  let lastLeftGameId = '';
 
   const $ = (id) => document.getElementById(id);
 
@@ -46,7 +49,19 @@
     btnCreateRoom: $('btn-create-room'),
 
     // Shared Lobby
+    lobbySceneBg: $('lobby-scene-bg'),
+    lobbyTopThumb: $('lobby-top-thumb'),
+    lobbyTopTitle: $('lobby-top-title'),
+    lobbyTopCountVal: $('lobby-top-count-val'),
+    btnLobbyTopLeave: $('btn-lobby-top-leave'),
+    btnLobbyMusic: $('btn-lobby-music'),
+    btnLobbySfx: $('btn-lobby-sfx'),
+    btnLobbyRulesTop: $('btn-lobby-rules-top'),
+    lobbyUserAvatar: $('lobby-user-avatar'),
+    lobbyUserName: $('lobby-user-name'),
+    lobbyGameCover: $('lobby-game-cover'),
     lobbyGameBadge: $('lobby-game-badge'),
+    lobbyGamePitch: $('lobby-game-pitch'),
     lobbyRoomCode: $('lobby-room-code'),
     btnCopyCode: $('btn-copy-code'),
     btnCopyLink: $('btn-copy-link'),
@@ -55,12 +70,17 @@
     lobbyQrStatus: $('lobby-qr-status'),
     btnLobbyLeave: $('btn-lobby-leave'),
     lobbyCountText: $('lobby-count-text'),
+    lobbyProgressFill: $('lobby-progress-fill'),
     btnAddBot: $('btn-add-bot'),
     btnLobbyRules: $('btn-lobby-rules'),
+    lobbySettingsCard: $('lobby-settings-card'),
+    lobbySettingsRoleHint: $('lobby-settings-role-hint'),
     lobbySettingsBar: $('lobby-settings-bar'),
     lobbyPlayersGrid: $('lobby-players-grid'),
     btnStartGame: $('btn-start-game'),
+    btnStartGameLabel: $('btn-start-game-label'),
     lobbyWaitTip: $('lobby-wait-tip'),
+    lobbyWaitTipText: $('lobby-wait-tip-text'),
 
     // Shared Game Frame & Topbar
     btnTopbarCode: $('btn-topbar-code'),
@@ -70,10 +90,14 @@
     gameAliveBadge: $('game-alive-badge'),
     topCountdownPill: $('top-countdown-pill'),
     btnHostRoster: $('btn-host-roster'),
+    btnGameMusic: $('btn-game-music'),
     btnSoundToggle: $('btn-sound-toggle'),
     btnGameRules: $('btn-game-rules'),
     btnMobileLog: $('btn-mobile-log'),
     btnGameLeave: $('btn-game-leave'),
+    gameUserAvatar: $('game-user-avatar'),
+    gameUserName: $('game-user-name'),
+    liveTicker: $('pc-live-ticker'),
     opponentsLayer: $('opponents-layer'),
     selfSeatBadge: $('self-seat-badge'),
     spectatorsPill: $('spectators-pill'),
@@ -101,16 +125,26 @@
     rulesModalTitle: $('rules-modal-title'),
     rulesModalBody: $('rules-modal-body'),
     btnRulesClose: $('btn-rules-close'),
+    btnRulesCloseX: $('btn-rules-close-x'),
 
     modalHostRoster: $('modal-host-roster'),
     hostRosterList: $('host-roster-list'),
     btnHostRosterClose: $('btn-host-roster-close'),
+    btnHostRosterX: $('btn-host-roster-x'),
 
     modalKickConfirm: $('modal-kick-confirm'),
     kickConfirmDesc: $('kick-confirm-desc'),
     kickConfirmTakeover: $('kick-confirm-takeover'),
     btnKickCancel: $('btn-kick-cancel'),
     btnKickConfirm: $('btn-kick-confirm'),
+    btnKickCloseX: $('btn-kick-close-x'),
+
+    modalLeaveConfirm: $('modal-leave-confirm'),
+    leaveConfirmTitle: $('leave-confirm-title'),
+    leaveConfirmDesc: $('leave-confirm-desc'),
+    btnLeaveCancel: $('btn-leave-cancel'),
+    btnLeaveConfirm: $('btn-leave-confirm'),
+    btnLeaveCloseX: $('btn-leave-close-x'),
 
     modalKickedNotice: $('modal-kicked-notice'),
     kickedNoticeText: $('kicked-notice-text'),
@@ -187,6 +221,10 @@
   }
 
   function showScreen(name) {
+    const wasLobby = els.screenLobby.classList.contains('active');
+    if (name === 'game' && wasLobby) {
+      UI.clearNotifications();
+    }
     els.screenHome.classList.toggle('active', name === 'home');
     menu.setVisible(name === 'home');
     els.screenLobby.classList.toggle('active', name === 'lobby');
@@ -196,12 +234,54 @@
   function openMobileSidebar(open) {
     els.sidebarPanel.classList.toggle('open', open);
     els.sidebarBackdrop.classList.toggle('hidden', !open);
+    if (open) {
+      const currentLogs = activeGameClient?.getDisplayLogs?.(roomState) ?? roomState?.logs ?? [];
+      UI.resetLogUnread?.(currentLogs.length);
+      els.liveTicker?.classList.add('hidden');
+    } else if (roomState && roomState.status !== 'lobby') {
+      const currentLogs = activeGameClient?.getDisplayLogs?.(roomState) ?? roomState?.logs ?? [];
+      if (currentLogs.length > 0) els.liveTicker?.classList.remove('hidden');
+    }
+  }
+
+  function syncUserCapsules() {
+    const nickname = (roomState?.me?.nickname || els.inputNickname?.value || loadNickname() || '玩家').trim();
+    const avatarHtml = UI.renderAvatar({ nickname, isBot: false }, { isMe: true, prefix: 'cap' });
+    if (els.lobbyUserName) els.lobbyUserName.textContent = nickname;
+    if (els.lobbyUserAvatar) els.lobbyUserAvatar.innerHTML = avatarHtml;
+    if (els.gameUserName) els.gameUserName.textContent = nickname;
+    if (els.gameUserAvatar) els.gameUserAvatar.innerHTML = avatarHtml;
   }
 
   function updateSoundButton() {
     const enabled = SFX.isEnabled();
-    els.btnSoundToggle.textContent = enabled ? '🔊 音效' : '🔇 静音';
-    els.btnSoundToggle.classList.toggle('is-muted', !enabled);
+    const iconHtml = window.PlatformIcons?.svg
+      ? window.PlatformIcons.svg(enabled ? 'soundOn' : 'soundOff')
+      : (enabled ? '开' : '关');
+    [els.btnSoundToggle, els.btnLobbySfx].forEach((btn) => {
+      if (!btn) return;
+      btn.innerHTML = `<span class="pc-icon-wrap">${iconHtml}</span>`;
+      btn.classList.toggle('is-muted', !enabled);
+      btn.setAttribute('aria-pressed', String(enabled));
+      btn.title = enabled ? '关闭音效' : '开启音效';
+    });
+  }
+
+  function updateMusicButtons(enabledOverride) {
+    const enabled =
+      typeof enabledOverride === 'boolean'
+        ? enabledOverride
+        : Boolean(window.PartyMenuAudio?.isMusicEnabled?.());
+    const iconHtml = window.PlatformIcons?.svg
+      ? window.PlatformIcons.svg(enabled ? 'musicOn' : 'musicOff')
+      : (enabled ? '开' : '关');
+    [els.btnLobbyMusic, els.btnGameMusic].forEach((btn) => {
+      if (!btn) return;
+      btn.innerHTML = `<span class="pc-icon-wrap">${iconHtml}</span>`;
+      btn.classList.toggle('is-muted', !enabled);
+      btn.setAttribute('aria-pressed', String(enabled));
+      btn.title = enabled ? '关闭背景音乐' : '开启背景音乐';
+    });
   }
 
   function getSeatAnchorElement(playerId) {
@@ -252,13 +332,16 @@
         return `
           <div class="host-roster-row" data-roster-player="${p.id}">
             <div class="host-roster-main">
-              <strong class="host-roster-name">${UI.escapeHtml(p.nickname)}</strong>
-              <div class="host-roster-badges">${badges.join('')}</div>
+              ${UI.renderAvatar(p, { isMe, size: 'sm', prefix: 'rost' })}
+              <div style="min-width:0">
+                <strong class="host-roster-name">${UI.escapeHtml(p.nickname)}</strong>
+                <div class="host-roster-badges">${badges.join('')}</div>
+              </div>
             </div>
             <div class="host-roster-action">
               ${
                 canKick
-                  ? `<button type="button" class="btn btn-danger-outline btn-xs" data-roster-kick="${p.id}">移出</button>`
+                  ? `<button type="button" class="btn btn-danger btn-xs" data-roster-kick="${p.id}">移出</button>`
                   : ''
               }
             </div>
@@ -484,7 +567,9 @@
   function openRulesModal(gameId) {
     const targetId = gameId || roomState?.gameType || selectedGameId || 'bomb_cat';
     const info = getRulesContent(targetId);
-    els.rulesModalTitle.textContent = info.title;
+    const cleanTitle = UI.stripLeadingEmoji ? UI.stripLeadingEmoji(info.title) : info.title;
+    const iconHtml = window.PlatformIcons?.svg ? window.PlatformIcons.svg('rules') : '';
+    els.rulesModalTitle.innerHTML = `${iconHtml}<span>${UI.escapeHtml(cleanTitle)}</span>`;
     els.rulesModalBody.innerHTML = info.html;
     els.modalRules.classList.remove('hidden');
   }
@@ -513,8 +598,8 @@
     menu.setCatalog(gameCatalog);
   }
 
-  function showGameCatalogView() {
-    menu.home();
+  function showGameCatalogView(keepGameId) {
+    menu.home(keepGameId);
   }
 
   // ==================== SHARED ROOM ACTIONS ====================
@@ -527,9 +612,11 @@
     }
     saveNickname(nickname);
     els.btnCreateRoom.disabled = true;
+    window.PlatformLoading?.show('正在布置游戏房间…');
     const res = await emitAsync('create_room', { nickname, gameType: selectedGameId });
     els.btnCreateRoom.disabled = false;
     if (!res.ok) {
+      window.PlatformLoading?.hide();
       UI.showToast(res.error, 'danger');
       return;
     }
@@ -564,12 +651,14 @@
     }
     saveNickname(nickname);
     els.btnJoinRoom.disabled = true;
+    window.PlatformLoading?.show(`正在进入房间 ${roomCode}…`);
     const key = avalonSeatKey(roomCode, nickname);
     let token = overrideToken;
     try { token ||= sessionStorage.getItem(key) || undefined; } catch (_) {}
     const res = await emitAsync('join_room', { roomCode, nickname, token });
     els.btnJoinRoom.disabled = false;
     if (!res.ok) {
+      window.PlatformLoading?.hide();
       UI.showToast(res.error, 'danger');
       return;
     }
@@ -582,12 +671,35 @@
     try { sessionStorage.removeItem(key); } catch (_) {}
     prefetchLobbyQr(res.roomCode);
     UI.showToast(
-      res.reconnected ? `欢迎回来！已恢复座位与对局状态` : `成功加入房间 ${res.roomCode}`,
+      res.reconnected ? '欢迎回来！已恢复座位与对局状态' : `成功加入房间 ${res.roomCode}`,
       'success'
     );
   }
 
+  function closeLeaveConfirmModal() {
+    els.modalLeaveConfirm?.classList.add('hidden');
+  }
+
+  function requestLeaveRoom() {
+    if (!roomState) {
+      returnHome();
+      return;
+    }
+    const isPlaying = roomState.status === 'playing';
+    if (els.leaveConfirmTitle) {
+      els.leaveConfirmTitle.textContent = isPlaying ? '确定退出当前对局？' : '确定离开房间？';
+    }
+    if (els.leaveConfirmDesc) {
+      els.leaveConfirmDesc.textContent = isPlaying
+        ? '退出后将返回大厅（保留当前所选游戏位置），你仍可凭房间码重新加入恢复座位。'
+        : '离开后将返回大厅，并为你保留当前选中的游戏位置。';
+    }
+    els.modalLeaveConfirm?.classList.remove('hidden');
+  }
+
   async function handleLeaveRoom() {
+    closeLeaveConfirmModal();
+    lastLeftGameId = roomState?.gameType || selectedGameId || '';
     const tokenProtected =
       roomState?.gameType === 'avalon' ||
       roomState?.gameType === 'sixth_barrel' ||
@@ -596,9 +708,9 @@
       roomState?.gameType === 'three_kingdoms';
     const shouldKeepToken =
       tokenProtected &&
-      !roomState.me?.spectator &&
-      (roomState.status === 'playing' ||
-        (roomState.gameType === 'three_kingdoms' && roomState.status === 'finished'));
+      !roomState?.me?.spectator &&
+      (roomState?.status === 'playing' ||
+        (roomState?.gameType === 'three_kingdoms' && roomState?.status === 'finished'));
     if (shouldKeepToken) {
       const saved = loadSession();
       if (saved?.token && saved.roomCode === roomState.code && saved.nickname === roomState.me?.nickname) {
@@ -606,7 +718,7 @@
       }
     }
     await emitAsync('leave_room');
-    returnHome();
+    returnHome(lastLeftGameId);
   }
 
   function clearGamePresentation() {
@@ -617,22 +729,27 @@
     els.modalRules.classList.add('hidden');
     closeHostRosterModal();
     closeKickConfirmModal();
+    closeLeaveConfirmModal();
     els.phrasePopover.classList.add('hidden');
+    els.liveTicker?.classList.add('hidden');
     UI.stopConfetti(els.confettiLayer);
     openMobileSidebar(false);
   }
 
-  function returnHome() {
+  function returnHome(preserveGameId = '') {
     clearSession();
     clearStartGamePending();
+    window.PlatformLoading?.hide();
     lastLobbySettingsSig = '';
     lastLobbyPlayersSig = '';
+    lastLobbyPlayerIds = new Set();
+    lastLobbyRoomCode = '';
     roomState = null;
     clearGamePresentation();
     Object.values(window.GameClients || {}).forEach((c) => c.resetRoomTracking?.());
     resetLobbyQr();
     els.app.className = 'theme-bomb-cat';
-    showGameCatalogView();
+    showGameCatalogView(preserveGameId);
     showScreen('home');
   }
 
@@ -641,7 +758,7 @@
     const res = await emitAsync('add_bot');
     els.btnAddBot.disabled = false;
     if (!res.ok) UI.showToast(res.error, 'danger');
-    else UI.showToast(`🤖 ${res.nickname} 加入了房间`, 'info', 2000);
+    else UI.showToast(`${res.nickname} 已入座`, 'success', 2000);
   }
 
   async function handleRemoveBot(targetPlayerId) {
@@ -652,6 +769,7 @@
   async function handleUpdateSettings(patch) {
     const res = await emitAsync('update_settings', patch);
     if (!res.ok) UI.showToast(res.error, 'danger');
+    else UI.showToast('房间设置已同步', 'success', 1600);
   }
 
   async function handleStartGame() {
@@ -663,11 +781,14 @@
     isStartingGame = true;
     els.btnStartGame.disabled = true;
     els.btnStartGame.classList.add('is-loading');
-    els.btnStartGame.textContent = '⏳ 正在发牌开局...';
+    els.btnStartGame.classList.remove('is-ready-glow');
+    if (els.btnStartGameLabel) els.btnStartGameLabel.textContent = '正在发牌开局…';
+    window.PlatformLoading?.show('正在发牌开局…');
 
     const res = await emitAsync('start_game', {}, 8000);
     if (!res.ok) {
       clearStartGamePending();
+      window.PlatformLoading?.hide();
       UI.showToast(res.error || '无法开始游戏，请重试', 'danger');
       if (roomState?.status === 'lobby') renderLobby(roomState);
       return;
@@ -678,6 +799,7 @@
     startGameSafetyTimer = setTimeout(() => {
       if (isStartingGame && roomState?.status === 'lobby') {
         clearStartGamePending();
+        window.PlatformLoading?.hide();
         renderLobby(roomState);
       }
     }, 4000);
@@ -783,16 +905,16 @@
       img.onload = () => {
         if (seq !== qrRenderSeq) return;
         els.lobbyQrCard.classList.add('qr-ready');
-        els.lobbyQrStatus.textContent = '📱 扫码进房';
+        els.lobbyQrStatus.textContent = '扫码进房';
       };
       img.onerror = () => {
         if (seq !== qrRenderSeq) return;
-        els.lobbyQrStatus.textContent = '请用房间码';
+        els.lobbyQrStatus.textContent = '请用房号';
       };
       img.src = uri;
       if (img.complete && img.naturalWidth > 0) {
         els.lobbyQrCard.classList.add('qr-ready');
-        els.lobbyQrStatus.textContent = '📱 扫码进房';
+        els.lobbyQrStatus.textContent = '扫码进房';
       }
     };
 
@@ -837,8 +959,9 @@
     const minP = state.minPlayers || 4;
     const maxP = state.maxPlayers || 8;
     const isHost = Boolean(state.me?.isHost);
-    const gameIcon = state.gameIcon || '🎲';
-    const gameName = state.gameName || '桌游';
+    const meta = window.PlatformGameMeta?.[state.gameType] || {};
+    const gameName = state.gameName || meta.name || '桌游';
+    const coverSrc = meta.cover || '/images/covers/bomb_cat.webp';
 
     // Preserve game-scoped reduced-motion modifier class when syncing theme class
     const keepBcReduced =
@@ -846,15 +969,42 @@
     const keepAvReduced =
       state.gameType === 'avalon' && els.app.classList.contains('av-reduced-motion');
     els.app.className = `${state.themeClass || 'theme-bomb-cat'}${keepBcReduced ? ' bc-reduced-motion' : ''}${keepAvReduced ? ' av-reduced-motion' : ''}`;
-    els.lobbyGameBadge.textContent = `${gameIcon} ${gameName}`;
+
+    els.screenLobby.dataset.gameType = state.gameType || 'bomb_cat';
+    if (els.lobbySceneBg && els.lobbySceneBg.getAttribute('src') !== coverSrc) {
+      els.lobbySceneBg.setAttribute('src', coverSrc);
+    }
+    if (els.lobbyTopThumb && els.lobbyTopThumb.getAttribute('src') !== coverSrc) {
+      els.lobbyTopThumb.setAttribute('src', coverSrc);
+    }
+    if (els.lobbyGameCover && els.lobbyGameCover.getAttribute('src') !== coverSrc) {
+      els.lobbyGameCover.setAttribute('src', coverSrc);
+    }
+    if (els.lobbyTopTitle) els.lobbyTopTitle.textContent = gameName;
+    if (els.lobbyTopCountVal) els.lobbyTopCountVal.textContent = `${state.players.length} / ${maxP}`;
+    els.lobbyGameBadge.textContent = gameName;
+    if (els.lobbyGamePitch) els.lobbyGamePitch.textContent = meta.pitch || '叫上朋友一起开一局！';
     els.lobbyRoomCode.textContent = state.code;
-    els.lobbyCountText.textContent = `当前 ${state.players.length} / ${maxP} 人（至少 ${minP} 人开始）`;
+    const usersIcon = window.PlatformIcons?.svg ? window.PlatformIcons.svg('users') : '';
+    const remainNeed = Math.max(0, minP - state.players.length);
+    els.lobbyCountText.innerHTML = `<span class="pc-icon-wrap">${usersIcon}</span><span>已入座 ${state.players.length} / ${maxP} 人${remainNeed > 0 ? `（还差 ${remainNeed} 人开局）` : '（已达开局人数）'}</span>`;
+    if (els.lobbyProgressFill) {
+      const pct = Math.min(100, Math.round((state.players.length / maxP) * 100));
+      els.lobbyProgressFill.style.width = `${pct}%`;
+    }
+    if (els.lobbySettingsRoleHint) {
+      els.lobbySettingsRoleHint.textContent = isHost ? '房主可实时切换' : '仅房主可调整';
+    }
+    syncUserCapsules();
+    updateMusicButtons();
+    updateSoundButton();
 
     renderLobbyQr(state.code);
 
     const supportsBots = state.supportsBots !== false;
     els.btnAddBot.classList.toggle('hidden', !isHost || !supportsBots);
     els.btnAddBot.disabled = state.players.length >= maxP;
+    els.btnAddBot.title = state.players.length >= maxP ? '座位已满' : '添加电脑玩家补位';
 
     // Render dynamic game-specific settings bar (only rebuild when changed to avoid click-dropping layout shifts)
     const schema = state.settingsSchema || [];
@@ -863,6 +1013,10 @@
       IS_DEBUG_QUERY && state.supportsDebug && state.gameType === 'sixth_barrel' && isHost;
     const barrelDebugReady = Boolean(state.sixthBarrel?.debugReady);
     const showMidnightCoroner = state.gameType === 'midnight_testimony';
+    const hasAnySettings = schema.length > 0 || showBarrelDebug || showMidnightCoroner;
+    if (els.lobbySettingsCard) {
+      els.lobbySettingsCard.classList.toggle('hidden', !hasAnySettings);
+    }
     const settingsSig = JSON.stringify([
       isHost,
       schema,
@@ -874,16 +1028,13 @@
     if (settingsSig !== lastLobbySettingsSig) {
       lastLobbySettingsSig = settingsSig;
       els.lobbySettingsBar.innerHTML = '';
-      els.lobbySettingsBar.classList.toggle(
-        'hidden',
-        schema.length === 0 && !showBarrelDebug && !showMidnightCoroner
-      );
+      els.lobbySettingsBar.classList.toggle('hidden', !hasAnySettings);
       schema.forEach((group) => {
         const wrap = document.createElement('div');
         wrap.className = 'setting-group';
         const label = document.createElement('span');
         label.className = 'setting-label';
-        label.textContent = group.label;
+        label.textContent = UI.stripLeadingEmoji ? UI.stripLeadingEmoji(group.label) : group.label;
         wrap.appendChild(label);
 
         const seg = document.createElement('div');
@@ -962,53 +1113,94 @@
       }
     }
 
-    // Seats grid (5 columns for 9–10 maxPlayers, 4 columns for <= 8; rebuild only when players change)
+    // Seats grid on Round Wooden Table (5 columns for 9–10 maxPlayers, 4 columns for <= 8)
     els.lobbyPlayersGrid.classList.toggle('grid-10p', maxP > 8);
     const playersSig = JSON.stringify([
       isHost,
       maxP,
       state.me?.id || '',
-      (state.players || []).map((p) => [p.id, p.nickname, p.avatar, p.isHost, p.isBot, p.connected])
+      (state.players || []).map((p) => [p.id, p.nickname, p.isHost, p.isBot, p.connected])
     ]);
     if (playersSig !== lastLobbyPlayersSig) {
+      const sameRoom = lastLobbyRoomCode === state.code;
+      const prevIds = sameRoom ? new Set(lastLobbyPlayerIds) : new Set();
+      const nextIds = new Set((state.players || []).map((p) => p.id));
+      const newlyJoined = sameRoom ? (state.players || []).filter((p) => !prevIds.has(p.id)) : [];
+      if (sameRoom && newlyJoined.length > 0) {
+        SFX.emote();
+        const freshHumans = newlyJoined.filter((p) => !p.isBot && p.id !== state.me?.id);
+        if (freshHumans.length === 1) {
+          UI.showToast(`${freshHumans[0].nickname} 加入了房间`, 'info', 2200);
+        }
+      }
+      lastLobbyRoomCode = state.code;
+      lastLobbyPlayerIds = nextIds;
       lastLobbyPlayersSig = playersSig;
+
+      const svg = (name) => (window.PlatformIcons?.svg ? window.PlatformIcons.svg(name) : '');
       els.lobbyPlayersGrid.innerHTML = '';
       for (let i = 0; i < maxP; i++) {
         const p = state.players[i];
         const div = document.createElement('div');
         if (p) {
-          div.className = `lobby-seat${p.isHost ? ' is-host' : ''}${p.isBot ? ' is-bot' : ''}${
-            !p.connected ? ' is-offline' : ''
-          }`;
-          const canKickHuman = isHost && !p.isBot && p.id !== state.me.id;
+          const isMe = p.id === state.me?.id;
+          const isJustJoined = newlyJoined.some((np) => np.id === p.id);
+          const canKickHuman = isHost && !p.isBot && !isMe;
           const canRemoveBot = isHost && p.isBot;
+          div.className = `lobby-seat${p.isHost ? ' is-host' : ''}${p.isBot ? ' is-bot' : ''}${
+            isMe ? ' is-me' : ''
+          }${!p.connected ? ' is-offline' : ''}${isJustJoined ? ' seat-just-joined' : ''}${
+            canKickHuman || canRemoveBot ? ' is-kickable' : ''
+          }`;
+          div.dataset.seatPlayerId = p.id;
           div.innerHTML = `
-            <div class="seat-avatar avatar-bg-${i % 8}">${p.avatar}</div>
-            <div class="seat-name">${UI.escapeHtml(p.nickname)}</div>
-            <div class="seat-badges">
-              ${p.isHost ? '<span class="mini-tag host">房主</span>' : ''}
-              ${p.isBot ? '<span class="mini-tag bot">🤖 AI</span>' : ''}
-              ${p.id === state.me?.id ? '<span class="mini-tag me">我</span>' : ''}
-              ${!p.connected ? '<span class="mini-tag offline">离线</span>' : ''}
+            <div class="seat-avatar">
+              ${p.isHost ? `<span class="seat-crown-float">${svg('crown')}</span>` : ''}
+              ${UI.renderAvatar(p, { isMe, prefix: 'lb' + i })}
             </div>
-            ${canRemoveBot ? `<button type="button" class="seat-kick-btn" data-remove-bot="${p.id}">移除电脑</button>` : ''}
-            ${canKickHuman ? `<button type="button" class="seat-kick-btn" data-kick="${p.id}">移出</button>` : ''}
+            <div class="seat-name" title="${UI.escapeHtml(p.nickname)}">${UI.escapeHtml(p.nickname)}</div>
+            <div class="seat-badges">
+              ${p.isHost ? `<span class="mini-tag host">${svg('crown')}房主</span>` : ''}
+              ${isMe ? '<span class="mini-tag me">我</span>' : ''}
+              ${p.isBot ? `<span class="mini-tag bot">${svg('bot')}电脑</span>` : ''}
+              ${p.connected ? `<span class="mini-tag ready">${svg('check')}已就绪</span>` : `<span class="mini-tag offline">${svg('offline')}离线</span>`}
+            </div>
+            ${canRemoveBot ? `<button type="button" class="seat-kick-btn" data-remove-bot="${p.id}" title="移除该电脑玩家">${svg('close')}移除</button>` : ''}
+            ${canKickHuman ? `<button type="button" class="seat-kick-btn" data-kick="${p.id}" title="移出该玩家">${svg('kick')}移出</button>` : ''}
           `;
+          if (canKickHuman) {
+            div.addEventListener('click', (e) => {
+              if (e.target.closest('button')) return;
+              requestKickPlayer(p.id);
+            });
+          } else if (canRemoveBot) {
+            div.addEventListener('click', (e) => {
+              if (e.target.closest('button')) return;
+              handleRemoveBot(p.id);
+            });
+          }
         } else {
           div.className = 'lobby-seat empty';
           div.innerHTML = `
-            <div class="seat-avatar" style="opacity:0.45">➕</div>
-            <div class="seat-name" style="color:#8f7e6b">空座位 #${i + 1}</div>
+            <div class="seat-empty-silhouette">${svg('plus')}</div>
+            <div class="seat-name">等待加入</div>
+            <div class="seat-empty-sub">空位 #${i + 1}</div>
           `;
         }
         els.lobbyPlayersGrid.appendChild(div);
       }
 
       els.lobbyPlayersGrid.querySelectorAll('[data-kick]').forEach((btn) => {
-        btn.addEventListener('click', () => requestKickPlayer(btn.dataset.kick));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          requestKickPlayer(btn.dataset.kick);
+        });
       });
       els.lobbyPlayersGrid.querySelectorAll('[data-remove-bot]').forEach((btn) => {
-        btn.addEventListener('click', () => handleRemoveBot(btn.dataset.removeBot));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handleRemoveBot(btn.dataset.removeBot);
+        });
       });
     }
 
@@ -1027,26 +1219,37 @@
       els.btnStartGame.classList.remove('hidden');
       els.lobbyWaitTip.classList.add('hidden');
       const canStart = state.players.length >= minP;
+      const setStartLabel = (txt) => {
+        if (els.btnStartGameLabel) els.btnStartGameLabel.textContent = txt;
+        else els.btnStartGame.textContent = txt;
+      };
       if (isStartingGame && canStart) {
         els.btnStartGame.disabled = true;
         els.btnStartGame.classList.add('is-loading');
-        els.btnStartGame.textContent = '⏳ 正在发牌开局...';
+        els.btnStartGame.classList.remove('is-ready-glow');
+        setStartLabel('正在发牌开局…');
       } else {
         if (!canStart && isStartingGame) clearStartGamePending();
         els.btnStartGame.disabled = !canStart;
         els.btnStartGame.classList.remove('is-loading');
-        els.btnStartGame.textContent = canStart
-          ? `🚀 开始「${gameName}」（${state.players.length} 人）`
-          : `🚀 至少需要 ${minP} 人才能开始（还差 ${minP - state.players.length} 人）`;
+        els.btnStartGame.classList.toggle('is-ready-glow', canStart);
+        setStartLabel(
+          canStart
+            ? `开始「${gameName}」（${state.players.length} 人已就绪）`
+            : `人数不足 · 至少 ${minP} 人开局（还差 ${minP - state.players.length} 人）`
+        );
       }
     } else {
       clearStartGamePending();
       els.btnStartGame.classList.add('hidden');
+      els.btnStartGame.classList.remove('is-ready-glow');
       els.lobbyWaitTip.classList.remove('hidden');
-      els.lobbyWaitTip.textContent =
+      const waitTxt =
         state.players.length < minP
-          ? `⏳ 等待更多玩家加入（还差 ${minP - state.players.length} 人）...`
-          : '⏳ 人数已齐，等待房主点击开始游戏...';
+          ? `已就绪 · 还差 ${minP - state.players.length} 人即可开局`
+          : '全员已就绪 · 等待房主点击开始游戏…';
+      if (els.lobbyWaitTipText) els.lobbyWaitTipText.textContent = waitTxt;
+      else els.lobbyWaitTip.textContent = waitTxt;
     }
   }
 
@@ -1081,8 +1284,11 @@
     els.app.className = `${state.themeClass || 'theme-bomb-cat'}${keepBcReduced ? ' bc-reduced-motion' : ''}${keepAvReduced ? ' av-reduced-motion' : ''}`;
 
     els.gameRoomCode.textContent = state.code;
-    els.gameNameBadge.textContent = `${state.gameIcon || ''} ${state.gameName || ''}`.trim();
+    els.gameNameBadge.textContent = state.gameName || window.PlatformGameMeta?.[state.gameType]?.name || '';
     els.gameRoundBadge.textContent = `第 ${state.roundNumber} 局`;
+    syncUserCapsules();
+    updateMusicButtons();
+    updateSoundButton();
 
     const isHostPlaying = Boolean(state.me?.isHost && state.status === 'playing');
     if (els.btnHostRoster) {
@@ -1105,19 +1311,22 @@
 
     const spectators = (state.players || []).filter((p) => p.spectator);
     if (spectators.length > 0) {
+      const eyeSvg = window.PlatformIcons?.svg ? window.PlatformIcons.svg('eye') : '';
       els.spectatorsPill.classList.remove('hidden');
-      els.spectatorsPill.textContent = `👀 观战：${spectators.map((s) => s.nickname).join('、')}`;
+      els.spectatorsPill.innerHTML = `${eyeSvg} 观战：${UI.escapeHtml(spectators.map((s) => s.nickname).join('、'))}`;
     } else {
       els.spectatorsPill.classList.add('hidden');
     }
 
     const client = activateGameClient(state.gameType);
     const logs = client?.getDisplayLogs?.(state) ?? state.logs ?? [];
-    UI.renderLogList(els.logList, els.btnMobileLog, logs);
+    UI.renderLogList(els.logList, els.btnMobileLog, logs, `${state.code}:${state.roundNumber}`);
 
     if (client) {
       if (client.guideTabLabel) {
-        els.tabBtnGuide.textContent = client.guideTabLabel;
+        const cleanGuide = UI.stripLeadingEmoji ? UI.stripLeadingEmoji(client.guideTabLabel) : client.guideTabLabel;
+        const cardsSvg = window.PlatformIcons?.svg ? window.PlatformIcons.svg('cards') : '';
+        els.tabBtnGuide.innerHTML = `<span class="pc-icon-wrap">${cardsSvg}</span><span>${UI.escapeHtml(cleanGuide)}</span>`;
       }
       renderQuickPhrases(client);
       client.render(state);
@@ -1151,8 +1360,21 @@
             rowsHtml: ''
           };
 
-      els.gameoverAvatar.textContent = summary.avatar;
-      els.gameoverTitle.textContent = summary.title;
+      const winnerPlayer = state.winnerId
+        ? (state.players || []).find((p) => p.id === state.winnerId)
+        : null;
+      if (winnerPlayer) {
+        els.gameoverAvatar.innerHTML = UI.renderAvatar(winnerPlayer, {
+          isMe: winnerPlayer.id === state.me?.id,
+          size: 'lg',
+          prefix: 'win'
+        });
+      } else {
+        els.gameoverAvatar.innerHTML = window.PlatformIcons?.svg
+          ? window.PlatformIcons.svg('trophy')
+          : UI.escapeHtml(summary.avatar || '');
+      }
+      els.gameoverTitle.textContent = UI.stripLeadingEmoji ? UI.stripLeadingEmoji(summary.title) : summary.title;
       els.gameoverSubtitle.textContent = summary.subtitle;
       els.gameoverStandings.innerHTML = summary.rowsHtml;
 
@@ -1166,6 +1388,7 @@
   }
 
   function renderAll() {
+    window.PlatformLoading?.hide();
     if (roomState) menu.trackRound(roomState);
     if (!roomState) {
       showScreen('home');
@@ -1295,24 +1518,38 @@
     UI.copyText(url, '邀请链接');
   });
 
-  els.btnLobbyLeave.addEventListener('click', handleLeaveRoom);
-  els.btnGameLeave.addEventListener('click', handleLeaveRoom);
+  els.btnLobbyLeave.addEventListener('click', requestLeaveRoom);
+  els.btnLobbyTopLeave?.addEventListener('click', requestLeaveRoom);
+  els.btnGameLeave.addEventListener('click', requestLeaveRoom);
+  els.btnLeaveCancel?.addEventListener('click', closeLeaveConfirmModal);
+  els.btnLeaveCloseX?.addEventListener('click', closeLeaveConfirmModal);
+  els.btnLeaveConfirm?.addEventListener('click', handleLeaveRoom);
+  els.modalLeaveConfirm?.addEventListener('click', (e) => {
+    if (e.target === els.modalLeaveConfirm) closeLeaveConfirmModal();
+  });
   els.btnAddBot.addEventListener('click', handleAddBot);
   els.btnStartGame.addEventListener('click', handleStartGame);
   els.btnRematch.addEventListener('click', handleRematch);
   els.btnBackLobby.addEventListener('click', handleReturnToLobby);
 
   els.btnLobbyRules.addEventListener('click', () => openRulesModal(roomState?.gameType));
+  els.btnLobbyRulesTop?.addEventListener('click', () => openRulesModal(roomState?.gameType));
   els.btnGameRules.addEventListener('click', () => openRulesModal(roomState?.gameType));
   els.btnRulesClose.addEventListener('click', () => els.modalRules.classList.add('hidden'));
+  els.btnRulesCloseX?.addEventListener('click', () => els.modalRules.classList.add('hidden'));
+  els.modalRules?.addEventListener('click', (e) => {
+    if (e.target === els.modalRules) els.modalRules.classList.add('hidden');
+  });
 
   els.btnHostRoster?.addEventListener('click', openHostRosterModal);
   els.btnHostRosterClose?.addEventListener('click', closeHostRosterModal);
+  els.btnHostRosterX?.addEventListener('click', closeHostRosterModal);
   els.modalHostRoster?.addEventListener('click', (e) => {
     if (e.target === els.modalHostRoster) closeHostRosterModal();
   });
 
   els.btnKickCancel?.addEventListener('click', closeKickConfirmModal);
+  els.btnKickCloseX?.addEventListener('click', closeKickConfirmModal);
   els.btnKickConfirm?.addEventListener('click', confirmKickPlayer);
   els.modalKickConfirm?.addEventListener('click', (e) => {
     if (e.target === els.modalKickConfirm) closeKickConfirmModal();
@@ -1325,10 +1562,29 @@
     if (e.target === els.modalKickedNotice) els.modalKickedNotice.classList.add('hidden');
   });
 
-  els.btnSoundToggle.addEventListener('click', () => {
+  const handleToggleSfx = () => {
     const nowEnabled = SFX.toggle();
     updateSoundButton();
-    UI.showToast(nowEnabled ? '🔊 音效已开启' : '🔇 音效已静音', 'info', 1800);
+    UI.showToast(nowEnabled ? '音效已开启' : '音效已静音', 'info', 1800);
+  };
+  els.btnSoundToggle?.addEventListener('click', handleToggleSfx);
+  els.btnLobbySfx?.addEventListener('click', handleToggleSfx);
+
+  const handleToggleMusic = () => {
+    if (!window.PartyMenuAudio?.toggleMusic) return;
+    const nowOn = window.PartyMenuAudio.toggleMusic();
+    updateMusicButtons(nowOn);
+    UI.showToast(nowOn ? '背景音乐已开启' : '背景音乐已关闭', 'info', 1800);
+  };
+  els.btnLobbyMusic?.addEventListener('click', handleToggleMusic);
+  els.btnGameMusic?.addEventListener('click', handleToggleMusic);
+
+  window.addEventListener('party:profile-change', () => {
+    syncUserCapsules();
+    if (roomState?.status === 'lobby') {
+      lastLobbyPlayersSig = '';
+      renderLobby(roomState);
+    }
   });
 
   // Emotes & Phrases
@@ -1355,8 +1611,11 @@
     }
   });
 
-  // Mobile sidebar drawer
-  els.btnMobileLog.addEventListener('click', () => openMobileSidebar(true));
+  // Collapsible Log & Card Guide Drawer (Desktop + Mobile)
+  els.btnMobileLog.addEventListener('click', () => {
+    openMobileSidebar(!els.sidebarPanel.classList.contains('open'));
+  });
+  els.liveTicker?.addEventListener('click', () => openMobileSidebar(true));
   els.btnCloseSidebar.addEventListener('click', () => openMobileSidebar(false));
   els.sidebarBackdrop.addEventListener('click', () => openMobileSidebar(false));
 
@@ -1397,5 +1656,10 @@
     selectGame(id) { selectedGameId = id; },
     getRulesContent, saveNickname
   });
+  window.PartyMenuAudio?.onChange?.((on) => updateMusicButtons(on));
+  updateMusicButtons();
+  updateSoundButton();
+  syncUserCapsules();
+  window.PlatformIcons?.hydrate?.(document);
   loadGameCatalog();
 })();

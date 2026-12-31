@@ -630,8 +630,8 @@
             >
               <div class="bb-seat-header">
                 ${isTurn ? '<span class="bb-turn-arrow">▼ 翻牌</span>' : ''}
-                <span>${player.avatar} ${UI.escapeHtml(player.nickname)}${isMe ? '(我)' : ''}</span>
-                <span class="bb-deck-count-badge">🃏 ${pile.deckCount}</span>
+                <span class="bb-seat-identity">${UI.renderAvatar(player, { isMe, size: 'xs', prefix: 'bb' })} ${UI.escapeHtml(player.nickname)}${isMe ? '(我)' : ''}</span>
+                <span class="bb-deck-count-badge">剩 ${pile.deckCount}</span>
               </div>
               <div class="bb-seat-piles">
                 <div class="bb-deck-slot${canClickDeck ? ' is-clickable' : ''}" ${canClickDeck ? 'data-bb-flip-deck="1" title="点击翻开一张牌"' : ''}>

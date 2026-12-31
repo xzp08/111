@@ -47,17 +47,30 @@
     document.querySelectorAll('.emote-bubble').forEach(bubble => bubble.remove());
   }
 
-  function showToast(text, tone = 'info', duration = 3600) {
+  function stripLeadingEmoji(str) {
+    return String(str || '')
+      .replace(/^[\s\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\uFE0F\u200D]+/u, '')
+      .trim();
+  }
+
+  function showToast(text, tone = 'info', duration = 3400) {
     const container = document.getElementById('toast-container');
     if (!container) return;
+    const cleanText = stripLeadingEmoji(text) || String(text || '');
     const div = document.createElement('div');
     div.className = `toast ${tone}`;
-    div.textContent = text;
+    const iconName = ['success', 'warn', 'danger', 'info'].includes(tone) ? tone : 'info';
+    const iconHtml = window.PlatformIcons?.svg ? window.PlatformIcons.svg(iconName) : '';
+    div.innerHTML = `${iconHtml}<span>${escapeHtml(cleanText)}</span>`;
+    // Keep toast clean (1 crisp notification at a time so it never stacks over QR/controls)
+    while (container.children.length >= 1) {
+      container.firstElementChild?.remove();
+    }
     container.appendChild(div);
     notifications.after(() => {
       div.style.opacity = '0';
-      div.style.transition = 'opacity 0.25s ease';
-      notifications.after(() => div.remove(), 260);
+      div.style.transition = 'opacity 0.24s ease';
+      notifications.after(() => div.remove(), 250);
     }, duration);
   }
 
@@ -107,34 +120,97 @@
   }
 
   function logToneIcon(tone) {
+    const svg = window.PlatformIcons?.svg;
+    if (!svg) return '•';
     switch (tone) {
-      case 'danger': return '💣';
-      case 'success': return '✅';
-      case 'nope': return '🚫';
-      case 'warn': return '⚡';
-      case 'highlight': return '🏆';
-      case 'action': return '🃏';
-      case 'turn': return '👉';
-      default: return '📌';
+      case 'danger': return svg('danger');
+      case 'success': return svg('success');
+      case 'nope': return svg('kick');
+      case 'warn': return svg('warn');
+      case 'highlight': return svg('trophy');
+      case 'action': return svg('cards');
+      case 'turn': return svg('play');
+      default: return svg('info');
     }
   }
 
-  function renderLogList(logListEl, mobileBtnEl, logs = []) {
+  let seenLogCount = 0;
+  let lastLogRoomKey = '';
+
+  function resetLogUnread(total = 0) {
+    seenLogCount = total;
+    const badge = document.getElementById('pc-log-unread');
+    if (badge) {
+      badge.textContent = '0';
+      badge.classList.add('hidden');
+    }
+  }
+
+  function renderLogList(logListEl, mobileBtnEl, logs = [], roomKey = '') {
     if (!logListEl) return;
+    if (roomKey && roomKey !== lastLogRoomKey) {
+      lastLogRoomKey = roomKey;
+      seenLogCount = logs.length;
+    }
     logListEl.innerHTML = '';
-    logs.forEach((item) => {
-      const div = document.createElement('div');
-      div.className = `log-item tone-${item.tone || 'info'}`;
-      div.innerHTML = `
-        <span class="log-icon">${logToneIcon(item.tone)}</span>
-        <div class="log-body">
-          <span class="log-time">${item.time}</span>${escapeHtml(item.text)}
+    if (!logs.length) {
+      const iconHtml = window.PlatformIcons?.svg ? window.PlatformIcons.svg('log') : '';
+      logListEl.innerHTML = `
+        <div class="pc-empty-state">
+          <div class="pc-empty-art">${iconHtml}</div>
+          <div class="pc-empty-title">牌桌刚摆好</div>
+          <div class="pc-empty-desc">精彩出牌、投票与翻盘瞬间都会按顺序记录在这里。</div>
         </div>
       `;
-      logListEl.appendChild(div);
-    });
-    logListEl.scrollTop = logListEl.scrollHeight;
-    if (mobileBtnEl) mobileBtnEl.textContent = `📜 日志 (${logs.length})`;
+    } else {
+      logs.forEach((item) => {
+        const div = document.createElement('div');
+        div.className = `log-item tone-${item.tone || 'info'}`;
+        div.innerHTML = `
+          <span class="log-icon">${logToneIcon(item.tone)}</span>
+          <div class="log-body">
+            <span class="log-time">${escapeHtml(item.time || '')}</span>${escapeHtml(stripLeadingEmoji(item.text) || item.text)}
+          </div>
+        `;
+        logListEl.appendChild(div);
+      });
+      logListEl.scrollTop = logListEl.scrollHeight;
+    }
+
+    const sidebarOpen = Boolean(document.getElementById('sidebar-panel')?.classList.contains('open'));
+    if (sidebarOpen) {
+      seenLogCount = logs.length;
+    } else if (logs.length < seenLogCount) {
+      seenLogCount = logs.length;
+    }
+    const unread = Math.max(0, logs.length - seenLogCount);
+    const badge = document.getElementById('pc-log-unread');
+    if (badge) {
+      badge.textContent = unread > 99 ? '99+' : String(unread);
+      badge.classList.toggle('hidden', unread === 0);
+    }
+
+    // Update floating 1-line live commentary ticker when drawer is collapsed
+    const ticker = document.getElementById('pc-live-ticker');
+    const tickerText = document.getElementById('pc-live-ticker-text');
+    const tickerIcon = document.getElementById('pc-live-ticker-icon');
+    const latest = logs[logs.length - 1];
+    if (ticker && tickerText) {
+      if (latest && !sidebarOpen) {
+        tickerText.textContent = stripLeadingEmoji(latest.text) || latest.text;
+        if (tickerIcon) tickerIcon.innerHTML = logToneIcon(latest.tone);
+        ticker.classList.remove('hidden');
+      } else {
+        ticker.classList.add('hidden');
+      }
+    }
+  }
+
+  function renderAvatar(player, opts = {}) {
+    if (window.PlatformAvatars?.renderHtml) {
+      return window.PlatformAvatars.renderHtml(player, opts);
+    }
+    return escapeHtml(player?.avatar || '');
   }
 
   function startConfetti(layerEl, options = {}) {
@@ -234,6 +310,7 @@
 
   window.PlatformUI = {
     escapeHtml,
+    stripLeadingEmoji,
     isBotTakeover,
     createEffectTimers,
     clearNotifications,
@@ -242,6 +319,8 @@
     getOpponentPositions,
     logToneIcon,
     renderLogList,
+    resetLogUnread,
+    renderAvatar,
     startConfetti,
     stopConfetti,
     showEmoteOnSeat
