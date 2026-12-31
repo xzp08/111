@@ -436,12 +436,13 @@
     mountShell() {
       if (!this.root || this.shellMounted) return;
       this.shellMounted = true;
+      const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
       this.root.innerHTML = `
         <div class="bb-status-bar">
-          <div id="bb-status-main" class="bb-status-main">🔔 准备中...</div>
+          <div id="bb-status-main" class="bb-status-main">${ico('bell')}准备中...</div>
           <div class="bb-status-right">
-            <span id="bb-diff-pill" class="bb-diff-pill">🤖 普通电脑</span>
-            <button id="btn-bb-end-game" type="button" class="btn btn-danger-outline btn-xs hidden">🏁 提前结算</button>
+            <span id="bb-diff-pill" class="bb-diff-pill">${ico('bot')}普通电脑</span>
+            <button id="btn-bb-end-game" type="button" class="btn btn-danger btn-xs hidden">${ico('flag')}提前结算</button>
           </div>
         </div>
 
@@ -648,29 +649,30 @@
         })
         .join('');
 
+      const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
       const statusText =
         state.status === 'finished'
-          ? '🏆 本局宴会抢铃已结算！'
+          ? `${ico('trophy')}本局宴会抢铃已结算！`
           : isMyTurn
-          ? '👉 轮到你翻牌！点击牌堆或左下「翻牌」按钮（随时可拍铃 / 空格）'
+          ? `${ico('bell')}轮到你翻牌！点击牌堆或左下「翻牌」按钮（随时可拍铃 / 空格）`
           : curTurnPlayer
-          ? `🕯️ 轮到 ${curTurnPlayer.nickname} 翻牌 · 眼疾手快数清 5 个相同果实就拍铃！`
-          : '🕯️ 场上暗牌已耗尽，等待拍铃或洗牌续局...';
+          ? `${ico('candle')}轮到 ${UI.escapeHtml(curTurnPlayer.nickname)} 翻牌 · 眼疾手快数清 5 个相同果实就拍铃！`
+          : `${ico('candle')}场上暗牌已耗尽，等待拍铃或洗牌续局...`;
 
       if (this.refs) {
-        this.refs.statusMain.textContent = `🔔 ${statusText}`;
-        this.refs.diffPill.textContent = `🤖 ${diffLabel}`;
+        this.refs.statusMain.innerHTML = statusText;
+        this.refs.diffPill.innerHTML = `${ico('bot')}${UI.escapeHtml(diffLabel)}`;
         this.refs.endGameBtn.classList.toggle('hidden', !(isHost && state.status === 'playing'));
         this.refs.endGameBtn.disabled = false;
         this.refs.centerBell.classList.toggle('is-victory', state.status === 'finished');
         this.refs.centerBellBtn.disabled = !canSlap;
         this.refs.slapBtn.disabled = !canSlap;
         this.refs.flipBtn.disabled = !isMyTurn;
-        this.refs.flipBtn.textContent = isMyTurn
-          ? '🃏 翻一张牌'
+        this.refs.flipBtn.innerHTML = isMyTurn
+          ? `${ico('cards')}翻一张牌`
           : curTurnPlayer
-          ? `⏳ 等 ${curTurnPlayer.nickname}`
-          : '🃏 等待中';
+          ? `${ico('hourglass')}等 ${UI.escapeHtml(curTurnPlayer.nickname)}`
+          : `${ico('cards')}等待中`;
 
         this.refs.seatsLayer.innerHTML = seatsHtml;
         this.refs.seatsLayer.querySelector('[data-bb-flip-deck="1"]')?.addEventListener('click', () => {

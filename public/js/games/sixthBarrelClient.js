@@ -817,49 +817,50 @@
 
       this.refs.handCount.textContent = isSpectator ? '观战中' : `手牌 ${hand.length} 张`;
 
+      const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
       if (isSpectator) {
         this.refs.handStatus.textContent =
           isSelect
             ? `秘密出牌中（已提交 ${sb.submittedCount}/${seatedCount} 人）`
             : '正在观看酒窖对局';
         this.refs.btnConfirm.disabled = true;
-        this.refs.btnConfirm.textContent = '👀 观战席';
-        this.refs.handFan.innerHTML = '<div class="sb-spectator-note">👀 你当前为观战席，下局自动入座参与酒窖对局</div>';
+        this.refs.btnConfirm.innerHTML = `${ico('eye')}观战席`;
+        this.refs.handFan.innerHTML = `<div class="sb-spectator-note">${ico('eye')}你当前为观战席，下局自动入座参与酒窖对局</div>`;
         return;
       }
 
       if (isSelect) {
         if (lockedCard != null) {
-          this.refs.handStatus.textContent = `✅ 已锁定 #${lockedCard} · 等待其他人（已提交 ${sb.submittedCount}/${seatedCount} 人）`;
+          this.refs.handStatus.innerHTML = `${ico('success')}已锁定 #${lockedCard} · 等待其他人（已提交 ${sb.submittedCount}/${seatedCount} 人）`;
           this.refs.btnConfirm.disabled = true;
           this.refs.btnConfirm.classList.add('is-locked');
-          this.refs.btnConfirm.textContent = `✅ 已提交 #${lockedCard} (${sb.submittedCount}/${seatedCount})`;
+          this.refs.btnConfirm.innerHTML = `${ico('success')}已提交 #${lockedCard} (${sb.submittedCount}/${seatedCount})`;
         } else if (this.selectedCard != null) {
           const pts = Art.cardPenalty(this.selectedCard);
           this.refs.handStatus.textContent = `已选中 #${this.selectedCard}（${pts} 罚分）· 点确认按钮或双击出牌`;
           this.refs.btnConfirm.disabled = this.isSubmitting;
           this.refs.btnConfirm.classList.remove('is-locked');
-          this.refs.btnConfirm.textContent = this.isSubmitting
-            ? '⏳ 提交中…'
-            : `🔒 确认出牌 (#${this.selectedCard})`;
+          this.refs.btnConfirm.innerHTML = this.isSubmitting
+            ? `${ico('hourglass')}提交中…`
+            : `${ico('lock')}确认出牌 (#${this.selectedCard})`;
         } else {
           this.refs.handStatus.textContent = `秘密选 1 张牌提交（已提交 ${sb.submittedCount}/${seatedCount} 人）`;
           this.refs.btnConfirm.disabled = true;
           this.refs.btnConfirm.classList.remove('is-locked');
-          this.refs.btnConfirm.textContent = '🔒 请先点选卡牌';
+          this.refs.btnConfirm.innerHTML = `${ico('lock')}请先点选卡牌`;
         }
       } else {
         this.refs.btnConfirm.disabled = true;
         this.refs.btnConfirm.classList.remove('is-locked');
         if (state.phase === 'CHOOSE_ROW' && state.currentPlayerId === me?.id) {
-          this.refs.handStatus.textContent = '⚠️ 请在上方四排酒桶架中选择一排吃下！';
-          this.refs.btnConfirm.textContent = '👆 请在上方选排';
+          this.refs.handStatus.innerHTML = `${ico('warn')}请在上方四排酒桶架中选择一排吃下！`;
+          this.refs.btnConfirm.innerHTML = `${ico('target')}请在上方选排`;
         } else if (state.phase === 'REVEAL' || state.phase === 'RESOLVE') {
-          this.refs.handStatus.textContent = '🛢️ 正在亮牌与逐张入排结算…';
-          this.refs.btnConfirm.textContent = '⏳ 结算中…';
+          this.refs.handStatus.innerHTML = `${ico('barrel')}正在亮牌与逐张入排结算…`;
+          this.refs.btnConfirm.innerHTML = `${ico('hourglass')}结算中…`;
         } else {
           this.refs.handStatus.textContent = '等待下一轮开始…';
-          this.refs.btnConfirm.textContent = '⏳ 等待中…';
+          this.refs.btnConfirm.innerHTML = `${ico('hourglass')}等待中…`;
         }
       }
 

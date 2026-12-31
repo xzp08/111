@@ -665,7 +665,8 @@
             SFX.toggle();
             const topBtn = document.getElementById('btn-sound-toggle');
             if (topBtn) {
-              topBtn.textContent = '🔊 音效';
+              const svgHtml = window.PlatformIcons?.svg ? window.PlatformIcons.svg('soundOn') : '开';
+              topBtn.innerHTML = `<span class="pc-icon-wrap">${svgHtml}</span>`;
               topBtn.classList.remove('is-muted');
             }
             TKA.updatePrefs({ [key]: true });

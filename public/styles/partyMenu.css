@@ -56,6 +56,19 @@
   box-shadow:inset 0 0 0 3px #ffeb8d,inset 0 4px #fff5b8,inset 0 -3px #d96918,
     0 1px #a6461b,0 3px var(--edge),0 5px 6px #120c2655;
 }
+#screen-home .pm-sec {
+  position:relative; border:2.5px solid var(--edge); border-radius:13px; min-height:46px;
+  padding:.5em 1.2em; font-size:1em; font-weight:900; letter-spacing:.04em;
+  color:var(--ink);
+  background:linear-gradient(180deg,#fff9e4 0%,#f5dc9f 100%);
+  text-shadow:0 1px 0 #fff9e8;
+  box-shadow:inset 0 0 0 2px #fff7d6,inset 0 -4px #d7ad63,0 3px #8b4c28,0 5px var(--edge);
+  transition:transform .14s cubic-bezier(.22,1,.36,1),filter .14s ease,box-shadow .14s ease;
+}
+#screen-home .pm-sec:active {
+  transform:translateY(3px) scale(.985);
+  filter:brightness(.95);
+}
 @media (hover:hover) {
   #screen-home button:not(.pm-card,:disabled):hover {
     filter:brightness(1.09);
@@ -196,9 +209,15 @@
 #screen-home .pm-meta svg {width:1.2em;height:1.2em}
 .pm-meta b {background:var(--color);color:#fff6d5;padding:.18em .65em .22em;border-radius:.8em;border:1.5px solid #3c1e3433;box-shadow:0 1px 0 #fff4c888}
 .pm-pitch {font-size:.88em;margin-top:.72em;padding:0 .35em;color:#743f26;line-height:1.38}
-.pm-enter {background:var(--grain),linear-gradient(#fff4b844,transparent 55%),var(--color);background-size:auto 100%;display:flex;align-items:center;justify-content:center;
-  margin-top:auto;margin-bottom:.42em;width:74%;height:13%;font-size:1.08em;letter-spacing:.12em;border-radius:.72em;border-width:2.5px;
-  box-shadow:inset 0 0 0 2px #ffd777,inset 0 -5px #4d162955,0 3px #7a3b22,0 5px var(--edge)}
+.pm-enter {
+  background:var(--grain),linear-gradient(180deg,#fff39e 4%,#ffd44d 45%,#f59c20 100%);
+  background-size:auto 100%;
+  color:#4f201c;
+  text-shadow:0 1px 0 #ffea92;
+  display:flex;align-items:center;justify-content:center;
+  margin-top:auto;margin-bottom:.42em;width:74%;height:13%;font-size:1.08em;font-weight:950;letter-spacing:.12em;border-radius:.72em;border-width:2.5px;
+  box-shadow:inset 0 0 0 2.5px #ffef99,inset 0 5px #fff8c4,inset 0 -5px #dd6f18,0 3px #a8481c,0 5px var(--edge);
+}
 .pm-enter.is-locked {
   background:linear-gradient(#8e869c,#696178 58%,#595266);
   color:#e4dfee;text-shadow:0 1px 0 #363042;

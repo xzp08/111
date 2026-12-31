@@ -56,13 +56,16 @@
   function showToast(text, tone = 'info', duration = 3400) {
     const container = document.getElementById('toast-container');
     if (!container) return;
-    const cleanText = stripLeadingEmoji(text) || String(text || '');
+    const raw = stripLeadingEmoji(text) || String(text || '');
+    const cleanHtml = window.PlatformIcons?.replaceEmojis
+      ? window.PlatformIcons.replaceEmojis(escapeHtml(raw), { keepIcons: false })
+      : escapeHtml(raw);
     const div = document.createElement('div');
     div.className = `toast ${tone}`;
     const iconName = ['success', 'warn', 'danger', 'info'].includes(tone) ? tone : 'info';
     const iconHtml = window.PlatformIcons?.svg ? window.PlatformIcons.svg(iconName) : '';
-    div.innerHTML = `${iconHtml}<span>${escapeHtml(cleanText)}</span>`;
-    // Keep toast clean (1 crisp notification at a time so it never stacks over QR/controls)
+    div.innerHTML = `${iconHtml}<span>${cleanHtml || escapeHtml(raw)}</span>`;
+    // Keep toast clean (1 crisp notification at a time so it never stacks over controls)
     while (container.children.length >= 1) {
       container.firstElementChild?.remove();
     }
@@ -146,7 +149,81 @@
     }
   }
 
-  function renderLogList(logListEl, mobileBtnEl, logs = [], roomKey = '') {
+  function escapeRegex(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function renderEmptyState({ icon = 'trophy', title = '暂时空空的', desc = '', compact = false, actionHtml = '' } = {}) {
+    const artHtml = window.PlatformIcons?.svg ? window.PlatformIcons.svg(icon) : '';
+    return `
+      <div class="pc-empty-state${compact ? ' is-compact' : ''}">
+        <div class="pc-empty-art">${artHtml}</div>
+        <div class="pc-empty-copy">
+          <div class="pc-empty-title">${escapeHtml(title)}</div>
+          ${desc ? `<div class="pc-empty-desc">${escapeHtml(desc)}</div>` : ''}
+        </div>
+        ${actionHtml || ''}
+      </div>
+    `;
+  }
+
+  /**
+   * Formats server log text so EVERY player reference (humans + bots) renders with
+   * their EXACT unified seat SVG portrait (never server emoji owls/hamsters/pandas),
+   * and replaces content emojis with unified hand-drawn SVG micro-icons.
+   */
+  function formatRichLogHtml(rawText, players = [], meId = '') {
+    const src = stripLeadingEmoji(rawText) || String(rawText || '');
+    const list = Array.isArray(players) ? players.filter((p) => p && p.nickname) : [];
+    const byName = new Map();
+    list.forEach((p) => {
+      if (!byName.has(p.nickname)) byName.set(p.nickname, p);
+    });
+    const names = [...byName.keys()].sort((a, b) => b.length - a.length);
+
+    // Match optional preceding emoji cluster (server avatar emoji) + known player nickname OR historical "电脑·xxx"
+    const emojiPrefix = '(?:[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{2300}-\\u{23FF}\\uFE0F\\u200D]+\\s*)*';
+    const parts = [];
+    if (names.length > 0) {
+      parts.push(...names.map((n) => escapeRegex(n)));
+    }
+    parts.push('电脑·[^\\s，。！!？?：:、()（）【】\\[\\]<>·]+');
+    const tokenRe = new RegExp(`${emojiPrefix}(${parts.join('|')})`, 'gu');
+
+    const cleanPlain = (seg) => {
+      const esc = escapeHtml(seg);
+      return window.PlatformIcons?.replaceEmojis
+        ? window.PlatformIcons.replaceEmojis(esc, { keepIcons: true })
+        : esc;
+    };
+
+    let out = '';
+    let lastIdx = 0;
+    let m;
+    while ((m = tokenRe.exec(src)) !== null) {
+      if (m.index > lastIdx) {
+        out += cleanPlain(src.slice(lastIdx, m.index));
+      }
+      const matchedName = m[1];
+      const playerObj = byName.get(matchedName) || {
+        nickname: matchedName,
+        isBot: matchedName.startsWith('电脑·')
+      };
+      const isMe = Boolean(meId && playerObj.id && playerObj.id === meId);
+      out += `<span class="pc-log-player"><span class="pc-log-av">${renderAvatar(playerObj, {
+        isMe,
+        size: 'xs',
+        prefix: 'lg'
+      })}</span><span class="pc-log-pname">${escapeHtml(matchedName)}</span></span>`;
+      lastIdx = m.index + m[0].length;
+    }
+    if (lastIdx < src.length) {
+      out += cleanPlain(src.slice(lastIdx));
+    }
+    return out;
+  }
+
+  function renderLogList(logListEl, mobileBtnEl, logs = [], roomKey = '', players = [], meId = '') {
     if (!logListEl) return;
     if (roomKey && roomKey !== lastLogRoomKey) {
       lastLogRoomKey = roomKey;
@@ -154,14 +231,11 @@
     }
     logListEl.innerHTML = '';
     if (!logs.length) {
-      const iconHtml = window.PlatformIcons?.svg ? window.PlatformIcons.svg('log') : '';
-      logListEl.innerHTML = `
-        <div class="pc-empty-state">
-          <div class="pc-empty-art">${iconHtml}</div>
-          <div class="pc-empty-title">牌桌刚摆好</div>
-          <div class="pc-empty-desc">精彩出牌、投票与翻盘瞬间都会按顺序记录在这里。</div>
-        </div>
-      `;
+      logListEl.innerHTML = renderEmptyState({
+        icon: 'log',
+        title: '牌桌刚摆好',
+        desc: '精彩出牌、投票与翻盘瞬间都会按顺序记录在这里。'
+      });
     } else {
       logs.forEach((item) => {
         const div = document.createElement('div');
@@ -169,7 +243,7 @@
         div.innerHTML = `
           <span class="log-icon">${logToneIcon(item.tone)}</span>
           <div class="log-body">
-            <span class="log-time">${escapeHtml(item.time || '')}</span>${escapeHtml(stripLeadingEmoji(item.text) || item.text)}
+            <span class="log-time">${escapeHtml(item.time || '')}</span>${formatRichLogHtml(item.text, players, meId)}
           </div>
         `;
         logListEl.appendChild(div);
@@ -190,15 +264,19 @@
       badge.classList.toggle('hidden', unread === 0);
     }
 
-    // Update floating 1-line live commentary ticker when drawer is collapsed
+    // Update in-flow live commentary strip (zero overlap with game status chips!)
     const ticker = document.getElementById('pc-live-ticker');
     const tickerText = document.getElementById('pc-live-ticker-text');
     const tickerIcon = document.getElementById('pc-live-ticker-icon');
+    const tickerCount = document.getElementById('pc-live-ticker-count');
     const latest = logs[logs.length - 1];
     if (ticker && tickerText) {
-      if (latest && !sidebarOpen) {
-        tickerText.textContent = stripLeadingEmoji(latest.text) || latest.text;
+      if (latest) {
+        tickerText.innerHTML = formatRichLogHtml(latest.text, players, meId);
         if (tickerIcon) tickerIcon.innerHTML = logToneIcon(latest.tone);
+        if (tickerCount) {
+          tickerCount.textContent = unread > 0 ? `未读 ${unread}` : `共 ${logs.length} 条`;
+        }
         ticker.classList.remove('hidden');
       } else {
         ticker.classList.add('hidden');
@@ -318,6 +396,8 @@
     copyText,
     getOpponentPositions,
     logToneIcon,
+    formatRichLogHtml,
+    renderEmptyState,
     renderLogList,
     resetLogUnread,
     renderAvatar,

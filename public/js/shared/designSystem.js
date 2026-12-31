@@ -129,12 +129,163 @@
       '<rect x="12" y="12" width="4" height="4" fill="' + EDGE + '" stroke="none"/>' +
       '<rect x="32" y="12" width="4" height="4" fill="' + EDGE + '" stroke="none"/>' +
       '<rect x="12" y="32" width="4" height="4" fill="' + EDGE + '" stroke="none"/>' +
-      '<path d="M27 28H33V34H27ZM35 34H41V40H35ZM35 27H41" fill="' + EDGE + '" stroke="' + EDGE + '" stroke-width="2"/>'
+      '<path d="M27 28H33V34H27ZM35 34H41V40H35ZM35 27H41" fill="' + EDGE + '" stroke="' + EDGE + '" stroke-width="2"/>',
+    coin:
+      '<circle cx="24" cy="24" r="17" fill="#ffd24c" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<circle cx="24" cy="24" r="11.5" fill="#f5a623" stroke="#fff4b8" stroke-width="2.2"/>' +
+      '<path d="M24 16V32M20 20H28M20 28H28" stroke="#5b2816" stroke-width="2.8"/>',
+    gavel:
+      '<path d="M10 38 25 23" stroke="#6c341a" stroke-width="6"/>' +
+      '<path d="M10 38 25 23" stroke="#d98a3c" stroke-width="2.6"/>' +
+      '<rect x="17" y="8" width="20" height="12" rx="3.5" transform="rotate(45 27 14)" fill="#ffcf4d" stroke="' + EDGE + '" stroke-width="3.4"/>' +
+      '<path d="M17 41H41" stroke="' + EDGE + '" stroke-width="4.6"/>',
+    lock:
+      '<path d="M15 21V15a9 9 0 0 1 18 0v6" fill="none" stroke="' + EDGE + '" stroke-width="3.6"/>' +
+      '<rect x="10" y="21" width="28" height="20" rx="5" fill="#f4b942" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<circle cx="24" cy="30" r="3" fill="' + EDGE + '" stroke="none"/>' +
+      '<path d="M24 32V36" stroke="' + EDGE + '" stroke-width="3"/>',
+    bag:
+      '<path d="M16 14 19 8H29L32 14Z" fill="#e69a47" stroke="' + EDGE + '" stroke-width="3"/>' +
+      '<path d="M11 20C11 15 16 14 24 14S37 15 37 20L40 36C40 40 35 42 24 42S8 40 8 36Z" fill="#c97236" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<path d="M15 19H33" stroke="#ffdf84" stroke-width="3"/>' +
+      '<circle cx="24" cy="29" r="5" fill="#ffd24c" stroke="' + EDGE + '" stroke-width="2.4"/>',
+    target:
+      '<circle cx="24" cy="24" r="17" fill="#fff3d2" stroke="' + EDGE + '" stroke-width="3"/>' +
+      '<circle cx="24" cy="24" r="11" fill="#e04b44" stroke="' + EDGE + '" stroke-width="2.6"/>' +
+      '<circle cx="24" cy="24" r="5" fill="#ffd24c" stroke="' + EDGE + '" stroke-width="2.2"/>',
+    dice:
+      '<rect x="8" y="8" width="32" height="32" rx="7" fill="#fff6da" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<circle cx="17" cy="17" r="2.8" fill="#c93636" stroke="none"/>' +
+      '<circle cx="31" cy="17" r="2.8" fill="' + EDGE + '" stroke="none"/>' +
+      '<circle cx="24" cy="24" r="2.8" fill="#c93636" stroke="none"/>' +
+      '<circle cx="17" cy="31" r="2.8" fill="' + EDGE + '" stroke="none"/>' +
+      '<circle cx="31" cy="31" r="2.8" fill="#c93636" stroke="none"/>',
+    shield:
+      '<path d="M24 6 39 12V24C39 33 32 39 24 43 16 39 9 33 9 24V12Z" fill="#5da9e9" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<path d="M24 12V36M16 21H32" stroke="#fff6d6" stroke-width="3.4"/>',
+    flame:
+      '<path d="M24 6C30 14 38 19 38 29A14 14 0 0 1 10 29C10 21 16 17 19 11C20 16 23 15 24 6Z" fill="#f36b2c" stroke="' + EDGE + '" stroke-width="3"/>' +
+      '<path d="M24 21C27 25 30 28 30 32A6 6 0 0 1 18 32C18 28 21 25 24 21Z" fill="#ffdf6b" stroke="none"/>',
+    candle:
+      '<path d="M24 5C27 10 29 13 24 18C19 13 21 10 24 5Z" fill="#ffcf44" stroke="' + EDGE + '" stroke-width="2.4"/>' +
+      '<rect x="16" y="19" width="16" height="21" rx="3" fill="#fff3d2" stroke="' + EDGE + '" stroke-width="3"/>' +
+      '<path d="M12 40H36" stroke="' + EDGE + '" stroke-width="3.6"/>',
+    magnifier:
+      '<circle cx="21" cy="21" r="12" fill="#d9ecfa" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<path d="M16 16Q19 13 23 14" stroke="#ffffff" stroke-width="2.8"/>' +
+      '<path d="M30 30 40 40" stroke="' + EDGE + '" stroke-width="5"/>',
+    scale:
+      '<path d="M24 9V38M13 38H35M11 16H37" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<path d="M11 16 7 27H17Z" fill="#ffd24c" stroke="' + EDGE + '" stroke-width="2.4"/>' +
+      '<path d="M37 16 31 27H41Z" fill="#ffd24c" stroke="' + EDGE + '" stroke-width="2.4"/>',
+    bell:
+      '<path d="M24 9C16 9 12 16 12 24L9 33H39L36 24C36 16 32 9 24 9Z" fill="#ffd24c" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<circle cx="24" cy="36" r="4" fill="#d98218" stroke="' + EDGE + '" stroke-width="2.6"/>',
+    barrel:
+      '<ellipse cx="24" cy="24" rx="14" ry="17" fill="#c77538" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<path d="M11 18H37M11 30H37M24 8V40" stroke="' + EDGE + '" stroke-width="2.8"/>',
+    bomb:
+      '<circle cx="22" cy="28" r="13" fill="#3a3346" stroke="' + EDGE + '" stroke-width="3.2"/>' +
+      '<path d="M27 16Q32 10 38 11" fill="none" stroke="#c97a3a" stroke-width="3.2"/>' +
+      '<circle cx="39" cy="11" r="4" fill="#ffcf40" stroke="#d9442c" stroke-width="2"/>' +
+      '<path d="M16 24Q18 21 21 21" stroke="#ffffff" stroke-width="2.5"/>',
+    spark:
+      '<path d="M24 6 28 19 42 24 28 29 24 42 20 29 6 24 20 19Z" fill="#ffd24c" stroke="' + EDGE + '" stroke-width="2.8"/>',
+    feather:
+      '<path d="M38 10C26 11 16 20 12 36L10 40 16 36C27 33 36 23 38 10Z" fill="#fff2cc" stroke="' + EDGE + '" stroke-width="3"/>' +
+      '<path d="M13 35 32 16" stroke="#8a4b25" stroke-width="2.6"/>',
+    megaphone:
+      '<path d="M8 20H16L34 11V37L16 28H8Z" fill="#f29c46" stroke="' + EDGE + '" stroke-width="3"/>' +
+      '<path d="M14 28 17 39H23L20 29" fill="#c96532" stroke="' + EDGE + '" stroke-width="2.6"/>',
+    hourglass:
+      '<path d="M12 8H36M12 40H36" stroke="' + EDGE + '" stroke-width="3.6"/>' +
+      '<path d="M15 9C15 18 24 22 24 24 24 26 15 30 15 39H33C33 30 24 26 24 24 24 22 33 18 33 9Z" fill="#fff3cc" stroke="' + EDGE + '" stroke-width="2.8"/>' +
+      '<path d="M18 36H30L24 29Z" fill="#e69a2c" stroke="none"/>',
+    sword:
+      '<path d="M36 9 18 27 21 30 39 12Z" fill="#dce7f5" stroke="' + EDGE + '" stroke-width="2.8"/>' +
+      '<path d="M14 24 24 34M16 32 10 38" stroke="#c97a2c" stroke-width="4.2"/>',
+    scroll:
+      '<path d="M11 10H35a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4Z" fill="#fff1c4" stroke="' + EDGE + '" stroke-width="3"/>' +
+      '<path d="M14 18H31M14 25H31M14 31H24" stroke="#7d4628" stroke-width="2.8"/>',
+    sort:
+      '<path d="M10 14H38M10 24H30M10 34H22" stroke="' + EDGE + '" stroke-width="3.8"/>' +
+      '<path d="M34 22V38M29 33 34 38 39 33" fill="none" stroke="#d96b2c" stroke-width="3.4"/>',
+    clover:
+      '<circle cx="24" cy="15" r="7" fill="#4cb56a" stroke="' + EDGE + '" stroke-width="2.8"/>' +
+      '<circle cx="15" cy="24" r="7" fill="#4cb56a" stroke="' + EDGE + '" stroke-width="2.8"/>' +
+      '<circle cx="33" cy="24" r="7" fill="#4cb56a" stroke="' + EDGE + '" stroke-width="2.8"/>' +
+      '<circle cx="24" cy="31" r="6.5" fill="#4cb56a" stroke="' + EDGE + '" stroke-width="2.8"/>' +
+      '<path d="M24 33Q26 39 31 42" fill="none" stroke="#2d7a44" stroke-width="3.2"/>',
+    transfer:
+      '<path d="M10 18H36M29 11 37 18 29 25" fill="none" stroke="#d97724" stroke-width="3.8"/>' +
+      '<path d="M38 31H12M19 24 11 31 19 38" fill="none" stroke="#3f6cb5" stroke-width="3.8"/>',
+    seatSilhouette:
+      '<circle cx="24" cy="17" r="8.5" fill="rgba(255,240,200,0.42)" stroke="rgba(255,232,175,0.78)" stroke-width="2.4"/>' +
+      '<path d="M9 41C9 31 15 27 24 27S39 31 39 41Z" fill="rgba(255,240,200,0.34)" stroke="rgba(255,232,175,0.78)" stroke-width="2.4"/>'
   };
 
   function iconSvg(name, cls = '') {
     const inner = ICON_PATHS[name] || ICON_PATHS.info;
     return `<svg class="pc-icon${cls ? ' ' + cls : ''}" viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  }
+
+  function inlineIcon(name) {
+    return `<span class="pc-inline-ico">${iconSvg(name)}</span>`;
+  }
+
+  // Maps common domain emojis inside dynamic status / log / auction text to unified SVG icons
+  const EMOJI_TO_ICON = [
+    [/⏱️?|⏰/gu, 'clock'],
+    [/⏳/gu, 'hourglass'],
+    [/💰|🪙/gu, 'coin'],
+    [/🔨/gu, 'gavel'],
+    [/🔒/gu, 'lock'],
+    [/🎒/gu, 'bag'],
+    [/🎯/gu, 'target'],
+    [/🎲/gu, 'dice'],
+    [/🛡️?/gu, 'shield'],
+    [/🔥/gu, 'flame'],
+    [/🕯️?/gu, 'candle'],
+    [/🔎|🔍/gu, 'magnifier'],
+    [/⚖️?/gu, 'scale'],
+    [/🔔/gu, 'bell'],
+    [/🛢️?/gu, 'barrel'],
+    [/💣/gu, 'bomb'],
+    [/🃏/gu, 'cards'],
+    [/🏆|🏅|🥇|🥈/gu, 'trophy'],
+    [/👑/gu, 'crown'],
+    [/📣|🗣️?/gu, 'megaphone'],
+    [/⚔️?|🗡️?/gu, 'sword'],
+    [/📜|📋|🖼️?/gu, 'scroll'],
+    [/🍀/gu, 'clover'],
+    [/🔄|↪️?/gu, 'transfer'],
+    [/✅/gu, 'success'],
+    [/❌|🚫/gu, 'kick'],
+    [/⚠️?/gu, 'warn'],
+    [/💥/gu, 'danger'],
+    [/⚡|✨/gu, 'spark'],
+    [/🪶/gu, 'feather'],
+    [/🗂️?/gu, 'sort'],
+    [/👀|👁️?/gu, 'eye'],
+    [/🤖/gu, 'bot'],
+    [/🚩|🏁|⚑/gu, 'flag'],
+    [/👥/gu, 'users'],
+    [/🔊/gu, 'soundOn'],
+    [/🔇/gu, 'soundOff']
+  ];
+  const STRAY_DECOR_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}][\uFE0F\u200D]?/gu;
+
+  function replaceEmojis(escapedHtml, opts = {}) {
+    let out = String(escapedHtml || '');
+    const keepIcons = opts.keepIcons !== false;
+    if (keepIcons) {
+      for (const [re, iconName] of EMOJI_TO_ICON) {
+        out = out.replace(re, () => inlineIcon(iconName));
+      }
+    }
+    // Strip any remaining pure decorative / stray animal / hand / misc emojis cleanly
+    out = out.replace(STRAY_DECOR_EMOJI_RE, '');
+    return out.replace(/\s{2,}/g, ' ').trim();
   }
 
   function hydrateIcons(root = document) {
@@ -458,19 +609,252 @@
     check();
   }
 
-  // ==================== 6. THEME META FOR LOBBY & GAME CHROME ====================
+  // ==================== 6. THEME META & BESPOKE SCENIC LOBBY BACKDROPS ====================
   const GAME_META = {
-    bomb_cat: { name: '拆弹猫', pitch: '抽牌避雷、否决反制，把爆炸猫留给下家！', cover: '/images/covers/bomb_cat.webp', accent: '#d95d39' },
-    avalon: { name: '圆桌骑士', pitch: '最会说服你的人，也许就是潜伏的刺客。', cover: '/images/covers/avalon.webp', accent: '#365da8' },
-    freak_games: { name: '怪咖运动会', pitch: '四轮竞拍组建怪咖小队，狂野赛道夺金！', cover: '/images/covers/freak_games.webp', accent: '#1f7a64' },
-    banquet_bell: { name: '宴会抢铃', pitch: '盯紧桌面果实，同种正好 5 个立刻拍金铃！', cover: '/images/covers/banquet_bell.webp', accent: '#8e3661' },
-    sixth_barrel: { name: '第六桶', pitch: '暗中出牌按号入排，千万别吃下第六桶！', cover: '/images/covers/sixth_barrel.webp', accent: '#9a441f' },
-    midnight_testimony: { name: '午夜证词', pitch: '六枚蜡印指引真相，仅有一次机会当场指控！', cover: '/images/covers/midnight_testimony.webp', accent: '#5d2638' },
-    all_in_tavern: { name: '全押酒馆', pitch: '虚拟筹码仅供娱乐，收手保利还是再翻一张？', cover: '/images/covers/all_in_tavern.webp', accent: '#8c2c22' },
-    three_kingdoms: { name: '三国风云', pitch: '主公亮旗、众将藏心，谋略与胆识定乾坤！', cover: '/images/covers/three_kingdoms.webp', accent: '#8f2d27' }
+    bomb_cat: {
+      name: '拆弹猫',
+      pitch: '抽牌避雷、否决反制，把爆炸猫留给下家！',
+      cover: '/images/covers/bomb_cat.webp',
+      accent: '#d95d39',
+      sceneLabel: '暖橙庭院',
+      highlights: [
+        { icon: 'bomb', text: '摸到爆炸猫，有拆除就能塞回牌堆坑下家' },
+        { icon: 'kick', text: '5 秒否决窗口随时反杀，还能连锁反否决' },
+        { icon: 'cards', text: '含 8 种扩展技能卡，可按喜好开关原版牌堆' }
+      ]
+    },
+    avalon: {
+      name: '圆桌骑士',
+      pitch: '最会说服你的人，也许就是潜伏的刺客。',
+      cover: '/images/covers/avalon.webp',
+      accent: '#365da8',
+      sceneLabel: '圆桌石厅',
+      highlights: [
+        { icon: 'eye', text: '梅林暗察全局，派西维尔分辨真假先知' },
+        { icon: 'shield', text: '5 轮秘密投票与任务表决，3 胜即进入刺杀' },
+        { icon: 'sword', text: '好人三胜后刺客拔剑定局，演技决定胜负' }
+      ]
+    },
+    freak_games: {
+      name: '怪咖运动会',
+      pitch: '四轮竞拍组建怪咖小队，狂野赛道夺金！',
+      cover: '/images/covers/freak_games.webp',
+      accent: '#1f7a64',
+      sceneLabel: '庭院跑道',
+      highlights: [
+        { icon: 'gavel', text: '每人 100 金币 4 轮密封竞拍，抢下 4 名王牌怪咖' },
+        { icon: 'dice', text: '42 名原创怪咖 + 6 种天气事件与 6 种道具博弈' },
+        { icon: 'trophy', text: '平稳/狂野双赛道 4 场计分，争金银牌夺总冠军' }
+      ]
+    },
+    banquet_bell: {
+      name: '宴会抢铃',
+      pitch: '盯紧桌面果实，同种正好 5 个立刻拍金铃！',
+      cover: '/images/covers/banquet_bell.webp',
+      accent: '#8e3661',
+      sceneLabel: '烛光宴厅',
+      highlights: [
+        { icon: 'bell', text: '桌面任意一种果实恰好凑齐 5 个，立刻拍响金铃' },
+        { icon: 'spark', text: '支持空格键极速抢拍，拍对收光全桌弃牌' },
+        { icon: 'warn', text: '拍错需给每人发一张罚牌，手稳眼快才能笑到最后' }
+      ]
+    },
+    sixth_barrel: {
+      name: '第六桶',
+      pitch: '暗中出牌按号入排，千万别吃下第六桶！',
+      cover: '/images/covers/sixth_barrel.webp',
+      accent: '#9a441f',
+      sceneLabel: '橡木酒窖',
+      highlights: [
+        { icon: 'lock', text: '全员秘密选牌同时亮出，按数字从小到大排尾入列' },
+        { icon: 'barrel', text: '落成第 6 桶须整排吞下罚分，比谁罚分最低' },
+        { icon: 'target', text: '比四排尾牌都小时可自选一排吃下，巧坑全场' }
+      ]
+    },
+    midnight_testimony: {
+      name: '午夜证词',
+      pitch: '六枚蜡印指引真相，仅有一次机会当场指控！',
+      cover: '/images/covers/midnight_testimony.webp',
+      accent: '#5d2638',
+      sceneLabel: '雨夜书房',
+      highlights: [
+        { icon: 'candle', text: '验尸官禁言静默，凭六室场景板与蜡印传递线索' },
+        { icon: 'magnifier', text: '每人 4 凶器 + 4 线索明置，点开档案打私人标记' },
+        { icon: 'scale', text: '每名调查员仅 1 次正式指控，破案后防凶手指认目击者' }
+      ]
+    },
+    all_in_tavern: {
+      name: '全押酒馆',
+      pitch: '虚拟筹码仅供娱乐，收手保利还是再翻一张？',
+      cover: '/images/covers/all_in_tavern.webp',
+      accent: '#8c2c22',
+      sceneLabel: '地下吧台',
+      highlights: [
+        { icon: 'coin', text: '开局 100 虚拟筹码共 8 轮，21 点最高 5 倍赔付' },
+        { icon: 'cards', text: '每轮随机命运之夜 + 2 张老千牌伺机偷看换牌' },
+        { icon: 'flame', text: '见好就收或全押梭哈，筹码见底还能向老板借贷翻身' }
+      ]
+    },
+    three_kingdoms: {
+      name: '三国风云',
+      pitch: '主公亮旗、众将藏心，谋略与胆识定乾坤！',
+      cover: '/images/covers/three_kingdoms.webp',
+      accent: '#8f2d27',
+      sceneLabel: '水墨军帐',
+      highlights: [
+        { icon: 'crown', text: '主公、忠臣、反贼、内奸四重身份明暗博弈' },
+        { icon: 'sword', text: '12 名原创国风武将 + 25 类杀闪桃酒锦囊装备' },
+        { icon: 'shield', text: '濒死求桃、6 秒无懈窗口，每一步皆定生死' }
+      ]
+    }
   };
 
-  window.PlatformIcons = { svg: iconSvg, hydrate: hydrateIcons, paths: ICON_PATHS };
+  function renderLobbyBackdropSvg(gameType) {
+    // Rich hand-crafted SVG architectural atmosphere per game (no flat dark-blue fill!)
+    switch (gameType) {
+      case 'bomb_cat':
+        return `<svg class="lobby-scene-art-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="ls-bc-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4e2629"/><stop offset="48%" stop-color="#9e472b"/><stop offset="100%" stop-color="#4a241b"/></linearGradient>
+            <radialGradient id="ls-bc-glow" cx="50%" cy="42%" r="54%"><stop offset="0%" stop-color="#ffd27d" stop-opacity="0.42"/><stop offset="100%" stop-color="#ffd27d" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="1200" height="720" fill="url(#ls-bc-sky)"/>
+          <rect width="1200" height="720" fill="url(#ls-bc-glow)"/>
+          <g fill="#3a1c1c" opacity="0.52">
+            <path d="M0 0H1200V120Q1060 220 960 120Q840 20 720 120Q600 220 480 120Q360 20 240 120Q120 220 0 120Z"/>
+            <rect x="0" y="540" width="1200" height="180"/>
+          </g>
+          <g stroke="#f6c46d" stroke-width="3" fill="none" opacity="0.45">
+            <path d="M40 86Q300 165 600 105T1160 92"/>
+          </g>
+          <g>
+            <ellipse cx="170" cy="148" rx="22" ry="28" fill="#ffb84d" stroke="#3a1c1c" stroke-width="4" opacity="0.88"/>
+            <ellipse cx="420" cy="138" rx="20" ry="26" fill="#ff9248" stroke="#3a1c1c" stroke-width="4" opacity="0.85"/>
+            <ellipse cx="780" cy="132" rx="20" ry="26" fill="#ffb84d" stroke="#3a1c1c" stroke-width="4" opacity="0.85"/>
+            <ellipse cx="1030" cy="146" rx="22" ry="28" fill="#ff9248" stroke="#3a1c1c" stroke-width="4" opacity="0.88"/>
+          </g>
+          <g fill="#f7c873" opacity="0.14">
+            <circle cx="115" cy="485" r="24"/><circle cx="96" cy="456" r="9"/><circle cx="116" cy="448" r="9"/><circle cx="136" cy="456" r="9"/>
+            <circle cx="1085" cy="470" r="24"/><circle cx="1066" cy="441" r="9"/><circle cx="1086" cy="433" r="9"/><circle cx="1106" cy="441" r="9"/>
+          </g>
+        </svg>`;
+      case 'midnight_testimony':
+        return `<svg class="lobby-scene-art-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="ls-mt-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#141e36"/><stop offset="55%" stop-color="#1f2d4d"/><stop offset="100%" stop-color="#121626"/></linearGradient>
+            <radialGradient id="ls-mt-lamp" cx="22%" cy="55%" r="42%"><stop offset="0%" stop-color="#f6c76b" stop-opacity="0.34"/><stop offset="100%" stop-color="#f6c76b" stop-opacity="0"/></radialGradient>
+            <radialGradient id="ls-mt-moon" cx="80%" cy="28%" r="36%"><stop offset="0%" stop-color="#8bb6f2" stop-opacity="0.28"/><stop offset="100%" stop-color="#8bb6f2" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="1200" height="720" fill="url(#ls-mt-bg)"/>
+          <rect width="1200" height="720" fill="url(#ls-mt-lamp)"/>
+          <rect width="1200" height="720" fill="url(#ls-mt-moon)"/>
+          <g fill="#0f1526" opacity="0.65">
+            <rect x="0" y="90" width="210" height="630"/><rect x="990" y="90" width="210" height="630"/>
+            <path d="M840 120Q920 55 1000 120V420H840Z" fill="#2c4470" opacity="0.55"/>
+          </g>
+          <g stroke="#8fb8ee" stroke-width="2" opacity="0.26">
+            <path d="M860 150L846 210M905 140L888 235M955 160L938 250M880 260L864 340M945 270L928 365"/>
+          </g>
+          <g stroke="#392822" stroke-width="6" opacity="0.55">
+            <line x1="25" y1="210" x2="185" y2="210"/><line x1="25" y1="330" x2="185" y2="330"/><line x1="25" y1="450" x2="185" y2="450"/>
+          </g>
+        </svg>`;
+      case 'all_in_tavern':
+        return `<svg class="lobby-scene-art-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="ls-tv-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3b1d18"/><stop offset="52%" stop-color="#612f1d"/><stop offset="100%" stop-color="#281611"/></linearGradient>
+            <radialGradient id="ls-tv-glow" cx="50%" cy="46%" r="55%"><stop offset="0%" stop-color="#ffca64" stop-opacity="0.34"/><stop offset="100%" stop-color="#ffca64" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="1200" height="720" fill="url(#ls-tv-bg)"/>
+          <rect width="1200" height="720" fill="url(#ls-tv-glow)"/>
+          <g fill="#2b140e" opacity="0.55">
+            <rect x="0" y="130" width="1200" height="14"/><rect x="0" y="265" width="1200" height="14"/>
+            <rect x="75" y="65" width="22" height="65" rx="6"/><rect x="112" y="75" width="24" height="55" rx="6"/>
+            <rect x="1065" y="65" width="22" height="65" rx="6"/><rect x="1102" y="78" width="26" height="52" rx="6"/>
+          </g>
+          <ellipse cx="600" cy="480" rx="490" ry="200" fill="#1b543b" opacity="0.28"/>
+        </svg>`;
+      case 'freak_games':
+        return `<svg class="lobby-scene-art-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="ls-fg-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1b534d"/><stop offset="52%" stop-color="#26735d"/><stop offset="100%" stop-color="#1e4434"/></linearGradient>
+            <radialGradient id="ls-fg-sun" cx="50%" cy="22%" r="58%"><stop offset="0%" stop-color="#ffe78f" stop-opacity="0.38"/><stop offset="100%" stop-color="#ffe78f" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="1200" height="720" fill="url(#ls-fg-bg)"/>
+          <rect width="1200" height="720" fill="url(#ls-fg-sun)"/>
+          <g opacity="0.72">
+            <path d="M0 78Q300 138 600 94T1200 78" fill="none" stroke="#fff0b8" stroke-width="3"/>
+            <polygon points="90,98 128,104 106,144" fill="#ef5b4c"/><polygon points="180,108 218,112 198,152" fill="#ffd24c"/>
+            <polygon points="270,112 308,114 288,154" fill="#4cb5e6"/><polygon points="900,112 938,110 918,150" fill="#ffd24c"/>
+            <polygon points="990,104 1028,100 1010,142" fill="#ef5b4c"/><polygon points="1080,94 1118,88 1102,130" fill="#4cb5e6"/>
+          </g>
+          <path d="M0 570Q600 500 1200 570V720H0Z" fill="#b86b3a" opacity="0.32"/>
+        </svg>`;
+      case 'avalon':
+        return `<svg class="lobby-scene-art-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="ls-av-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1e2d4d"/><stop offset="52%" stop-color="#2c426e"/><stop offset="100%" stop-color="#182238"/></linearGradient>
+            <radialGradient id="ls-av-torch" cx="50%" cy="48%" r="54%"><stop offset="0%" stop-color="#ffd578" stop-opacity="0.30"/><stop offset="100%" stop-color="#ffd578" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="1200" height="720" fill="url(#ls-av-bg)"/>
+          <rect width="1200" height="720" fill="url(#ls-av-torch)"/>
+          <g fill="#4672b5" opacity="0.28">
+            <path d="M90 130Q150 55 210 130V430H90Z"/><path d="M990 130Q1050 55 1110 130V430H990Z"/>
+          </g>
+          <g stroke="#ffd273" stroke-width="2" fill="none" opacity="0.25">
+            <path d="M150 75V430M90 240H210M1050 75V430M990 240H1110"/>
+          </g>
+        </svg>`;
+      case 'banquet_bell':
+        return `<svg class="lobby-scene-art-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="ls-bb-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4e1d36"/><stop offset="52%" stop-color="#762b4b"/><stop offset="100%" stop-color="#381426"/></linearGradient>
+            <radialGradient id="ls-bb-glow" cx="50%" cy="42%" r="54%"><stop offset="0%" stop-color="#ffe18c" stop-opacity="0.38"/><stop offset="100%" stop-color="#ffe18c" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="1200" height="720" fill="url(#ls-bb-bg)"/>
+          <rect width="1200" height="720" fill="url(#ls-bb-glow)"/>
+          <g fill="#2b0f1e" opacity="0.45">
+            <path d="M0 0H180Q110 240 160 720H0Z"/><path d="M1200 0H1020Q1090 240 1040 720H1200Z"/>
+          </g>
+          <g fill="#ffd46b" opacity="0.24">
+            <circle cx="240" cy="140" r="36"/><circle cx="960" cy="140" r="36"/>
+          </g>
+        </svg>`;
+      case 'sixth_barrel':
+        return `<svg class="lobby-scene-art-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="ls-sb-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3a2117"/><stop offset="52%" stop-color="#693b21"/><stop offset="100%" stop-color="#2c170f"/></linearGradient>
+            <radialGradient id="ls-sb-glow" cx="50%" cy="45%" r="54%"><stop offset="0%" stop-color="#ffca72" stop-opacity="0.34"/><stop offset="100%" stop-color="#ffca72" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="1200" height="720" fill="url(#ls-sb-bg)"/>
+          <rect width="1200" height="720" fill="url(#ls-sb-glow)"/>
+          <g fill="#2a150e" opacity="0.48">
+            <circle cx="110" cy="240" r="68"/><circle cx="110" cy="395" r="68"/><circle cx="1090" cy="240" r="68"/><circle cx="1090" cy="395" r="68"/>
+          </g>
+        </svg>`;
+      case 'three_kingdoms':
+      default:
+        return `<svg class="lobby-scene-art-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="ls-tk-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3f1e1a"/><stop offset="50%" stop-color="#6f3626"/><stop offset="100%" stop-color="#2b1613"/></linearGradient>
+            <radialGradient id="ls-tk-glow" cx="50%" cy="44%" r="55%"><stop offset="0%" stop-color="#ffd588" stop-opacity="0.34"/><stop offset="100%" stop-color="#ffd588" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="1200" height="720" fill="url(#ls-tk-bg)"/>
+          <rect width="1200" height="720" fill="url(#ls-tk-glow)"/>
+          <path d="M0 540Q180 390 360 490T760 460T1200 520V720H0Z" fill="#231210" opacity="0.48"/>
+          <path d="M0 600Q250 485 520 560T1200 570V720H0Z" fill="#180c0b" opacity="0.58"/>
+        </svg>`;
+    }
+  }
+
+  window.PlatformIcons = {
+    svg: iconSvg,
+    inline: inlineIcon,
+    replaceEmojis,
+    hydrate: hydrateIcons,
+    paths: ICON_PATHS
+  };
+  window.PlatformLobbyScenes = { renderBackdropSvg: renderLobbyBackdropSvg };
   window.PlatformAvatars = {
     resolveKey,
     renderByKey,

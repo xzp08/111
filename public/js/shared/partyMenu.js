@@ -286,14 +286,14 @@
       const wall = $('pm-wall');
       if (!results.length) {
         wall.classList.add('is-empty-wall');
-        wall.innerHTML = `
-          <div class="pc-empty-state">
-            <div class="pc-empty-art">${window.PlatformIcons?.svg ? window.PlatformIcons.svg('trophy') : icon('cup')}</div>
-            <div class="pc-empty-title">奖杯架还空着呢</div>
-            <div class="pc-empty-desc">在这台设备上打完第一局后，你的胜场与胜率徽章就会亮在这里！</div>
-            <button type="button" class="btn btn-primary btn-sm" id="pm-empty-play-btn">挑款游戏开一局</button>
-          </div>
-        `;
+        wall.innerHTML = window.PlatformUI?.renderEmptyState
+          ? window.PlatformUI.renderEmptyState({
+              icon: 'trophy',
+              title: '奖杯架还空着呢',
+              desc: '在这台设备上打完第一局后，你的胜场与胜率徽章就会亮在这里！',
+              actionHtml: '<button type="button" class="btn btn-primary btn-sm" id="pm-empty-play-btn">挑款游戏开一局</button>'
+            })
+          : '';
         wall.querySelector('#pm-empty-play-btn')?.addEventListener('click', () => navigate('catalog'));
         return;
       }

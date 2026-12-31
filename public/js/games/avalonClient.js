@@ -167,14 +167,17 @@
     },
 
     syncAvalonToolbarButtons() {
+      const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
       if (this.els.btnAmbient) {
         const ambOn = window.AvalonAudio ? window.AvalonAudio.isAmbientEnabled() : true;
-        this.els.btnAmbient.textContent = ambOn ? '🔥 火把声: 开' : '🔥 火把声: 关';
+        this.els.btnAmbient.innerHTML = `${ico('flame')}火把声: ${ambOn ? '开' : '关'}`;
         this.els.btnAmbient.setAttribute('aria-pressed', ambOn ? 'true' : 'false');
         this.els.btnAmbient.classList.toggle('is-off', !ambOn);
       }
       if (this.els.btnMotion) {
-        this.els.btnMotion.textContent = this.reducedMotion ? '🪶 减少动效: 开' : '✨ 动效: 开';
+        this.els.btnMotion.innerHTML = this.reducedMotion
+          ? `${ico('feather')}减少动效: 开`
+          : `${ico('spark')}动效: 开`;
         this.els.btnMotion.setAttribute('aria-pressed', this.reducedMotion ? 'true' : 'false');
         this.els.btnMotion.classList.toggle('is-reduced', this.reducedMotion);
       }
@@ -862,33 +865,34 @@
       const quest = av.currentQuest;
       const isCaptain = Boolean(state.me && av.captainId === state.me.id);
 
+      const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
       let bannerClass = 'avalon-phase-banner';
       let bannerText = '准备中...';
       if (state.status === 'finished') {
         bannerClass += state.winnerTeam === 'good' ? ' phase-quest' : ' phase-evil';
-        bannerText = state.winnerTeam === 'good' ? '🏆 正义阵营获胜！' : '🔥 邪恶阵营获胜！';
+        bannerText = state.winnerTeam === 'good' ? `${ico('trophy')}正义阵营获胜！` : `${ico('flame')}邪恶阵营获胜！`;
       } else if (state.phase === 'TEAM_PROPOSE') {
         bannerText = isCaptain
-          ? `👑 轮到你担任队长！请挑选 ${quest?.requiredSize || 2} 名出征队员`
-          : `👑 第 ${av.questNumber} 轮 · 等待队长 ${av.captainName} 挑选 ${quest?.requiredSize || 2} 名队员`;
+          ? `${ico('crown')}轮到你担任队长！请挑选 ${quest?.requiredSize || 2} 名出征队员`
+          : `${ico('crown')}第 ${av.questNumber} 轮 · 等待队长 ${UI.escapeHtml(av.captainName)} 挑选 ${quest?.requiredSize || 2} 名队员`;
       } else if (state.phase === 'TEAM_VOTE') {
-        bannerText = `🗳️ 全员公投（已投票 ${av.selectedCount || 0}/${
+        bannerText = `${ico('scale')}全员公投（已投票 ${av.selectedCount || 0}/${
           state.players.filter((p) => !p.spectator).length
         }）`;
       } else if (state.phase === 'QUEST_VOTE') {
         bannerClass += ' phase-quest';
-        bannerText = `⛵ 第 ${av.questNumber} 轮任务执行中（已投票 ${av.selectedCount || 0}/${av.proposedTeamIds.length}）`;
+        bannerText = `${ico('flag')}第 ${av.questNumber} 轮任务执行中（已投票 ${av.selectedCount || 0}/${av.proposedTeamIds.length}）`;
       } else if (state.phase === 'ASSASSINATE') {
         bannerClass += ' phase-assassinate';
         bannerText = av.isAssassin
-          ? '🗡️ 你是刺客！请指认并刺杀梅林'
-          : '🗡️ 终局刺杀阶段 · 等待刺客指认梅林...';
+          ? `${ico('sword')}你是刺客！请指认并刺杀梅林`
+          : `${ico('sword')}终局刺杀阶段 · 等待刺客指认梅林...`;
       }
 
       const speakingText =
         av.speakingOrder && av.speakingOrder.length > 0
-          ? `🗣️ 发言顺序：${av.speakingOrder.map((s) => s.nickname).join(' → ')}`
-          : '🗣️ 顺时针轮流发言';
+          ? `${ico('megaphone')}发言顺序：${UI.escapeHtml(av.speakingOrder.map((s) => s.nickname).join(' → '))}`
+          : `${ico('megaphone')}顺时针轮流发言`;
 
       const questMedallionsHtml = (av.quests || [])
         .map((q, idx) => {
@@ -948,50 +952,55 @@
       }
 
       // Tabletop Parchment Vote & Proposal Scroll
-      let scrollHeadLeft = '📜 圆桌议事卷轴';
+      let scrollHeadLeft = `${ico('scroll')}圆桌议事卷轴`;
       let scrollHeadRight = '';
       let scrollBodyHtml = '';
       if (state.status === 'playing' && state.phase === 'TEAM_PROPOSE') {
         const pickedNames = isCaptain ? this.selectedTeamIds.map(nameOf).filter(Boolean) : [];
         if (isCaptain && pickedNames.length > 0) {
-          scrollHeadLeft = `📜 本轮提议名单（${pickedNames.length}/${quest?.requiredSize || 2}）`;
+          scrollHeadLeft = `${ico('scroll')}本轮提议名单（${pickedNames.length}/${quest?.requiredSize || 2}）`;
           scrollBodyHtml = `已选出征骑士：<strong>${UI.escapeHtml(pickedNames.join('、'))}</strong>`;
         } else if (av.lastVoteResult) {
           const vr = av.lastVoteResult;
-          scrollHeadLeft = `📜 上轮公投${vr.approved ? '通过' : '否决'}`;
-          scrollHeadRight = `<span class="avalon-scroll-tally"><span class="av-tally-green">🛡️绿 ${vr.approveIds.length}</span> / <span class="av-tally-red">🛡️红 ${vr.rejectIds.length}</span></span>`;
+          scrollHeadLeft = `${ico('scroll')}上轮公投${vr.approved ? '通过' : '否决'}`;
+          scrollHeadRight = `<span class="avalon-scroll-tally"><span class="av-tally-green">${ico('shield')}绿 ${vr.approveIds.length}</span> / <span class="av-tally-red">${ico('shield')}红 ${vr.rejectIds.length}</span></span>`;
           scrollBodyHtml = `提名：${UI.escapeHtml(vr.teamNames.join('、'))}`;
         } else {
-          scrollHeadLeft = `📜 第 ${av.questNumber} 轮提议卷轴`;
+          scrollHeadLeft = `${ico('scroll')}第 ${av.questNumber} 轮提议卷轴`;
           scrollBodyHtml = `队长 ${UI.escapeHtml(av.captainName)} 正在圆桌挑选 ${quest?.requiredSize || 2} 名出征骑士`;
         }
       } else if (state.status === 'playing' && state.phase === 'TEAM_VOTE') {
         const propNames = (av.proposedTeamIds || []).map(nameOf).filter(Boolean);
-        scrollHeadLeft = '📜 秘密公投卷轴';
+        scrollHeadLeft = `${ico('scroll')}秘密公投卷轴`;
         scrollHeadRight = `<span>已投票 ${av.selectedCount || 0}/${seated.length}</span>`;
         scrollBodyHtml = `本轮提议：<strong>${UI.escapeHtml(propNames.join('、'))}</strong>（投齐后同时举盾揭晓）`;
       } else if (state.status === 'playing' && state.phase === 'QUEST_VOTE') {
         const propNames = (av.proposedTeamIds || []).map(nameOf).filter(Boolean);
-        scrollHeadLeft = `📜 第 ${av.questNumber} 轮任务密令`;
+        scrollHeadLeft = `${ico('scroll')}第 ${av.questNumber} 轮任务密令`;
         scrollHeadRight = `<span>已封入 ${av.selectedCount || 0}/${av.proposedTeamIds.length}</span>`;
         scrollBodyHtml = `出征队员：<strong>${UI.escapeHtml(propNames.join('、'))}</strong>`;
       } else if (av.lastVoteResult) {
         const vr = av.lastVoteResult;
-        scrollHeadLeft = `📜 公投记录 · ${vr.approved ? '通过' : '否决'}`;
-        scrollHeadRight = `<span class="avalon-scroll-tally"><span class="av-tally-green">🛡️绿 ${vr.approveIds.length}</span> / <span class="av-tally-red">🛡️红 ${vr.rejectIds.length}</span></span>`;
+        scrollHeadLeft = `${ico('scroll')}公投记录 · ${vr.approved ? '通过' : '否决'}`;
+        scrollHeadRight = `<span class="avalon-scroll-tally"><span class="av-tally-green">${ico('shield')}绿 ${vr.approveIds.length}</span> / <span class="av-tally-red">${ico('shield')}红 ${vr.rejectIds.length}</span></span>`;
         scrollBodyHtml = `队伍：${UI.escapeHtml(vr.teamNames.join('、'))}`;
       } else if (av.lastQuestResult) {
         const qr = av.lastQuestResult;
-        scrollHeadLeft = `📜 第 ${qr.questNumber} 轮战报`;
-        scrollBodyHtml = `${qr.result === 'success' ? '🏆 任务成功' : '🔥 任务破坏'}（成功 ${qr.successCount} · 失败 ${qr.failCount}）`;
+        scrollHeadLeft = `${ico('scroll')}第 ${qr.questNumber} 轮战报`;
+        scrollBodyHtml = `${qr.result === 'success' ? `${ico('trophy')}任务成功` : `${ico('flame')}任务破坏`}（成功 ${qr.successCount} · 失败 ${qr.failCount}）`;
       } else {
         scrollBodyHtml = '等待圆桌骑士展开首轮任务提议';
       }
 
+      const speakingPlain =
+        av.speakingOrder && av.speakingOrder.length > 0
+          ? `发言顺序：${av.speakingOrder.map((s) => s.nickname).join(' → ')}`
+          : '顺时针轮流发言';
+
       this.els.center.innerHTML = `
         <div class="avalon-crest-bg" aria-hidden="true">${AVALON_CREST_SVG}</div>
         <div id="avalon-phase-banner" class="${bannerClass}">
-          <span>${UI.escapeHtml(bannerText)}</span>
+          <span>${bannerText}</span>
           ${
             state.status === 'playing'
               ? `<span id="avalon-inline-timer" class="avalon-inline-timer">${HOURGLASS_SVG}<span id="avalon-inline-timer-sec">--s</span></span>`
@@ -1000,8 +1009,8 @@
         </div>
         <div class="avalon-quest-board">
           <div class="avalon-score-row">
-            <span class="score-good">🛡️ 正义金盾：${av.goodScore} / 3</span>
-            <span class="score-evil">🔥 邪恶破坏：${av.evilScore} / 3</span>
+            <span class="score-good">${ico('shield')}正义金盾：${av.goodScore} / 3</span>
+            <span class="score-evil">${ico('flame')}邪恶破坏：${av.evilScore} / 3</span>
           </div>
           <div class="avalon-quests-track">${questMedallionsHtml}</div>
           ${questCardsTableHtml}
@@ -1017,7 +1026,7 @@
             <span class="reject-seals">${rejectSealsHtml}</span>
           </div>
         </div>
-        <div class="avalon-speaking-pill" title="${UI.escapeHtml(speakingText)}">${UI.escapeHtml(speakingText)}</div>
+        <div class="avalon-speaking-pill" title="${UI.escapeHtml(speakingPlain)}">${speakingText}</div>
       `;
     },
 
@@ -1171,13 +1180,13 @@
 
           seat.innerHTML = `
             ${revealCardHtml}
-            ${isCap ? '<div class="captain-pennant">👑 队长</div>' : ''}
-            ${isSel ? '<div class="team-pennant-flag">⚑ 上车</div>' : ''}
+            ${isCap ? `<div class="captain-pennant">${window.PlatformIcons?.inline ? window.PlatformIcons.inline('crown') : ''}队长</div>` : ''}
+            ${isSel ? `<div class="team-pennant-flag">${window.PlatformIcons?.inline ? window.PlatformIcons.inline('flag') : ''}上车</div>` : ''}
             <div class="seat-top-row">
               <div class="shield-avatar-wrap"><div class="shield-avatar-inner">${UI.renderAvatar(p, { isMe: false, prefix: 'avop' })}</div></div>
               <div class="seat-info-col">
                 <span class="seat-name" title="${UI.escapeHtml(p.nickname)}">${UI.escapeHtml(p.nickname)}</span>
-                ${orderNum ? `<span class="avalon-order-pill">🗣️ #${orderNum}</span>` : ''}
+                ${orderNum ? `<span class="avalon-order-pill">#${orderNum}</span>` : ''}
               </div>
             </div>
             ${tags.length > 0 ? `<div class="seat-bottom-badges">${tags.join('')}</div>` : ''}
@@ -1274,9 +1283,9 @@
           <div class="avalon-id-flip-scene${this.identityRevealed ? ' is-flipped' : ''}" id="avalon-id-card" title="点击翻开/盖住身份（10秒自动盖住防偷看）">
             <div class="avalon-id-flipper">
               <div class="avalon-id-face avalon-id-face-back">
-                <div class="id-covered-seal">🕯️</div>
+                <div class="id-covered-seal">${window.PlatformIcons?.svg ? window.PlatformIcons.svg('candle') : ''}</div>
                 <div class="id-covered-title">身份已盖住</div>
-                <div class="id-covered-sub">👆 点击翻开查看形象与视野<br/>10 秒无操作自动盖住</div>
+                <div class="id-covered-sub">点击翻开查看形象与视野<br/>10 秒无操作自动盖住</div>
               </div>
               <div class="avalon-id-face avalon-id-face-front">
                 ${frontHtml}
@@ -1318,28 +1327,30 @@
             })
             .join('');
 
+          const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
           actionHtml = `
             <div class="avalon-action-panel">
               <div class="avalon-panel-head">
-                <span class="avalon-panel-title">👑 你是本轮队长 · 挑选 ${req} 名出征骑士</span>
+                <span class="avalon-panel-title">${ico('crown')}你是本轮队长 · 挑选 ${req} 名出征骑士</span>
                 <span class="avalon-panel-sub">已选 <strong>${this.selectedTeamIds.length} / ${req}</strong> 人${
                   quest?.failsRequired > 1 ? ' · 本轮保护：需 2 败才失败' : ''
                 }</span>
               </div>
               <div class="avalon-knight-picker">${chipsHtml}</div>
               <div class="avalon-action-row">
-                <button id="btn-avalon-clear-team" type="button" class="btn btn-wood btn-sm">清空重选</button>
-                <button id="btn-avalon-propose" type="button" class="btn btn-avalon-navy btn-sm" ${
+                <button id="btn-avalon-clear-team" type="button" class="btn btn-secondary btn-sm">清空重选</button>
+                <button id="btn-avalon-propose" type="button" class="btn btn-primary btn-sm" ${
                   this.selectedTeamIds.length !== req ? 'disabled' : ''
-                }>🛡️ 确认提名队伍（${this.selectedTeamIds.length}/${req}）</button>
+                }>${ico('shield')}确认提名队伍（${this.selectedTeamIds.length}/${req}）</button>
               </div>
             </div>
           `;
         } else {
+          const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
           actionHtml = `
             <div class="avalon-action-panel">
               <div class="avalon-panel-head">
-                <span class="avalon-panel-title">⏳ 等待队长 ${UI.escapeHtml(av.captainName)} 组队</span>
+                <span class="avalon-panel-title">${ico('hourglass')}等待队长 ${UI.escapeHtml(av.captainName)} 组队</span>
                 <span class="avalon-panel-sub">第 ${av.questNumber} 轮需选 ${quest?.requiredSize || 2} 人</span>
               </div>
               <div class="avalon-panel-sub">请按发言顺序讨论，队长提交队伍后全员秘密投票，再一起亮盾。</div>
@@ -1347,6 +1358,7 @@
           `;
         }
       } else if (state.phase === 'TEAM_VOTE') {
+        const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
         const teamNames = (av.proposedTeamIds || [])
           .map((id) => seated.find((p) => p.id === id)?.nickname || '')
           .filter(Boolean)
@@ -1354,41 +1366,42 @@
         actionHtml = `
           <div class="avalon-action-panel">
             <div class="avalon-panel-head">
-              <span class="avalon-panel-title">🗳️ 组队公投 · 提名队伍：${UI.escapeHtml(teamNames)}</span>
+              <span class="avalon-panel-title">${ico('scale')}组队公投 · 提名队伍：${UI.escapeHtml(teamNames)}</span>
               <span class="avalon-panel-sub">半数以上赞成出发；超时默认赞成</span>
             </div>
             ${
               me?.spectator
-                ? '<div class="avalon-panel-sub">👀 观战中，等待在座骑士完成投票...</div>'
+                ? `<div class="avalon-panel-sub">${ico('eye')}观战中，等待在座骑士完成投票...</div>`
                 : av.hasSelected
-                  ? `<div class="avalon-panel-sub avalon-submitted-note">✅ 已提交，等待其他人（已投票 ${av.selectedCount || 0}/${seated.length}）</div>`
+                  ? `<div class="avalon-panel-sub avalon-submitted-note">${ico('success')}已提交，等待其他人（已投票 ${av.selectedCount || 0}/${seated.length}）</div>`
                   : `
                     <div class="avalon-action-row">
-                      <button id="btn-avalon-approve" type="button" class="btn btn-avalon-approve">🛡️ 举起绿盾 · 赞成</button>
-                      <button id="btn-avalon-reject" type="button" class="btn btn-avalon-reject">🛡️ 举起红盾 · 反对</button>
+                      <button id="btn-avalon-approve" type="button" class="btn btn-primary">${ico('shield')}举起绿盾 · 赞成</button>
+                      <button id="btn-avalon-reject" type="button" class="btn btn-danger">${ico('shield')}举起红盾 · 反对</button>
                     </div>
                   `
             }
           </div>
         `;
       } else if (state.phase === 'QUEST_VOTE') {
+        const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
         const onTeam = Boolean(me && av.proposedTeamIds.includes(me.id));
         actionHtml = `
           <div class="avalon-action-panel">
             <div class="avalon-panel-head">
-              <span class="avalon-panel-title">⛵ 第 ${av.questNumber} 轮任务秘密执行中</span>
+              <span class="avalon-panel-title">${ico('flag')}第 ${av.questNumber} 轮任务秘密执行中</span>
               <span class="avalon-panel-sub">超时默认投【任务成功】</span>
             </div>
             ${
               onTeam && !av.hasSelected
                 ? `
                   <div class="avalon-action-row">
-                    <button id="btn-avalon-open-quest-modal" type="button" class="btn btn-avalon-gold">✉️ 打开任务投票卡</button>
+                    <button id="btn-avalon-open-quest-modal" type="button" class="btn btn-primary">${ico('scroll')}打开任务投票卡</button>
                   </div>
                 `
                 : onTeam && av.hasSelected
-                  ? `<div class="avalon-panel-sub avalon-submitted-note">✅ 已提交，等待其他人（已投票 ${av.selectedCount || 0}/${av.proposedTeamIds.length}）</div>`
-                  : `<div class="avalon-panel-sub">⏳ 出征队员正在秘密执行任务（已投票 ${av.selectedCount || 0}/${av.proposedTeamIds.length}），请等待结果公布...</div>`
+                  ? `<div class="avalon-panel-sub avalon-submitted-note">${ico('success')}已提交，等待其他人（已投票 ${av.selectedCount || 0}/${av.proposedTeamIds.length}）</div>`
+                  : `<div class="avalon-panel-sub">${ico('hourglass')}出征队员正在秘密执行任务（已投票 ${av.selectedCount || 0}/${av.proposedTeamIds.length}），请等待结果公布...</div>`
             }
           </div>
         `;
@@ -1542,29 +1555,30 @@
       const remainSec = Math.max(0, Math.ceil((av.phaseTimer.expiresAt - nowServer) / 1000));
       const urgent = remainSec <= 10;
 
+      const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
       const phasePrefix =
         state.phase === 'TEAM_PROPOSE'
-          ? '👑 组队'
+          ? `${ico('crown')}组队`
           : state.phase === 'TEAM_VOTE'
-            ? '🗳️ 公投'
+            ? `${ico('scale')}公投`
             : state.phase === 'QUEST_VOTE'
-              ? '⛵ 任务'
-              : '🗡️ 刺杀';
+              ? `${ico('flag')}任务`
+              : `${ico('sword')}刺杀`;
 
       this.els.topCountdownPill.classList.remove('hidden');
-      this.els.topCountdownPill.textContent = `${phasePrefix} ${remainSec}s`;
+      this.els.topCountdownPill.innerHTML = `${phasePrefix} ${remainSec}s`;
       this.els.topCountdownPill.classList.toggle('countdown-urgent', urgent);
 
       const inlineTimer = document.getElementById('avalon-inline-timer');
       const inlineTimerSec = document.getElementById('avalon-inline-timer-sec');
       if (inlineTimer) {
         if (inlineTimerSec) inlineTimerSec.textContent = `${remainSec}s`;
-        else inlineTimer.textContent = `⏱️ ${remainSec}s`;
+        else inlineTimer.innerHTML = `${ico('clock')}${remainSec}s`;
         inlineTimer.classList.toggle('countdown-urgent', urgent);
       }
 
       if (this.els.questModalTimer && state.phase === 'QUEST_VOTE') {
-        this.els.questModalTimer.textContent = `⏳ 剩余 ${remainSec}s（超时默认成功）`;
+        this.els.questModalTimer.innerHTML = `${ico('hourglass')}剩余 ${remainSec}s（超时默认成功）`;
         this.els.questModalTimer.classList.toggle('countdown-urgent', urgent);
       }
 

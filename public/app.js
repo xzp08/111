@@ -49,7 +49,11 @@
     btnCreateRoom: $('btn-create-room'),
 
     // Shared Lobby
+    lobbySceneArt: $('lobby-scene-art'),
     lobbySceneBg: $('lobby-scene-bg'),
+    lobbySceneMascot: $('lobby-scene-mascot'),
+    lobbyHighlights: $('lobby-highlights'),
+    lobbyTableEmblem: $('lobby-table-emblem'),
     lobbyTopThumb: $('lobby-top-thumb'),
     lobbyTopTitle: $('lobby-top-title'),
     lobbyTopCountVal: $('lobby-top-count-val'),
@@ -98,6 +102,7 @@
     gameUserAvatar: $('game-user-avatar'),
     gameUserName: $('game-user-name'),
     liveTicker: $('pc-live-ticker'),
+    btnLiveTickerOpen: $('btn-live-ticker-open'),
     opponentsLayer: $('opponents-layer'),
     selfSeatBadge: $('self-seat-badge'),
     spectatorsPill: $('spectators-pill'),
@@ -225,6 +230,7 @@
     if (name === 'game' && wasLobby) {
       UI.clearNotifications();
     }
+    document.body.dataset.screen = name;
     els.screenHome.classList.toggle('active', name === 'home');
     menu.setVisible(name === 'home');
     els.screenLobby.classList.toggle('active', name === 'lobby');
@@ -237,10 +243,8 @@
     if (open) {
       const currentLogs = activeGameClient?.getDisplayLogs?.(roomState) ?? roomState?.logs ?? [];
       UI.resetLogUnread?.(currentLogs.length);
-      els.liveTicker?.classList.add('hidden');
-    } else if (roomState && roomState.status !== 'lobby') {
-      const currentLogs = activeGameClient?.getDisplayLogs?.(roomState) ?? roomState?.logs ?? [];
-      if (currentLogs.length > 0) els.liveTicker?.classList.remove('hidden');
+      const tc = document.getElementById('pc-live-ticker-count');
+      if (tc) tc.textContent = `共 ${currentLogs.length} 条`;
     }
   }
 
@@ -971,6 +975,33 @@
     els.app.className = `${state.themeClass || 'theme-bomb-cat'}${keepBcReduced ? ' bc-reduced-motion' : ''}${keepAvReduced ? ' av-reduced-motion' : ''}`;
 
     els.screenLobby.dataset.gameType = state.gameType || 'bomb_cat';
+    if (els.lobbySceneArt && els.lobbySceneArt.dataset.renderedGame !== state.gameType) {
+      els.lobbySceneArt.dataset.renderedGame = state.gameType || 'bomb_cat';
+      els.lobbySceneArt.innerHTML = window.PlatformLobbyScenes?.renderBackdropSvg
+        ? window.PlatformLobbyScenes.renderBackdropSvg(state.gameType)
+        : '';
+    }
+    if (els.lobbySceneMascot && els.lobbySceneMascot.dataset.renderedGame !== state.gameType) {
+      els.lobbySceneMascot.dataset.renderedGame = state.gameType || 'bomb_cat';
+      const mascotSvg = window.PartyArt?.mascot ? window.PartyArt.mascot(state.gameType, 'lbscene') : '';
+      els.lobbySceneMascot.innerHTML = mascotSvg
+        ? `<div class="lobby-mascot-stand">${mascotSvg}<span class="lobby-mascot-tag">${UI.escapeHtml(meta.sceneLabel || gameName)}</span></div>`
+        : '';
+    }
+    if (els.lobbyTableEmblem && els.lobbyTableEmblem.dataset.renderedGame !== state.gameType) {
+      els.lobbyTableEmblem.dataset.renderedGame = state.gameType || 'bomb_cat';
+      els.lobbyTableEmblem.innerHTML = window.PartyArt?.mascot ? window.PartyArt.mascot(state.gameType, 'lbtbl') : '';
+    }
+    if (els.lobbyHighlights && els.lobbyHighlights.dataset.renderedGame !== state.gameType) {
+      els.lobbyHighlights.dataset.renderedGame = state.gameType || 'bomb_cat';
+      const hlList = meta.highlights || [];
+      els.lobbyHighlights.innerHTML = hlList
+        .map((h) => {
+          const ico = window.PlatformIcons?.svg ? window.PlatformIcons.svg(h.icon) : '';
+          return `<div class="lobby-highlight-item"><span class="pc-icon-wrap">${ico}</span><span>${UI.escapeHtml(h.text)}</span></div>`;
+        })
+        .join('');
+    }
     if (els.lobbySceneBg && els.lobbySceneBg.getAttribute('src') !== coverSrc) {
       els.lobbySceneBg.setAttribute('src', coverSrc);
     }
@@ -1113,8 +1144,26 @@
       }
     }
 
-    // Seats grid on Round Wooden Table (5 columns for 9–10 maxPlayers, 4 columns for <= 8)
+    // Round-Table Radial Seat Layout (Desktop: seats hug central round oak table; Mobile: 2-col over tabletop)
     els.lobbyPlayersGrid.classList.toggle('grid-10p', maxP > 8);
+    els.lobbyPlayersGrid.dataset.maxSeats = String(maxP);
+    const getRoundTableCoords = (total) => {
+      const presets = {
+        2: [[22, 50], [78, 50]],
+        3: [[50, 20], [82, 76], [18, 76]],
+        4: [[50, 20], [85, 51], [50, 82], [15, 51]],
+        5: [[28, 20], [72, 20], [88, 56], [50, 83], [12, 56]],
+        6: [[28, 20], [72, 20], [90, 51], [72, 82], [28, 82], [10, 51]],
+        8: [[21, 20], [50, 18], [79, 20], [91, 51], [79, 82], [50, 84], [21, 82], [9, 51]],
+        10: [[17, 20], [39, 18], [61, 18], [83, 20], [92, 51], [83, 82], [61, 84], [39, 84], [17, 82], [8, 51]]
+      };
+      if (presets[total]) return presets[total];
+      return Array.from({ length: total }, (_, idx) => {
+        const ang = (-Math.PI / 2) + (idx / total) * Math.PI * 2;
+        return [Math.round(50 + 41 * Math.cos(ang)), Math.round(51 + 33 * Math.sin(ang))];
+      });
+    };
+    const seatCoords = getRoundTableCoords(maxP);
     const playersSig = JSON.stringify([
       isHost,
       maxP,
@@ -1141,7 +1190,10 @@
       els.lobbyPlayersGrid.innerHTML = '';
       for (let i = 0; i < maxP; i++) {
         const p = state.players[i];
+        const [sx, sy] = seatCoords[i] || [50, 50];
         const div = document.createElement('div');
+        div.style.setProperty('--seat-x', `${sx}%`);
+        div.style.setProperty('--seat-y', `${sy}%`);
         if (p) {
           const isMe = p.id === state.me?.id;
           const isJustJoined = newlyJoined.some((np) => np.id === p.id);
@@ -1182,9 +1234,8 @@
         } else {
           div.className = 'lobby-seat empty';
           div.innerHTML = `
-            <div class="seat-empty-silhouette">${svg('plus')}</div>
-            <div class="seat-name">等待加入</div>
-            <div class="seat-empty-sub">空位 #${i + 1}</div>
+            <div class="seat-empty-silhouette">${svg('seatSilhouette')}</div>
+            <div class="seat-empty-pill">等待加入</div>
           `;
         }
         els.lobbyPlayersGrid.appendChild(div);
@@ -1320,7 +1371,14 @@
 
     const client = activateGameClient(state.gameType);
     const logs = client?.getDisplayLogs?.(state) ?? state.logs ?? [];
-    UI.renderLogList(els.logList, els.btnMobileLog, logs, `${state.code}:${state.roundNumber}`);
+    UI.renderLogList(
+      els.logList,
+      els.btnMobileLog,
+      logs,
+      `${state.code}:${state.roundNumber}`,
+      state.players || [],
+      state.me?.id || ''
+    );
 
     if (client) {
       if (client.guideTabLabel) {
@@ -1615,7 +1673,7 @@
   els.btnMobileLog.addEventListener('click', () => {
     openMobileSidebar(!els.sidebarPanel.classList.contains('open'));
   });
-  els.liveTicker?.addEventListener('click', () => openMobileSidebar(true));
+  els.btnLiveTickerOpen?.addEventListener('click', () => openMobileSidebar(true));
   els.btnCloseSidebar.addEventListener('click', () => openMobileSidebar(false));
   els.sidebarBackdrop.addEventListener('click', () => openMobileSidebar(false));
 

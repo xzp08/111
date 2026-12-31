@@ -376,6 +376,7 @@
     art.decoding = 'async';
     if (slot.classList.contains('guide-swatch')) art.loading = 'lazy';
     art.onload = () => {
+      frame.classList.remove('pc-card-art-loading');
       if (art.parentNode === slot) frame.classList.add('has-bc-art');
     };
     art.onerror = () => {
@@ -384,6 +385,7 @@
         art.removeAttribute('srcset');
         return;
       }
+      frame.classList.remove('pc-card-art-loading');
       retryArtAfter.set(standard, Date.now() + 30000);
       if (art.parentNode === slot) frame.classList.remove('has-bc-art');
       art.remove();
@@ -391,7 +393,12 @@
     if ((retryArtAfter.get(retina) || 0) <= now) art.srcset = standard + ' 1x, ' + retina + ' 2x';
     art.src = standard;
     slot.appendChild(art);
-    if (art.complete && art.naturalWidth) frame.classList.add('has-bc-art');
+    if (art.complete && art.naturalWidth) {
+      frame.classList.remove('pc-card-art-loading');
+      frame.classList.add('has-bc-art');
+    } else {
+      frame.classList.add('pc-card-art-loading');
+    }
   }
 
   function categoryBadgeText(cat) {
@@ -691,7 +698,8 @@
       });
       this.els.btnSortHand.addEventListener('click', () => {
         this.autoSortHand = !this.autoSortHand;
-        this.els.btnSortHand.textContent = this.autoSortHand ? '🗂️ 理牌: 开' : '🗂️ 理牌: 关';
+        const ico = window.PlatformIcons?.inline ? window.PlatformIcons.inline('sort') : '';
+        this.els.btnSortHand.innerHTML = `${ico}理牌: ${this.autoSortHand ? '开' : '关'}`;
         const st = this.host.getState();
         if (st && st.gameType === 'bomb_cat' && st.status !== 'lobby') {
           this.renderHand(st);
@@ -722,7 +730,8 @@
     syncMotionButton() {
       const btn = this.els.btnMotionToggle;
       if (!btn) return;
-      btn.textContent = this.reducedMotion ? '🪶 减少动效: 开' : '✨ 动效: 开';
+      const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
+      btn.innerHTML = this.reducedMotion ? `${ico('feather')}减少动效: 开` : `${ico('spark')}动效: 开`;
       btn.setAttribute('aria-pressed', this.reducedMotion ? 'true' : 'false');
       btn.classList.toggle('is-reduced', this.reducedMotion);
       if (this.isVisible) {
@@ -1038,7 +1047,8 @@
       this.els.discardCount.textContent = state.discardCount;
 
       const bombsLeft = state.bombsRemaining ?? 0;
-      this.els.bombRiskBadge.textContent = `💣 ${bombsLeft}/${state.deckCount}`;
+      const bombIco = window.PlatformIcons?.inline ? window.PlatformIcons.inline('bomb') : '';
+      this.els.bombRiskBadge.innerHTML = `${bombIco}${bombsLeft}/${state.deckCount}`;
       const riskRatio = state.deckCount > 0 ? bombsLeft / state.deckCount : 0;
       this.els.bombRiskBadge.classList.toggle('risk-high', riskRatio >= 0.3);
 
@@ -1089,36 +1099,37 @@
           !state.me.alive ? ' dead' : ''
         }${meJustExploded ? ' just-exploded' : ''}`;
 
+        const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
         let chips = '';
         if (state.me.spectator) {
-          chips += '<span class="offline-chip">👀 观战（下局入座）</span>';
+          chips += `<span class="offline-chip">${ico('eye')}观战（下局入座）</span>`;
         } else if (!state.me.alive) {
-          chips += '<span class="self-dead-stamp">💥 已出局</span>';
+          chips += `<span class="self-dead-stamp">${ico('danger')}已出局</span>`;
         } else {
           if (isMyTurn) {
             chips += `<span class="turn-chip${isAttackedTurn ? ' attacked' : ''}">${
-              isAttackedTurn ? `⚡ 待行动 ×${state.turnsRemaining}` : `🚩 行动中`
+              isAttackedTurn ? `${ico('spark')}待行动 ×${state.turnsRemaining}` : `${ico('flag')}行动中`
             }</span>`;
           } else if (isMeNext) {
-            chips += '<span class="next-chip">➡️ 下家</span>';
+            chips += '<span class="next-chip">下家</span>';
           }
           if (showMeTimer) {
-            chips += `<span class="seat-timer-badge" data-seat-timer="${state.me.id}">⏱️ --s</span>`;
+            chips += `<span class="seat-timer-badge" data-seat-timer="${state.me.id}">${ico('clock')}--s</span>`;
           }
           const mySt = state.playerStatuses?.[state.me.id];
           if (mySt?.sealed) {
             const stTurns = mySt.sealTurns || 1;
-            chips += `<span class="bc-status-chip sealed" data-tip="封印生效中：禁止出功能牌，剩 ${stTurns} 回合（回合结束自动解除）">🔒 封印·剩${stTurns}回合</span>`;
+            chips += `<span class="bc-status-chip sealed" data-tip="封印生效中：禁止出功能牌，剩 ${stTurns} 回合（回合结束自动解除）">${ico('lock')}封印·剩${stTurns}回合</span>`;
           }
           if (mySt?.extraPendingTurns > 0) {
-            chips += `<span class="bc-status-chip extra-turn" data-tip="被甩锅：下次轮到行动时额外转入 +${mySt.extraPendingTurns} 回合">↪️ 甩锅+${mySt.extraPendingTurns}回合</span>`;
+            chips += `<span class="bc-status-chip extra-turn" data-tip="被甩锅：下次轮到行动时额外转入 +${mySt.extraPendingTurns} 回合">${ico('transfer')}甩锅+${mySt.extraPendingTurns}回合</span>`;
           }
           if (mySt?.clover) {
             const stageLbl = mySt.clover.stage === 'defuse' ? '拆弹' : '选牌';
-            chips += `<span class="bc-status-chip clover-active" data-clover-timer="${state.me.id}" data-clover-stage="${mySt.clover.stage}" data-tip="幸运草生效中：正在${stageLbl}（超时自动留首张）">🍀 ${stageLbl} --s</span>`;
+            chips += `<span class="bc-status-chip clover-active" data-clover-timer="${state.me.id}" data-clover-stage="${mySt.clover.stage}" data-tip="幸运草生效中：正在${stageLbl}（超时自动留首张）">${ico('clover')}${stageLbl} --s</span>`;
           }
           if (state.myShieldCount > 0) {
-            chips += `<span class="bc-status-chip shield" data-tip="被动护盾：被索要/偷牌/调包/封印时 5 秒窗口可打出抵消">🛡️ ×${state.myShieldCount}</span>`;
+            chips += `<span class="bc-status-chip shield" data-tip="被动护盾：被索要/偷牌/调包/封印时 5 秒窗口可打出抵消">${ico('shield')}×${state.myShieldCount}</span>`;
           }
         }
 
@@ -1193,23 +1204,24 @@
         seat.style.left = `${x}%`;
         seat.style.top = `${y}%`;
 
+        const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
         const bottomBadges = [];
         if (isAttacked) {
-          bottomBadges.push(`<span class="turn-chip attacked">⚡ 待行动 ×${state.turnsRemaining}</span>`);
+          bottomBadges.push(`<span class="turn-chip attacked">${ico('spark')}待行动 ×${state.turnsRemaining}</span>`);
         }
         if (pStatus.sealed) {
           const stTurns = pStatus.sealTurns || 1;
-          bottomBadges.push(`<span class="bc-status-chip sealed" data-tip="封印生效中：禁止出功能牌，剩 ${stTurns} 回合（回合结束自动解除）">🔒 封印·剩${stTurns}回合</span>`);
+          bottomBadges.push(`<span class="bc-status-chip sealed" data-tip="封印生效中：禁止出功能牌，剩 ${stTurns} 回合（回合结束自动解除）">${ico('lock')}封印·剩${stTurns}回合</span>`);
         }
         if (pStatus.extraPendingTurns > 0) {
-          bottomBadges.push(`<span class="bc-status-chip extra-turn" data-tip="被甩锅：下次轮到行动时额外转入 +${pStatus.extraPendingTurns} 回合">↪️ 甩锅+${pStatus.extraPendingTurns}回合</span>`);
+          bottomBadges.push(`<span class="bc-status-chip extra-turn" data-tip="被甩锅：下次轮到行动时额外转入 +${pStatus.extraPendingTurns} 回合">${ico('transfer')}甩锅+${pStatus.extraPendingTurns}回合</span>`);
         }
         if (pStatus.clover) {
           const stageLbl = pStatus.clover.stage === 'defuse' ? '拆弹' : '选牌';
-          bottomBadges.push(`<span class="bc-status-chip clover-active" data-clover-timer="${p.id}" data-clover-stage="${pStatus.clover.stage}" data-tip="幸运草生效中：${UI.escapeHtml(p.nickname)} 正在${stageLbl}">🍀 ${stageLbl} --s</span>`);
+          bottomBadges.push(`<span class="bc-status-chip clover-active" data-clover-timer="${p.id}" data-clover-stage="${pStatus.clover.stage}" data-tip="幸运草生效中：${UI.escapeHtml(p.nickname)} 正在${stageLbl}">${ico('clover')}${stageLbl} --s</span>`);
         }
         if (showSeatTimer) {
-          bottomBadges.push(`<span class="seat-timer-badge" data-seat-timer="${p.id}">⏱️ --s</span>`);
+          bottomBadges.push(`<span class="seat-timer-badge" data-seat-timer="${p.id}">${ico('clock')}--s</span>`);
         }
         if (isTakeover) bottomBadges.push('<span class="mini-tag takeover">电脑接管</span>');
         if (!p.connected && !p.isBot) bottomBadges.push('<span class="offline-chip">离线</span>');
@@ -1218,13 +1230,13 @@
         }
 
         seat.innerHTML = `
-          ${isTurn ? '<div class="active-flag">🚩 行动中</div>' : isNext ? '<div class="next-flag">➡️ 下家</div>' : ''}
-          ${!p.alive ? '<div class="dead-stamp"><span>💥 已出局</span></div>' : ''}
+          ${isTurn ? `<div class="active-flag">${ico('flag')}行动中</div>` : isNext ? '<div class="next-flag">下家</div>' : ''}
+          ${!p.alive ? `<div class="dead-stamp"><span>${ico('danger')}已出局</span></div>` : ''}
           <div class="seat-top-row">
             <div class="seat-avatar-ring">${UI.renderAvatar(p, { isMe: false, prefix: 'bcop' + idx })}</div>
             <div class="seat-info-col">
               <span class="seat-name" title="${UI.escapeHtml(p.nickname)}">${UI.escapeHtml(p.nickname)}</span>
-              ${p.alive ? `<span class="hand-count-pill">🃏 ${p.handCount}</span>` : ''}
+              ${p.alive ? `<span class="hand-count-pill">${ico('cards')}${p.handCount}</span>` : ''}
             </div>
           </div>
           ${bottomBadges.length > 0 ? `<div class="seat-bottom-badges">${bottomBadges.join('')}</div>` : ''}
@@ -1734,23 +1746,26 @@
         chip.classList.toggle('countdown-urgent', sec <= 10);
       });
 
+      const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
+      const esc = (s) => (window.PlatformUI?.escapeHtml ? window.PlatformUI.escapeHtml(s) : String(s || ''));
+
       if (state.phase === 'DEFUSE_PENDING' && state.pendingDefuse) {
         const remainSec = Math.max(0, Math.ceil((state.pendingDefuse.expiresAt - nowServer) / 1000));
         const urgent = remainSec <= 10;
 
         this.els.topCountdownPill.classList.remove('hidden');
-        this.els.topCountdownPill.textContent = `✂️ ${remainSec}s`;
+        this.els.topCountdownPill.innerHTML = `${ico('clock')}${remainSec}s`;
         this.els.topCountdownPill.classList.toggle('countdown-urgent', urgent);
 
-        this.els.defuseCountdownBadge.textContent = `⏱️ 剩余 ${remainSec}s（超时默认放回牌堆顶部）`;
+        this.els.defuseCountdownBadge.innerHTML = `${ico('clock')}剩余 ${remainSec}s（超时默认放回牌堆顶部）`;
         this.els.defuseCountdownBadge.classList.toggle('countdown-urgent', urgent);
 
         this.els.turnBanner.className = 'turn-banner is-danger';
-        this.els.turnBanner.textContent = `💣 等待 ${state.pendingDefuse.playerName} 拆除放回 (${remainSec}s)`;
+        this.els.turnBanner.innerHTML = `${ico('bomb')}等待 ${esc(state.pendingDefuse.playerName)} 拆除放回 (${remainSec}s)`;
 
         const seatTimer = document.querySelector(`[data-seat-timer="${state.pendingDefuse.playerId}"]`);
         if (seatTimer) {
-          seatTimer.textContent = `✂️ ${remainSec}s`;
+          seatTimer.innerHTML = `${ico('clock')}${remainSec}s`;
           seatTimer.classList.toggle('countdown-urgent', urgent);
         }
 
@@ -1766,24 +1781,24 @@
           ? Math.max(0, Math.ceil((state.pendingFavor.expiresAt - nowServer) / 1000))
           : 0;
         this.els.topCountdownPill.classList.remove('hidden');
-        this.els.topCountdownPill.textContent = `🤝 ${remainSec}s`;
+        this.els.topCountdownPill.innerHTML = `${ico('clock')}${remainSec}s`;
         this.els.topCountdownPill.classList.toggle('countdown-urgent', remainSec <= 10);
         if (this.els.favorCountdownBadge) {
-          this.els.favorCountdownBadge.textContent = `⏱️ 剩余 ${remainSec}s（超时自动随机交出）`;
+          this.els.favorCountdownBadge.innerHTML = `${ico('clock')}剩余 ${remainSec}s（超时自动随机交出）`;
           this.els.favorCountdownBadge.classList.toggle('countdown-urgent', remainSec <= 10);
         }
         this.els.turnBanner.className = 'turn-banner';
-        this.els.turnBanner.textContent = `🤝 等待 ${state.pendingFavor.targetName} 选牌交出 (${remainSec}s)...`;
+        this.els.turnBanner.innerHTML = `${ico('transfer')}等待 ${esc(state.pendingFavor.targetName)} 选牌交出 (${remainSec}s)...`;
         return;
       }
 
       if (state.phase === 'SHIELD_WINDOW' && state.pendingShield) {
         const remainSec = Math.max(0, Math.ceil((state.pendingShield.expiresAt - nowServer) / 1000));
         this.els.topCountdownPill.classList.remove('hidden');
-        this.els.topCountdownPill.textContent = `🛡️ ${remainSec}s`;
+        this.els.topCountdownPill.innerHTML = `${ico('shield')}${remainSec}s`;
         this.els.topCountdownPill.classList.toggle('countdown-urgent', remainSec <= 3);
         this.els.turnBanner.className = 'turn-banner is-attacked';
-        this.els.turnBanner.textContent = `🛡️ 等待 ${state.pendingShield.targetName} 决定是否使用护盾 (${remainSec}s)`;
+        this.els.turnBanner.innerHTML = `${ico('shield')}等待 ${esc(state.pendingShield.targetName)} 决定是否使用护盾 (${remainSec}s)`;
         return;
       }
 
@@ -1796,17 +1811,17 @@
         const urgent = remainSec <= 10;
         if (cloverInfo?.expiresAt) {
           this.els.topCountdownPill.classList.remove('hidden');
-          this.els.topCountdownPill.textContent = `🍀 ${remainSec}s`;
+          this.els.topCountdownPill.innerHTML = `${ico('clover')}${remainSec}s`;
           this.els.topCountdownPill.classList.toggle('countdown-urgent', urgent);
           if (this.els.cloverCountdownBadge) {
-            this.els.cloverCountdownBadge.textContent = `⏱️ 剩余 ${remainSec}s（超时留首张、其余放牌堆顶）`;
+            this.els.cloverCountdownBadge.innerHTML = `${ico('clock')}剩余 ${remainSec}s（超时留首张、其余放牌堆顶）`;
             this.els.cloverCountdownBadge.classList.toggle('countdown-urgent', urgent);
           }
         }
         this.els.turnBanner.className = 'turn-banner is-mine';
-        this.els.turnBanner.textContent = cloverOwner
-          ? `🍀 ${cloverOwner.nickname} 正在进行【幸运草】抉择 (${remainSec}s)...`
-          : `🍀 等待玩家完成【幸运草】抉择 (${remainSec}s)...`;
+        this.els.turnBanner.innerHTML = cloverOwner
+          ? `${ico('clover')}${esc(cloverOwner.nickname)} 正在进行【幸运草】抉择 (${remainSec}s)...`
+          : `${ico('clover')}等待玩家完成【幸运草】抉择 (${remainSec}s)...`;
         return;
       }
 
@@ -1814,10 +1829,10 @@
         const remainMs = Math.max(0, state.pendingAction.expiresAt - nowServer);
         const remainSec = Math.ceil(remainMs / 1000);
         this.els.topCountdownPill.classList.remove('hidden');
-        this.els.topCountdownPill.textContent = `🚫 ${remainSec}s`;
+        this.els.topCountdownPill.innerHTML = `${ico('kick')}${remainSec}s`;
         this.els.topCountdownPill.classList.add('countdown-urgent');
         this.els.turnBanner.className = 'turn-banner is-danger';
-        this.els.turnBanner.textContent = `⏳ 否决窗口进行中 (${(remainMs / 1000).toFixed(1)}s)`;
+        this.els.turnBanner.innerHTML = `${ico('hourglass')}否决窗口进行中 (${(remainMs / 1000).toFixed(1)}s)`;
         return;
       }
 
@@ -1826,12 +1841,12 @@
         const urgent = remainSec <= 10;
 
         this.els.topCountdownPill.classList.remove('hidden');
-        this.els.topCountdownPill.textContent = `⏱️ ${remainSec}s`;
+        this.els.topCountdownPill.innerHTML = `${ico('clock')}${remainSec}s`;
         this.els.topCountdownPill.classList.toggle('countdown-urgent', urgent);
 
         const seatTimer = document.querySelector(`[data-seat-timer="${state.turnTimer.playerId}"]`);
         if (seatTimer) {
-          seatTimer.textContent = `⏱️ ${remainSec}s`;
+          seatTimer.innerHTML = `${ico('clock')}${remainSec}s`;
           seatTimer.classList.toggle('countdown-urgent', urgent);
         }
 
@@ -1839,14 +1854,14 @@
         this.els.turnBanner.className = 'turn-banner';
         if (isMyTurn) {
           this.els.turnBanner.classList.add(isAttacked ? 'is-attacked' : 'is-mine');
-          this.els.turnBanner.textContent = isAttacked
-            ? `⚡ 你被攻击了！待行动 ×${state.turnsRemaining} · 剩 ${remainSec}s`
-            : `🔥 轮到你了！出牌或抽牌 · 剩 ${remainSec}s`;
+          this.els.turnBanner.innerHTML = isAttacked
+            ? `${ico('spark')}你被攻击了！待行动 ×${state.turnsRemaining} · 剩 ${remainSec}s`
+            : `${ico('flame')}轮到你了！出牌或抽牌 · 剩 ${remainSec}s`;
         } else if (currentPlayer) {
           if (isAttacked) this.els.turnBanner.classList.add('is-attacked');
-          this.els.turnBanner.textContent = isAttacked
-            ? `⚡ ${currentPlayer.nickname} 被攻击（待行动 ×${state.turnsRemaining}）· ${remainSec}s`
-            : `⏳ 等待 ${currentPlayer.nickname} 行动 · ${remainSec}s`;
+          this.els.turnBanner.innerHTML = isAttacked
+            ? `${ico('spark')}${esc(currentPlayer.nickname)} 被攻击（待行动 ×${state.turnsRemaining}）· ${remainSec}s`
+            : `${ico('hourglass')}等待 ${esc(currentPlayer.nickname)} 行动 · ${remainSec}s`;
         }
 
         if (
