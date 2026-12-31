@@ -11,12 +11,17 @@
     all_in_tavern: ['全押酒馆', '欢乐', 20, '虚拟筹码，仅供娱乐。收手还是再翻一张？', '酒馆掌柜'],
     three_kingdoms: ['三国风云', '谋略', 25, '主公亮旗，众将藏心。谁会为你挡下这一箭？', '小策士']
   };
-  // Local WebP covers (<= 250KB each, named by game id). Missing ids gracefully fall back to SVG scene().
+  // Local WebP covers (<= 250KB each, named by game id). Missing/failed ids gracefully fall back to SVG scene().
   const COVER_ART = {
     bomb_cat: { src: '/images/covers/bomb_cat.webp', srcset: '/images/covers/bomb_cat.webp 1x, /images/bomb-cat/cover@2x.webp 2x' },
     avalon: { src: '/images/covers/avalon.webp' },
     freak_games: { src: '/images/covers/freak_games.webp' },
-    banquet_bell: { src: '/images/covers/banquet_bell.webp' }
+    banquet_bell: { src: '/images/covers/banquet_bell.webp' },
+    sixth_barrel: { src: '/images/covers/sixth_barrel.webp' },
+    midnight_testimony: { src: '/images/covers/midnight_testimony.webp' },
+    all_in_tavern: { src: '/images/covers/all_in_tavern.webp' },
+    three_kingdoms: { src: '/images/covers/three_kingdoms.webp' },
+    locked: { src: '/images/covers/locked.webp' }
   };
   function coverMarkup(id, prefix) {
     const fallback = scene(id, prefix);
