@@ -297,6 +297,45 @@
     return CARD_SVGS[type] || CARD_SVGS.cat_potato;
   }
 
+  // Do not retry missing assets on every hand refresh. Allow recovery after 30 s.
+  const retryArtAfter = new Map();
+
+  // Keep the original SVG visible until the browser can display the illustration.
+  function mountCardArt(slot, type, frame = slot) {
+    if (slot.dataset.artType === type && slot.querySelector('.bc-card-art')) return;
+    slot.dataset.artType = type;
+    slot.innerHTML = getCardSvg(type);
+    if (!Object.prototype.hasOwnProperty.call(CARD_SVGS, type)) return;
+
+    const standard = '/images/bomb-cat/' + type + '.webp';
+    const retina = '/images/bomb-cat/' + type + '@2x.webp';
+    const now = Date.now();
+    if (retryArtAfter.get(standard) > now) return;
+    const art = new Image();
+    art.alt = '';
+    art.className = 'bc-card-art';
+    art.draggable = false;
+    art.decoding = 'async';
+    if (slot.classList.contains('guide-swatch')) art.loading = 'lazy';
+    art.onload = () => {
+      if (art.parentNode === slot) frame.classList.add('has-bc-art');
+    };
+    art.onerror = () => {
+      if (art.srcset && art.currentSrc.endsWith(retina)) {
+        retryArtAfter.set(retina, Date.now() + 30000);
+        art.removeAttribute('srcset');
+        return;
+      }
+      retryArtAfter.set(standard, Date.now() + 30000);
+      if (art.parentNode === slot) frame.classList.remove('has-bc-art');
+      art.remove();
+    };
+    if ((retryArtAfter.get(retina) || 0) <= now) art.srcset = standard + ' 1x, ' + retina + ' 2x';
+    art.src = standard;
+    slot.appendChild(art);
+    if (art.complete && art.naturalWidth) frame.classList.add('has-bc-art');
+  }
+
   function categoryBadgeText(cat) {
     switch (cat) {
       case 'bomb': return '爆炸';
@@ -343,11 +382,12 @@
         <span class="card-name">${card.name}</span>
         <span class="card-cat-dot">${categoryBadgeText(card.category)}</span>
       </div>
-      <div class="card-art-stage">${getCardSvg(card.type)}</div>
+      <div class="card-art-stage"></div>
       <div class="card-footer">
         <div class="card-desc">${card.desc}</div>
       </div>
     `;
+    mountCardArt(el.querySelector('.card-art-stage'), card.type, el);
     return el;
   }
 
@@ -635,12 +675,13 @@
         const row = document.createElement('div');
         row.className = 'guide-row';
         row.innerHTML = `
-          <div class="guide-swatch">${getCardSvg(c.type)}</div>
+          <div class="guide-swatch"></div>
           <div>
             <div class="guide-title">${c.name}</div>
             <div class="guide-desc">${c.desc}</div>
           </div>
         `;
+        mountCardArt(row.querySelector('.guide-swatch'), c.type);
         this.els.cardGuideList.appendChild(row);
       });
     },
@@ -1560,7 +1601,7 @@
         const isMeDefusing = state.me && state.pendingDefuse.playerId === state.me.id;
         this.els.modalDefuse.classList.toggle('hidden', !isMeDefusing);
         if (isMeDefusing) {
-          this.els.defuseBombArt.innerHTML = getCardSvg('bomb');
+          mountCardArt(this.els.defuseBombArt, 'bomb');
           this.els.defuseDeckCount.textContent = state.pendingDefuse.deckCount;
         }
       } else {

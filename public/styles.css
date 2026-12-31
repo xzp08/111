@@ -1441,6 +1441,7 @@ input[type="text"]:focus {
 }
 
 .deck-back-frame {
+  position: relative;
   flex: 1;
   border-radius: 9px;
   border: 2px solid var(--gold);
@@ -1457,6 +1458,17 @@ input[type="text"]:focus {
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+/* Leave the original paw and label in place as the no-image fallback. */
+.deck-back-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  pointer-events: none;
+  background: url("/images/bomb-cat/card-back.webp") center/cover no-repeat;
+  background-image: image-set(url("/images/bomb-cat/card-back.webp") 1x, url("/images/bomb-cat/card-back@2x.webp") 2x);
 }
 
 .deck-paw {

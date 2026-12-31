@@ -56,6 +56,162 @@
   text-align: center;
 }
 
+/* Local illustrations take over the original SVG only after a successful load. */
+.bc-card-art {
+  display: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.guide-swatch:has(.bc-card-art) {
+  position: relative;
+}
+
+/* A lazy image needs a layout box when the guide tab becomes visible. */
+.guide-swatch:not(.has-bc-art) .bc-card-art {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.has-bc-art .bc-card-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.game-card.has-bc-art .card-art-stage svg,
+.guide-swatch.has-bc-art svg,
+.modal-svg-hero.has-bc-art svg {
+  display: none;
+}
+
+.guide-swatch.has-bc-art,
+.modal-svg-hero.has-bc-art {
+  padding: 0;
+  overflow: hidden;
+}
+
+.game-card.has-bc-art .card-art-stage,
+.discard-slot .game-card.discard-mini.has-bc-art .card-art-stage {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.game-card.has-bc-art .bc-card-art {
+  position: absolute;
+  inset: 0;
+  object-position: 50% 46%;
+}
+
+.game-card.has-bc-art:not(.discard-mini) .card-art-stage {
+  aspect-ratio: 1 / 1.24;
+  flex-shrink: 0;
+}
+
+/* Keep the upper props visible even on the compact discard pile. */
+:is(.card-type-clover, .card-type-coin, .card-type-future).has-bc-art .bc-card-art {
+  object-position: 50% 12%;
+}
+
+@media (max-height: 740px) {
+  .my-hand .game-card.has-bc-art:not(.discard-mini) .card-art-stage { aspect-ratio: 1 / 1.1; }
+}
+
+.game-card.has-bc-art .card-footer {
+  display: grid;
+  align-items: center;
+  min-height: 32px;
+  padding: 2px 4px;
+  border-top: 2px solid rgba(44, 20, 22, .6);
+  border-radius: 0 0 10px 10px;
+  background: #fff1ce;
+}
+
+.game-card.has-bc-art .card-desc {
+  color: #391f1d;
+  padding: 0;
+  background: transparent;
+  text-shadow: none;
+}
+
+/* Keep the clickable prompt inside the hand's scroll area throughout the bounce. */
+.game-card.has-bc-art.nope-window-active .card-cat-dot { visibility: hidden; }
+.game-card.has-bc-art.nope-window-active::before {
+  top: 2px;
+  left: auto;
+  right: 3px;
+  transform: none;
+  font-size: 9px;
+  padding: 1px 4px;
+}
+
+@media (max-width: 959px) {
+  .my-hand:has(.has-bc-art.nope-window-active) { padding-top: 31px; }
+  .game-card.has-bc-art .card-footer { min-height: 29px; }
+  .game-card.has-bc-art .card-desc { font-size: 9.5px; }
+  .discard-slot .game-card.discard-mini.has-bc-art .card-art-stage { border-radius: 0 0 10px 10px; }
+}
+
+/* Detail and stage already show the effect below the card. Keep its entire portrait. */
+.bc-detail-card-slot .game-card.has-bc-art,
+.bc-stage-card-slot .game-card.has-bc-art {
+  width: clamp(108px, 19vh, 150px);
+}
+
+:is(.bc-detail-card-slot, .bc-stage-card-slot) .game-card.has-bc-art .card-footer {
+  display: none;
+}
+
+:is(.bc-detail-card-slot, .bc-stage-card-slot) .game-card.has-bc-art .card-art-stage {
+  aspect-ratio: 5 / 7;
+  border-radius: 0 0 10px 10px;
+}
+
+.bc-stage-overlay:has(.has-bc-art) { gap: clamp(10px, 3vh, 24px); }
+.bc-detail-card-slot:has(.has-bc-art) { margin: 16px auto 22px; }
+
+/* Leave space for the five-second response button during stage animations. */
+.bc-stage-overlay:has(~ .nope-banner:not(.hidden)) {
+  top: 266px;
+  transform: translateX(-50%);
+}
+.bc-stage-overlay:has(~ .nope-banner:not(.hidden)) .game-card.has-bc-art {
+  width: clamp(98px, calc(30vh - 144px), 150px);
+}
+@media (max-height: 800px), (max-width: 959px) {
+  .bc-stage-overlay:has(~ .nope-banner:not(.hidden)):not(.is-effect-stage) .bc-stage-banner {
+    display: none;
+  }
+  .bc-stage-overlay:has(~ .nope-banner:not(.hidden)):not(.is-effect-stage) .bc-stage-card-slot {
+    margin-top: clamp(26px, 4vh, 40px);
+  }
+}
+@media (max-width: 959px) {
+  .bc-stage-overlay:has(~ .nope-banner:not(.hidden)) .game-card.has-bc-art {
+    width: clamp(92px, calc(40vh - 254px), 144px);
+  }
+}
+@media (max-height: 600px) and (min-width: 660px) {
+  .bc-stage-overlay:has(~ .nope-banner:not(.hidden)) {
+    top: 42%;
+    left: calc(50% - 278px);
+    transform: translate(-50%, -50%);
+  }
+}
+
 /* Long-Press Card Detail Modal */
 .bc-card-detail-box {
   max-width: 400px;
