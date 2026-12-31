@@ -135,24 +135,54 @@
     `, cls);
   }
 
-  // Multi-chip visual stack scaled by bet size (1..5 chips stacked neatly on seat)
+  // Multi-chip realistic denomination stack scaled by bet amount (matches bar tray colors!)
+  // 50=Gold, 20=Sapphire Blue, 10=Emerald Green, 5=Crimson Red, 1=Ivory White
   function renderBetStack(amount, isAllIn = false, cls = 'tv-bet-stack-svg') {
-    const n = Math.max(0, Number(amount) || 0);
-    const layers = isAllIn ? 5 : n >= 50 ? 4 : n >= 20 ? 3 : n >= 10 ? 2 : 1;
-    const colors = isAllIn
-      ? [CHIP_PALETTES[5], CHIP_PALETTES[50], CHIP_PALETTES[5], CHIP_PALETTES[50], CHIP_PALETTES[5]]
-      : [getDenomPalette(n), CHIP_PALETTES[10], CHIP_PALETTES[20], CHIP_PALETTES[50], CHIP_PALETTES[5]];
-    let parts = '';
-    for (let i = 0; i < layers; i++) {
-      const y = 48 - i * 7;
-      const p = colors[i % colors.length];
-      parts += `
-        <ellipse cx="32" cy="${y + 3}" rx="20" ry="9" fill="${p.rim}" stroke="${INK}" stroke-width="2.4"/>
-        <ellipse cx="32" cy="${y}" rx="20" ry="9" fill="${p.face}" stroke="${INK}" stroke-width="2.4"/>
-        <ellipse cx="32" cy="${y}" rx="12" ry="5" fill="none" stroke="${p.edge}" stroke-width="1.8" stroke-dasharray="4 3"/>
-      `;
+    const n = Math.max(0, Math.round(Number(amount) || 0));
+    const chips = [];
+    if (n <= 0) {
+      chips.push(CHIP_PALETTES[10]);
+    } else {
+      let rem = n;
+      const denoms = [50, 20, 10, 5, 1];
+      for (const d of denoms) {
+        while (rem >= d && chips.length < 10) {
+          chips.push(CHIP_PALETTES[d]);
+          rem -= d;
+        }
+      }
+      if (!chips.length) chips.push(CHIP_PALETTES[1]);
     }
-    return svgWrap(parts, cls);
+    if (isAllIn && chips.length < 6) {
+      while (chips.length < 6) chips.push(chips.length % 2 === 0 ? CHIP_PALETTES[5] : CHIP_PALETTES[50]);
+    }
+
+    // Group into 1..3 neat side-by-side miniature stacks on the felt/seat
+    const stacks = [];
+    const maxPerPile = 4;
+    for (let i = 0; i < chips.length; i += maxPerPile) {
+      stacks.push(chips.slice(i, i + maxPerPile));
+    }
+    const pileCount = Math.min(3, stacks.length);
+    const xOffsets =
+      pileCount === 1 ? [44] : pileCount === 2 ? [29, 59] : [18, 44, 70];
+
+    let parts = '';
+    for (let s = 0; s < pileCount; s++) {
+      const pile = stacks[s];
+      const cx = xOffsets[s];
+      const baseY = pileCount === 3 && s === 1 ? 45 : 42;
+      for (let i = 0; i < pile.length; i++) {
+        const y = baseY - i * 6.5;
+        const p = pile[i];
+        parts += `
+          <ellipse cx="${cx}" cy="${y + 3}" rx="14.5" ry="6.2" fill="${p.rim}" stroke="${INK}" stroke-width="2.1"/>
+          <ellipse cx="${cx}" cy="${y}" rx="14.5" ry="6.2" fill="${p.face}" stroke="${INK}" stroke-width="2.1"/>
+          <ellipse cx="${cx}" cy="${y}" rx="8.6" ry="3.4" fill="none" stroke="${p.edge}" stroke-width="1.6" stroke-dasharray="3.5 2.5"/>
+        `;
+      }
+    }
+    return svgWrap(parts, cls, '0 0 88 54');
   }
 
   // ==================== 3. ILLUSTRATED STORYBOOK FATE EVENT CARDS ====================
@@ -257,16 +287,36 @@
     return svgWrap(map[eventId] || map.calm, cls);
   }
 
-  // Full illustrated entity card for Fate Event (used in flip reveal & detail modal!)
+  const FATE_IDS = ['double', 'insurance', 'red', 'credit', 'calm', 'comeback'];
+  function getFateArtUrl(eventId) {
+    const id = FATE_IDS.includes(eventId) ? eventId : 'calm';
+    return `/images/tavern/fates/${id}.webp`;
+  }
+
+  // Mini illustrated Fate thumbnail (top pill & guide tab) with automatic SVG fallback
+  function renderFateThumb(eventId, cls = 'tv-fate-thumb') {
+    const id = FATE_IDS.includes(eventId) ? eventId : 'calm';
+    return `
+      <span class="${cls}">
+        <img class="tv-fate-thumb-img" src="${getFateArtUrl(id)}" alt="" draggable="false"
+          onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.classList.remove('hidden');" />
+        <span class="tv-fate-thumb-fb hidden">${renderFateIcon(id, 'tv-mini-svg')}</span>
+      </span>
+    `;
+  }
+
+  // Full illustrated entity card for Fate Event (WebP <= 150KB + zero-text art + safe SVG fallback!)
   function renderFateCardHtml(event, { large = false } = {}) {
-    const id = event?.id || 'calm';
+    const id = FATE_IDS.includes(event?.id) ? event.id : 'calm';
     const meta = FATE_VISUAL_META[id] || FATE_VISUAL_META.calm;
     const name = event?.name || meta.title;
     const desc = event?.description || meta.detail;
     return `
       <div class="tv-entity-fate-card ${large ? 'is-large' : ''}" style="--fate-top:${meta.bgTop};--fate-bot:${meta.bgBot};--fate-accent:${meta.accent}">
         <div class="tv-efc-art">
-          ${renderFateIcon(id, 'tv-efc-svg')}
+          <img class="tv-efc-photo" src="${getFateArtUrl(id)}" alt="" draggable="false"
+            onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.classList.remove('hidden');" />
+          <div class="tv-efc-fallback hidden">${renderFateIcon(id, 'tv-efc-svg')}</div>
           <span class="tv-efc-badge">${meta.badge}</span>
         </div>
         <div class="tv-efc-body">
@@ -297,11 +347,20 @@
     return svgWrap(map[type] || map.peek, cls);
   }
 
-  // ==================== 5. TAVERN KEEPER MASCOT (REUSES EXACT ENTRANCE MASCOT!) ====================
+  // ==================== 5. TAVERN KEEPER MASCOT (4 ILLUSTRATED POSES + ENTRANCE MASCOT FALLBACK) ====================
+  const KEEPER_POSE_URL = {
+    idle: '/images/tavern/keeper/deal.webp',
+    deal: '/images/tavern/keeper/deal.webp',
+    smug: '/images/tavern/keeper/smug.webp',
+    shock: '/images/tavern/keeper/shock.webp',
+    cheer: '/images/tavern/keeper/cheer.webp'
+  };
   let keeperSeq = 0;
   function renderKeeperMascot(mood = 'idle', cls = 'tv-keeper-mascot-svg') {
     keeperSeq = (keeperSeq + 1) % 10000;
-    const baseSvg = window.PartyArt?.mascot
+    const poseKey = KEEPER_POSE_URL[mood] ? mood : 'deal';
+    const poseUrl = KEEPER_POSE_URL[poseKey];
+    const fallbackSvg = window.PartyArt?.mascot
       ? window.PartyArt.mascot('all_in_tavern', `tvkp_${keeperSeq}`)
       : renderTavernKeeperFallback(cls);
     const badgeMap = {
@@ -311,7 +370,14 @@
       shock: `<span class="tv-kp-mood is-shock">吃惊!</span>`,
       cheer: `<span class="tv-kp-mood is-cheer">喝彩!</span>`
     };
-    return `<div class="tv-keeper-figure is-mood-${mood}">${baseSvg}${badgeMap[mood] || ''}</div>`;
+    return `
+      <div class="tv-keeper-figure is-mood-${poseKey}" data-keeper-pose="${poseKey}">
+        <img class="tv-keeper-sprite-img" src="${poseUrl}" alt="" draggable="false"
+          onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.classList.remove('hidden');" />
+        <span class="tv-keeper-sprite-fb hidden">${fallbackSvg}</span>
+        ${badgeMap[mood] || ''}
+      </div>
+    `;
   }
 
   function renderTavernKeeperFallback(cls = 'tv-keeper-svg') {
@@ -384,6 +450,7 @@
     renderChipIcon,
     renderBetStack,
     renderFateIcon,
+    renderFateThumb,
     renderFateCardHtml,
     renderTrickIcon,
     renderKeeperMascot,

@@ -143,19 +143,45 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px 3px 5px;
-  border-radius: 99px;
-  border: 2px solid var(--tv-ink);
-  background: linear-gradient(180deg, #fff5d4, #edd095);
-  color: var(--tv-ink-warm);
-  font-size: 12.5px;
+  padding: 3px 9px 3px 4px !important;
+  border-radius: 99px !important;
+  font-size: 12.5px !important;
   font-weight: 900;
   cursor: pointer;
-  box-shadow: 0 2px #6b351b;
-  transition: transform 0.14s ease, filter 0.14s ease;
 }
-.tv-fate-pill:hover { filter: brightness(1.06); transform: translateY(-1px); }
-.tv-fate-mini-ic { display: inline-flex; width: 22px; height: 22px; flex-shrink: 0; }
+.tv-fate-mini-ic { display: inline-flex; width: 24px; height: 24px; flex-shrink: 0; }
+.tv-fate-thumb,
+.tv-guide-fate-thumb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1.5px solid var(--tv-ink);
+  background: #3d2114;
+  flex-shrink: 0;
+}
+.tv-guide-fate-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+.tv-fate-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tv-fate-thumb-fb {
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .tv-fate-mini-badge {
   padding: 1px 6px;
   border-radius: 99px;
@@ -224,44 +250,86 @@
   overflow: hidden;
 }
 
-/* Tavern Keeper Mascot Behind the Wooden Bar (Upper-Left aligned with bar counter!) */
+/* Tavern Keeper Mascot Hosting Behind the Bar Counter (Upper-Center Host Position — NEVER overlaps seats or table!) */
 .tv-keeper-host {
   position: absolute;
-  left: max(16px, 2.4vw);
-  top: 12px;
+  left: 50%;
+  top: 2px;
+  transform: translateX(-50%);
   z-index: 6;
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: 10px;
   pointer-events: none;
 }
-.tv-keeper-avatar {
-  width: 96px;
-  height: 96px;
+.tv-keeper-podium {
+  position: relative;
+  width: 112px;
+  height: 104px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
   flex-shrink: 0;
+}
+.tv-keeper-avatar {
+  position: relative;
+  z-index: 1;
+  width: 102px;
+  height: 102px;
+  flex-shrink: 0;
+}
+.tv-keeper-bar-rail {
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  bottom: 0;
+  height: 14px;
+  z-index: 2;
+  border-radius: 8px 8px 4px 4px;
+  border: 2px solid var(--tv-ink);
+  background: var(--pc-grain), linear-gradient(180deg, #8f532b 0%, #4d2815 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 224, 152, 0.45), 0 4px 10px rgba(8, 4, 2, 0.65);
 }
 .tv-keeper-figure {
   position: relative;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 6px 10px rgba(12, 6, 4, 0.62));
+  filter: drop-shadow(0 5px 9px rgba(12, 6, 4, 0.62));
   animation: tvKeeperIdle 3.2s ease-in-out infinite;
 }
+.tv-keeper-sprite-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.tv-keeper-sprite-fb,
+.tv-keeper-sprite-fb > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 .tv-keeper-figure > svg { width: 100%; height: 100%; display: block; }
-.tv-keeper-figure.is-mood-deal { animation: tvKeeperDeal 0.65s ease-in-out infinite; }
+@keyframes tvKeeperPosePop {
+  0% { transform: scale(0.84) translateY(8px); opacity: 0.72; }
+  65% { transform: scale(1.07) translateY(-4px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+.tv-keeper-figure.is-pose-pop { animation: tvKeeperPosePop 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.tv-keeper-figure.is-mood-deal { animation: tvKeeperDeal 2.4s ease-in-out infinite; }
 .tv-keeper-figure.is-mood-shock { animation: tvKeeperShock 0.45s ease-in-out 2; }
 .tv-keeper-figure.is-mood-cheer { animation: tvKeeperCheer 0.55s ease-in-out infinite; }
-.tv-keeper-figure.is-mood-smug { animation: tvKeeperSmug 1.2s ease-in-out infinite; }
-@keyframes tvKeeperIdle { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }
-@keyframes tvKeeperDeal { 0%,100%{transform:translateY(0) rotate(-3deg)} 50%{transform:translateY(3px) rotate(4deg)} }
-@keyframes tvKeeperShock { 0%,100%{transform:scale(1)} 35%{transform:scale(1.12) translateY(-8px) rotate(-5deg)} 70%{transform:scale(1.06) rotate(4deg)} }
-@keyframes tvKeeperCheer { 0%,100%{transform:translateY(0) scale(1)} 50%{transform:translateY(-10px) scale(1.07)} }
-@keyframes tvKeeperSmug { 0%,100%{transform:rotate(-2deg)} 50%{transform:rotate(4deg) translateY(-2px)} }
+.tv-keeper-figure.is-mood-smug { animation: tvKeeperSmug 1.6s ease-in-out infinite; }
+@keyframes tvKeeperIdle { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-3px)} }
+@keyframes tvKeeperDeal { 0%,100%{transform:translateY(0) rotate(-1.5deg)} 50%{transform:translateY(-2px) rotate(1.5deg)} }
+@keyframes tvKeeperShock { 0%,100%{transform:scale(1)} 35%{transform:scale(1.1) translateY(-6px) rotate(-4deg)} 70%{transform:scale(1.05) rotate(3deg)} }
+@keyframes tvKeeperCheer { 0%,100%{transform:translateY(0) scale(1)} 50%{transform:translateY(-7px) scale(1.06)} }
+@keyframes tvKeeperSmug { 0%,100%{transform:rotate(-2deg)} 50%{transform:rotate(3deg) translateY(-2px)} }
 
 .tv-kp-mood {
   position: absolute;
   top: 2px;
-  right: -6px;
+  right: -8px;
   padding: 2px 7px;
   border-radius: 99px;
   border: 2px solid var(--tv-ink);
@@ -275,9 +343,9 @@
 .tv-kp-mood.is-cheer { background: #4bc47c; color: #123b22; }
 
 .tv-keeper-bubble {
-  max-width: 225px;
-  margin-bottom: 16px;
-  padding: 6px 11px;
+  max-width: 248px;
+  margin-bottom: 18px;
+  padding: 6px 12px;
   border-radius: 14px 14px 14px 4px;
   border: 2.5px solid var(--tv-ink);
   background: linear-gradient(180deg, #fff8e2, #f5dba1);
@@ -316,17 +384,17 @@
 }
 .tv-table-arena.tv-table-shake { animation: tvTableShake 0.45s ease-in-out; }
 
-/* Central Felt Zone (Directly over the open green baize tabletop in scene-table.webp!) */
+/* Central Felt Zone — Transparent so physical cards rest DIRECTLY on the green baize tabletop! */
 .tv-felt-center {
   position: relative;
   z-index: 5;
-  width: min(560px, 60%);
-  margin-top: -22px;
-  padding: 10px 14px;
-  border-radius: 24px;
-  background: rgba(16, 56, 38, 0.62);
-  border: 2.5px solid rgba(230, 173, 58, 0.42);
-  box-shadow: inset 0 0 24px rgba(10, 34, 22, 0.55), 0 8px 24px rgba(10, 6, 4, 0.38);
+  width: min(560px, 58%);
+  margin-top: 22px;
+  padding: 4px 8px;
+  border-radius: 20px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -396,6 +464,11 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 5px 10px;
+  border-radius: 13px;
+  background: rgba(34, 18, 12, 0.82);
+  border: 2px solid rgba(230, 173, 58, 0.52);
+  box-shadow: 0 3px 10px rgba(8, 4, 2, 0.45);
 }
 .tv-gauge-status {
   font-size: 12px;
@@ -472,9 +545,12 @@
 .tv-deck-card-svg { width: 100%; height: 100%; display: block; }
 .tv-deck-caption {
   font-size: 11px;
-  font-weight: 850;
-  color: #f4deb0;
-  text-shadow: 0 1px 2px #140a08;
+  font-weight: 900;
+  color: #fff2cc;
+  background: rgba(28, 15, 10, 0.84);
+  border: 1px solid rgba(230, 173, 58, 0.45);
+  padding: 1px 7px;
+  border-radius: 99px;
 }
 @keyframes tvDeckShuffle {
   0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px) rotate(-5deg)} 75%{transform:translateX(6px) rotate(5deg)}
@@ -487,24 +563,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 .tv-cards-empty {
-  padding: 12px 16px;
+  padding: 11px 16px;
   border-radius: 14px;
-  border: 1.5px dashed rgba(255, 224, 152, 0.38);
-  background: rgba(16, 44, 30, 0.45);
-  color: #f4e2ba;
+  border: 1.5px dashed rgba(255, 224, 152, 0.56);
+  background: rgba(22, 14, 10, 0.62);
+  color: #fff2cc;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 850;
   text-align: center;
+  box-shadow: 0 4px 12px rgba(8, 4, 2, 0.38);
 }
 .tv-played-card {
   position: relative;
-  width: 62px;
-  height: 86px;
-  filter: drop-shadow(0 5px 7px rgba(10, 6, 4, 0.55));
+  width: 64px;
+  height: 89px;
+  filter: drop-shadow(0 7px 10px rgba(6, 16, 10, 0.72));
 }
 .tv-played-card-svg { width: 100%; height: 100%; display: block; }
 @keyframes tvCardDealFlip {
@@ -538,14 +615,15 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 7px 11px;
+  padding: 6px 11px;
   border-radius: 14px;
-  border: 2px solid rgba(255, 214, 128, 0.45);
-  background: rgba(24, 14, 10, 0.62);
+  border: 2px solid var(--tv-ink);
+  background: var(--pc-grain), linear-gradient(180deg, rgba(84, 46, 24, 0.94), rgba(46, 24, 13, 0.94));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 214, 128, 0.48), 0 4px 10px rgba(8, 4, 2, 0.5);
   flex-shrink: 0;
-  min-width: 78px;
+  min-width: 82px;
 }
-.tv-pot-chips { width: 38px; height: 34px; }
+.tv-pot-chips { width: 48px; height: 32px; }
 .tv-pot-chip-svg { width: 100%; height: 100%; display: block; }
 .tv-pot-meta { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
 .tv-pot-label { font-size: 10.5px; font-weight: 800; color: #edd5a0; }
@@ -586,8 +664,9 @@
   background: var(--felt-noise), linear-gradient(180deg, #fffbe2 0%, #ffe699 100%);
   box-shadow: inset 0 0 0 2px #fff9d2, 0 0 0 2.5px var(--tv-ink), 0 5px #8e4618, 0 8px 18px rgba(246, 185, 34, 0.35);
 }
-.tv-seat.is-thinking {
-  box-shadow: inset 0 0 0 2px #fff9e4, 0 0 0 2px rgba(255, 214, 96, 0.72), 0 4px #6b351b, 0 8px 18px rgba(10, 6, 4, 0.48);
+.tv-seat.is-thinking:not(.is-me) {
+  border-color: #f0b83d;
+  box-shadow: inset 0 0 0 2px #fff9e4, 0 0 0 2.5px rgba(246, 185, 34, 0.8), 0 4px #6b351b, 0 8px 18px rgba(10, 6, 4, 0.52);
 }
 /* Secret-phase privacy lock: ALL active seats look 100% uniform regardless of submission! */
 .tv-seat.is-secret-uniform:not(.is-me) {
@@ -630,14 +709,9 @@
 .tv-tag-double { background: #f3b533; color: #471c12; }
 .tv-tag-comeback { background: #74328c; color: #fff3da; }
 .tv-kick-btn {
-  padding: 1px 6px;
-  border-radius: 99px;
-  border: 1.5px solid var(--tv-ink);
-  background: #c42d37;
-  color: #fff6dc;
-  font-size: 10px;
-  font-weight: 900;
-  cursor: pointer;
+  padding: 1px 6px !important;
+  min-height: 20px !important;
+  font-size: 10px !important;
 }
 
 .tv-seat-stats {
@@ -653,7 +727,7 @@
   align-items: center;
   gap: 4px;
   font-family: var(--font-num);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 950;
   color: #195932;
 }
@@ -661,16 +735,66 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 7px;
+  padding: 1px 6px 1px 3px;
   border-radius: 99px;
-  background: rgba(112, 62, 36, 0.14);
+  background: rgba(112, 62, 36, 0.16);
   font-family: var(--font-num);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 900;
   color: var(--tv-ink-warm);
+  white-space: nowrap;
 }
 .tv-seat-bet.is-allin { background: #b32833; color: #fff5d6; }
-.tv-seat-stack-ic { width: 18px; height: 18px; flex-shrink: 0; }
+.tv-seat-stack-ic { width: 30px; height: 19px; flex-shrink: 0; }
+.tv-seat-bonus {
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: #d94148;
+  color: #fff5d6;
+  font-size: 9.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+/* Fixed-height Per-Seat Points & Status Row (NEVER jumps between phases!) */
+.tv-seat-pts-row {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.tv-seat-pts {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 950;
+  white-space: nowrap;
+}
+.tv-seat-pts.is-hidden-pts {
+  background: rgba(74, 35, 28, 0.11);
+  color: #7c5236;
+}
+.tv-seat-pts.is-live {
+  background: #236846;
+  color: #fff6dc;
+}
+.tv-seat-pts.is-locked {
+  background: #8c4b1e;
+  color: #ffe89e;
+}
+.tv-seat-pts.is-bust {
+  background: #b32833;
+  color: #fff4d6;
+}
+.tv-seat-pts.is-ghost {
+  background: rgba(74, 35, 28, 0.12);
+  color: #6b5246;
+}
 .tv-seat-bonus {
   padding: 1px 5px;
   border-radius: 99px;
@@ -712,10 +836,13 @@
   border: 2px solid var(--tv-ink);
   background: var(--pc-grain), linear-gradient(180deg, #a86434, #703b1d);
   color: #fff4d2;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 950;
+  white-space: nowrap;
   box-shadow: inset 0 0 0 1px #f3c46e, 0 2px #3b1c10;
 }
+.tv-stop-plaque.is-full,
+.tv-bust-plaque.is-full { width: 100%; }
 .tv-stop-plaque.is-slam { animation: tvStampSlam 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
 .tv-bust-plaque {
   display: inline-flex;
@@ -727,8 +854,9 @@
   border: 2px solid #75121a;
   background: #c42732;
   color: #fff4d6;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 950;
+  white-space: nowrap;
 }
 .tv-bust-plaque.is-slam { animation: tvStampSlam 0.35s ease-out both; }
 .tv-ghost-plaque, .tv-think-pill {
@@ -813,26 +941,38 @@
   background: #e69d24;
   color: #471c12;
 }
-.tv-payout-list { display: flex; flex-direction: column; gap: 5px; }
+/* Payout Ladder Wooden Plaque Style (Unified with Tavern Wood Plaque Rank Drawer!) */
+.tv-payout-list { display: flex; flex-direction: column; gap: 6px; }
 .tv-payout-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
-  border-radius: 10px;
-  border: 1.5px solid rgba(112, 62, 36, 0.26);
-  background: rgba(255, 250, 236, 0.88);
+  padding: 7px 11px;
+  border-radius: 12px;
+  border: 2.5px solid var(--tv-ink);
+  background: var(--pc-grain), linear-gradient(180deg, #8f532c, #63341a);
+  color: #fff4d2;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 214, 134, 0.42), 0 3px #381b10;
   font-size: 13px;
-  font-weight: 850;
+  font-weight: 900;
 }
 .tv-payout-row.is-current {
-  border-color: #d98218;
-  background: linear-gradient(90deg, #ffe999, #ffd24c);
-  box-shadow: 0 2px #8a4b25;
+  border-color: #ffd24c;
+  background: var(--pc-grain), linear-gradient(180deg, #e09a29, #a65717);
+  color: #fffbe4;
+  box-shadow: inset 0 0 0 2px #ffef9e, 0 3px #4b2010;
 }
-.tv-payout-row.is-jackpot-row { border-color: #d9a441; }
-.tv-payout-row.is-bust-row { background: rgba(250, 224, 220, 0.85); color: #8c1c26; }
-.tv-pay-mult { font-family: var(--font-num); font-size: 14.5px; font-weight: 950; }
+.tv-payout-row.is-jackpot-row:not(.is-current) {
+  border-color: #f0bc42;
+}
+.tv-payout-row.is-bust-row {
+  background: var(--pc-grain), linear-gradient(180deg, #8f242c, #59141a);
+  color: #ffe3de;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 168, 160, 0.36), 0 3px #330c10;
+}
+.tv-pay-pts { font-weight: 900; }
+.tv-pay-mult { font-family: var(--font-num); font-size: 15px; font-weight: 950; color: #ffe68a; }
+.tv-payout-row.is-bust-row .tv-pay-mult { color: #ffbbb4; }
 
 /* Tavern Wood Plaque Leaderboard (NO table lines!) */
 .tv-wood-plaque {
@@ -1064,34 +1204,50 @@
   color: #fff2cc;
 }
 
-/* ==================== 7. ENTITY FATE CARD, FLYING CHIPS & STAGE FX ==================== */
+/* ==================== 7. ENTITY FATE CARD, FLYING CHIPS & NON-BLOCKING STAGE FX ==================== */
 .tv-entity-fate-card {
   display: flex;
   flex-direction: column;
-  width: 240px;
+  width: 244px;
   margin: 0 auto;
   border-radius: 18px;
   border: 3.5px solid var(--tv-ink);
   overflow: hidden;
   background: linear-gradient(180deg, #fff5d4, #f0d08a);
   color: var(--tv-ink-warm);
-  box-shadow: 0 8px #5c2a18, 0 18px 36px rgba(10, 6, 4, 0.62);
+  box-shadow: 0 7px #5c2a18, 0 16px 34px rgba(10, 6, 4, 0.62);
 }
-.tv-entity-fate-card.is-large { width: min(290px, 82vw); }
+.tv-entity-fate-card.is-large { width: min(264px, 78vw); }
 .tv-efc-art {
   position: relative;
-  height: 128px;
+  height: 148px;
   background: linear-gradient(180deg, var(--fate-top), var(--fate-bot));
   display: flex;
   align-items: center;
   justify-content: center;
   border-bottom: 3px solid var(--tv-ink);
+  overflow: hidden;
+}
+.tv-detail-box .tv-entity-fate-card.is-large { width: min(296px, 82vw); }
+.tv-detail-box .tv-efc-art { height: 210px; }
+.tv-efc-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tv-efc-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .tv-efc-svg { width: 88px; height: 88px; filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.45)); }
 .tv-efc-badge {
   position: absolute;
   top: 8px;
-  right: 8px;
+  left: 8px;
   padding: 2px 9px;
   border-radius: 99px;
   border: 2px solid var(--tv-ink);
@@ -1099,10 +1255,11 @@
   color: #471c12;
   font-size: 11px;
   font-weight: 950;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
-.tv-efc-body { padding: 12px 14px; text-align: center; }
-.tv-efc-title { display: block; font-size: 19px; font-weight: 950; margin-bottom: 5px; }
-.tv-efc-desc { margin: 0; font-size: 13px; font-weight: 750; color: #6e3d26; line-height: 1.45; }
+.tv-efc-body { padding: 9px 12px; text-align: center; }
+.tv-efc-title { display: block; font-size: 17px; font-weight: 950; margin-bottom: 3px; }
+.tv-efc-desc { margin: 0; font-size: 12px; font-weight: 750; color: #6e3d26; line-height: 1.38; }
 
 .tv-chip-flight-layer { position: absolute; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
 @keyframes tvChipFly {
@@ -1118,14 +1275,16 @@
 }
 .tv-fly-svg { width: 100%; height: 100%; }
 
+/* Upper-Center Safe Zone for Drama Overlays (NEVER overlaps left/right/bottom radial seats!) */
 .tv-fx-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 45;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  padding-top: 108px;
 }
 .tv-fx-popup {
   position: relative;
@@ -1133,18 +1292,13 @@
   animation: pcModalIn 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
 }
 .tv-fx-skip-btn {
-  position: absolute;
-  top: -11px;
-  right: -11px;
-  padding: 2px 9px;
-  border-radius: 99px;
-  border: 2px solid var(--tv-ink);
-  background: #fff4d2;
-  color: var(--tv-ink-warm);
-  font-size: 11px;
-  font-weight: 900;
-  cursor: pointer;
-  box-shadow: 0 2px #6b351b;
+  position: absolute !important;
+  top: -12px;
+  right: -12px;
+  min-height: 24px !important;
+  padding: 2px 9px !important;
+  font-size: 11px !important;
+  z-index: 3;
 }
 .tv-fate-stage-wrap {
   display: flex;
@@ -1195,31 +1349,39 @@
 .tv-keeper-kicker { font-size: 11px; font-weight: 900; color: #8c4524; }
 .tv-keeper-debt { font-size: 12px; font-weight: 900; color: #a8202c; }
 
-/* Round P&L Settlement Parchment Card */
-.tv-pnl-card { width: min(390px, 88vw); padding: 12px 14px; }
+/* Round P&L Settlement Parchment Card (Compact 2-col for 5-8p so bottom seats stay uncovered!) */
+.tv-pnl-card { width: min(390px, 88vw); padding: 10px 13px; }
+.tv-pnl-card.is-two-col { width: min(580px, 92vw); }
 .tv-pnl-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 8px;
-  margin-bottom: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
   border-bottom: 2px solid rgba(112, 62, 36, 0.25);
-  font-size: 14px;
+  font-size: 13.5px;
 }
-.tv-pnl-list { display: flex; flex-direction: column; gap: 6px; }
+.tv-pnl-list { display: flex; flex-direction: column; gap: 5px; }
+.tv-pnl-card.is-two-col .tv-pnl-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
 .tv-pnl-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(255, 250, 236, 0.85);
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: rgba(255, 250, 236, 0.88);
   border: 1.5px solid rgba(112, 62, 36, 0.25);
 }
 .tv-pnl-row.is-win { background: linear-gradient(90deg, #fff5c4, #ffe285); border-color: #d99a26; }
 .tv-pnl-row.is-loss { background: rgba(226, 220, 214, 0.78); color: #5b4d4a; }
-.tv-pnl-who { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.tv-pnl-at { padding: 1px 6px; border-radius: 99px; background: rgba(74, 35, 28, 0.14); font-size: 10.5px; font-weight: 900; }
+.tv-pnl-who { display: flex; align-items: center; gap: 5px; font-size: 12px; min-width: 0; }
+.tv-pnl-who strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+.tv-pnl-at { padding: 1px 5px; border-radius: 99px; background: rgba(74, 35, 28, 0.14); font-size: 10px; font-weight: 900; white-space: nowrap; }
 .tv-pnl-at.is-bust { background: #c42732; color: #fff6dc; }
 .tv-pnl-nums { display: flex; align-items: center; gap: 5px; }
 .tv-pnl-delta { font-family: var(--font-num); font-size: 16px; font-weight: 950; }
@@ -1400,24 +1562,24 @@
 /* ==================== 9. MOBILE PORTRAIT (390x844 — 2P TO 8P ZERO OVERLAP!) ==================== */
 @media (max-width: 760px) {
   .tv-top-strip {
-    padding: 4px 7px;
-    gap: 4px;
+    padding: 4px 6px;
+    gap: 3px;
     flex-wrap: nowrap;
   }
   .tv-top-left,
   .tv-top-right {
-    gap: 4px;
+    gap: 3px;
     flex-wrap: nowrap;
   }
   .tv-virtual-notice { display: none; }
-  .tv-round-badge { font-size: 10.5px; padding: 2px 6px; }
-  .tv-fate-pill { font-size: 10.5px; padding: 2px 6px 2px 3px; gap: 3px; }
-  .tv-fate-mini-ic { width: 18px; height: 18px; }
+  .tv-round-badge { font-size: 10px; padding: 2px 5px; }
+  .tv-fate-pill { font-size: 10px !important; padding: 2px 5px 2px 3px !important; gap: 3px; min-height: 26px !important; }
+  .tv-fate-mini-ic, .tv-fate-thumb { width: 18px; height: 18px; }
   .tv-fate-mini-badge { display: none; }
-  .tv-phase-pill { font-size: 10px; padding: 2px 6px; }
-  .tv-drawer-btn { padding: 3px 6px !important; min-height: 28px !important; font-size: 11px !important; }
-  .tv-timer-ring-wrap { width: 28px; height: 28px; }
-  .tv-ring-num { font-size: 11px; }
+  .tv-phase-pill { font-size: 9.5px; padding: 2px 5px; }
+  .tv-drawer-btn { padding: 2px 5px !important; min-height: 26px !important; font-size: 10px !important; gap: 2px !important; }
+  .tv-timer-ring-wrap { width: 26px; height: 26px; }
+  .tv-ring-num { font-size: 10.5px; }
 
   .tv-stage-wrap {
     flex-direction: column;
@@ -1427,15 +1589,20 @@
   }
   .tv-keeper-host {
     position: static;
+    left: auto;
+    top: auto;
+    transform: none;
     width: 100%;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     padding: 2px 7px;
     border-radius: 12px;
-    background: rgba(28, 15, 10, 0.76);
-    border: 1.5px solid rgba(255, 214, 134, 0.3);
+    background: rgba(28, 15, 10, 0.78);
+    border: 1.5px solid rgba(255, 214, 134, 0.32);
   }
-  .tv-keeper-avatar { width: 38px; height: 38px; }
+  .tv-keeper-podium { width: 44px; height: 42px; }
+  .tv-keeper-avatar { width: 42px; height: 42px; }
+  .tv-keeper-bar-rail { height: 7px; left: -3px; right: -3px; }
   .tv-kp-mood { display: none; }
   .tv-keeper-bubble {
     margin: 0;
@@ -1445,6 +1612,10 @@
     font-size: 11px;
     border-radius: 9px;
   }
+  .tv-fx-layer { padding-top: 72px; }
+  .tv-pnl-card.is-two-col .tv-pnl-list { grid-template-columns: 1fr; }
+  .tv-seat-stack-ic { width: 26px; height: 17px; }
+  .tv-seat-pts { font-size: 10px; padding: 1px 5px; }
 
   .tv-table-arena {
     flex-direction: column;

@@ -22,6 +22,7 @@
     renderChipIcon: () => '',
     renderBetStack: () => '',
     renderFateIcon: () => '',
+    renderFateThumb: () => '',
     renderFateCardHtml: () => '',
     renderTrickIcon: () => '',
     renderKeeperMascot: () => '',
@@ -56,16 +57,17 @@
   }
 
   // Round-table radial coordinates (% inside .tv-table-arena) for 2..8 players on desktop
+  // Leaves upper-center completely open for Tavern Keeper behind the bar & non-blocking drama banners!
   function getSeatCoords(count) {
     const map = {
       1: [[50, 86]],
-      2: [[22, 74], [78, 74]],
-      3: [[14, 62], [50, 84], [86, 62]],
-      4: [[12, 46], [28, 82], [72, 82], [88, 46]],
-      5: [[11, 42], [20, 80], [50, 86], [80, 80], [89, 42]],
-      6: [[10, 38], [13, 74], [36, 86], [64, 86], [87, 74], [90, 38]],
-      7: [[10, 35], [10, 68], [26, 86], [50, 87], [74, 86], [90, 68], [90, 35]],
-      8: [[10, 32], [9, 63], [21, 84], [40, 87], [60, 87], [79, 84], [91, 63], [90, 32]]
+      2: [[18, 74], [82, 74]],
+      3: [[14, 64], [50, 86], [86, 64]],
+      4: [[12, 46], [26, 84], [74, 84], [88, 46]],
+      5: [[11, 44], [20, 82], [50, 87], [80, 82], [89, 44]],
+      6: [[10, 42], [13, 76], [36, 87], [64, 87], [87, 76], [90, 42]],
+      7: [[10, 38], [10, 70], [26, 87], [50, 88], [74, 87], [90, 70], [90, 38]],
+      8: [[10, 34], [9, 64], [21, 86], [40, 88], [60, 88], [79, 86], [91, 64], [90, 34]]
     };
     return map[Math.min(8, Math.max(1, count))] || map[8];
   }
@@ -111,7 +113,8 @@
       this.betDockSig = null;
 
       // Keeper mood & speech bubble
-      this.keeperMood = 'idle';
+      this.keeperMood = 'deal';
+      this.renderedKeeperMood = null;
       this.keeperLine = '欢迎光临地窖酒馆！虚拟筹码，落座开玩！';
 
       // Reconnect-safe diff trackers
@@ -187,7 +190,8 @@
       this.trickDetailType = null;
       this.roundPnlDismissedFor = null;
       this.betDockSig = null;
-      this.keeperMood = 'idle';
+      this.keeperMood = 'deal';
+      this.renderedKeeperMood = null;
       this.keeperLine = '欢迎光临地窖酒馆！虚拟筹码，落座开玩！';
       this.hasSeenState = false;
       this.lastRound = 0;
@@ -236,7 +240,7 @@
             <div class="tv-guide-tricks">
               ${fates.map(([id, m]) => `
                 <div class="tv-guide-trick-row">
-                  <span class="tv-guide-trick-ic">${Art.renderFateIcon(id, 'tv-mini-svg')}</span>
+                  <span class="tv-guide-trick-ic">${Art.renderFateThumb ? Art.renderFateThumb(id, 'tv-guide-fate-thumb') : Art.renderFateIcon(id, 'tv-mini-svg')}</span>
                   <div><strong>${m.title} · ${m.badge}</strong><span>${m.detail}</span></div>
                 </div>
               `).join('')}
@@ -276,7 +280,7 @@
           <header class="tv-top-strip">
             <div class="tv-top-left">
               <span class="tv-round-badge" id="tv-round-badge">第 1 / 8 轮</span>
-              <button type="button" class="tv-fate-pill" id="tv-fate-pill" title="点击查看命运事件卡详情"></button>
+              <button type="button" class="btn btn-secondary btn-xs tv-fate-pill" id="tv-fate-pill" title="点击查看命运事件卡详情"></button>
               <span class="tv-virtual-notice" id="tv-virtual-notice">虚拟筹码，仅供娱乐</span>
             </div>
             <div class="tv-top-right">
@@ -301,9 +305,12 @@
 
           <!-- Main Tavern Playable Stage (Bar Keeper + Green Baize Table + Radial Seats) -->
           <div class="tv-stage-wrap" id="tv-stage-wrap">
-            <!-- Tavern Keeper Mascot Behind the Bar Counter (Same Entrance Mascot!) -->
+            <!-- Tavern Keeper Mascot Hosting Behind the Bar Counter (4 Illustrated Poses + Bar Rail) -->
             <div class="tv-keeper-host" id="tv-keeper-host">
-              <div class="tv-keeper-avatar" id="tv-keeper-avatar"></div>
+              <div class="tv-keeper-podium">
+                <div class="tv-keeper-avatar" id="tv-keeper-avatar"></div>
+                <div class="tv-keeper-bar-rail" aria-hidden="true"></div>
+              </div>
               <div class="tv-keeper-bubble" id="tv-keeper-bubble">欢迎光临地窖酒馆！</div>
             </div>
 
@@ -568,7 +575,7 @@
     },
 
     setKeeperMood(mood, line, revertMs = 3400) {
-      this.keeperMood = mood || 'idle';
+      this.keeperMood = mood || 'deal';
       if (line) this.keeperLine = line;
       this.updateKeeperDisplay();
       // Also mirror keeper short commentary into top in-flow live ticker when active
@@ -580,9 +587,9 @@
           ticker.classList.remove('hidden');
         }
       }
-      if (mood !== 'idle' && revertMs > 0) {
+      if (mood && mood !== 'deal' && mood !== 'idle' && revertMs > 0) {
         this.fxTimers.after(() => {
-          this.keeperMood = 'idle';
+          this.keeperMood = 'deal';
           this.updateKeeperDisplay();
         }, revertMs);
       }
@@ -590,7 +597,16 @@
 
     updateKeeperDisplay() {
       if (!this.refs?.keeperAvatar) return;
-      this.refs.keeperAvatar.innerHTML = Art.renderKeeperMascot(this.keeperMood);
+      const targetMood = this.keeperMood === 'idle' ? 'deal' : (this.keeperMood || 'deal');
+      if (this.renderedKeeperMood !== targetMood) {
+        this.renderedKeeperMood = targetMood;
+        this.refs.keeperAvatar.innerHTML = Art.renderKeeperMascot(targetMood);
+        const fig = this.refs.keeperAvatar.querySelector?.('.tv-keeper-figure');
+        if (fig && !this.reducedMotion) {
+          fig.classList.add('is-pose-pop');
+          this.fxTimers.after(() => fig.classList.remove('is-pose-pop'), 380);
+        }
+      }
       if (this.refs.keeperBubble) {
         this.refs.keeperBubble.textContent = this.keeperLine;
       }
@@ -650,7 +666,7 @@
       if (!this.refs?.stageFx) return;
       const el = document.createElement('div');
       el.className = 'tv-fx-popup';
-      el.innerHTML = `${html}${skippable ? '<button type="button" class="tv-fx-skip-btn" data-skip-fx>跳过</button>' : ''}`;
+      el.innerHTML = `${html}${skippable ? '<button type="button" class="btn btn-secondary btn-xs tv-fx-skip-btn" data-skip-fx>跳过</button>' : ''}`;
       el.querySelector('[data-skip-fx]')?.addEventListener('click', (e) => {
         e.stopPropagation();
         el.remove();
@@ -857,7 +873,7 @@
 
       this.showStageBanner(
         `
-        <div class="tv-pnl-card">
+        <div class="tv-pnl-card ${results.length > 4 ? 'is-two-col' : ''}">
           <div class="tv-pnl-head">
             <strong>第 ${tv.round} 轮 · 酒馆盈亏牌</strong>
             <span>桌面点数 ${tv.total || 0} 点</span>
@@ -923,6 +939,66 @@
       return tv.comebackIds?.includes(myId) ? row?.comebackMultiplier : row?.roundMultiplier;
     },
 
+    // Single authoritative source of truth shared by BOTH the central brass counter
+    // AND the bottom potential-payout bar — guaranteed identical in every phase!
+    getLiveMultiplierInfo(state, tv, phase) {
+      const myId = state.me?.id;
+      const total = tv.total || 0;
+      const insuredNight = tv.event?.id === 'insurance';
+      let bustHint = insuredNight || tv.self?.insured ? '返50%' : '不返注';
+      if (insuredNight && tv.self?.insured) bustHint = '返75%';
+      const myRes = (tv.results || []).find((r) => r.playerId === myId) || null;
+      if (tv.self?.following) {
+        if (!myRes) bustHint = '跟风待定';
+        else if (myRes.stopAt == null && myRes.paidAt != null) bustHint = `按${myRes.paidAt}点`;
+      }
+
+      if (total === 0 || phase === 'BET' || phase === 'BET_REVEAL') {
+        const r17 = this.effectiveMultiplier(17, tv, myId);
+        const r21 = this.effectiveMultiplier(21, tv, myId);
+        const badgeText =
+          r17 != null && r21 != null
+            ? `×${r17.toFixed(1)}~×${r21.toFixed(1)}`
+            : '×1.3~×5.0';
+        return {
+          badgeText,
+          badgeTone: '',
+          bustHint,
+          calcPayout: (bet) =>
+            bet > 0 && r17 != null && r21 != null
+              ? `${Math.floor(bet * r17)}~${Math.floor(bet * r21)}`
+              : '0'
+        };
+      }
+
+      if (total > 21) {
+        return {
+          badgeText: bustHint,
+          badgeTone: 'is-bust',
+          bustHint,
+          calcPayout: (bet) => {
+            if (myRes) return String(myRes.payout);
+            if (bet <= 0) return '0';
+            if (bustHint === '返75%') return String(Math.floor((3 * bet) / 4));
+            if (bustHint === '返50%') return String(Math.floor(bet / 2));
+            return '0';
+          }
+        };
+      }
+
+      // Active or settled 1..21 points (DRAW, DECIDE, CHOICE_REVEAL, BREAK, GAME_OVER)
+      const curMult = this.effectiveMultiplier(total, tv, myId);
+      return {
+        badgeText: curMult == null ? '—' : `×${curMult.toFixed(1)}`,
+        badgeTone: total === 21 ? 'is-gold' : total >= 17 ? 'is-warm' : '',
+        bustHint,
+        calcPayout: (bet) => {
+          if (myRes && (phase === 'BREAK' || phase === 'GAME_OVER')) return String(myRes.payout);
+          return bet > 0 && curMult != null ? String(Math.floor(bet * curMult)) : '0';
+        }
+      };
+    },
+
     recordRoundStats(state, tv) {
       if (!tv || !Array.isArray(tv.results) || !tv.results.length) return;
       if (this.matchStats.recordedRounds.has(tv.round)) return;
@@ -970,6 +1046,25 @@
         if (this.refs.sceneBgImg.getAttribute('src') !== targetBg) {
           this.refs.sceneBgImg.setAttribute('src', targetBg);
         }
+      }
+
+      // Strict per-round state reset so zero badges, overlays, or timers ever bleed across rounds!
+      if (this.hasSeenState && tv.round !== this.lastRound) {
+        this.fxTimers.clear();
+        if (this.refs?.stageFx) this.refs.stageFx.replaceChildren();
+        if (this.refs?.chipFlight) this.refs.chipFlight.replaceChildren();
+        this.justStoppedIds.clear();
+        this.justBustedIds.clear();
+        this.justFlippedIdx = -1;
+        this.slowMoFlip = false;
+        this.pressureCardId = null;
+        this.roundPnlDismissedFor = null;
+        this.stagedBetEdited = false;
+        this.keypadOpen = false;
+        this.keypadBuffer = '';
+        this.allInConfirmOpen = false;
+        this.refs?.allInModal?.classList?.add('hidden');
+        this.betDockSig = null;
       }
 
       // Reset transient betting controls when turn or phase changes
@@ -1082,7 +1177,7 @@
           if (stoppedNow.length > 0) {
             getAudio()?.stopPlaque?.();
             const sNames = stoppedNow.map((id) => this.findPlayer(state, id)?.nickname || '玩家');
-            this.setKeeperMood('idle', `${sNames.slice(0, 2).join('、')} 拍木牌收手，稳妥落袋！`, 2600);
+            this.setKeeperMood('cheer', `${sNames.slice(0, 2).join('、')} 拍木牌收手，稳妥落袋！`, 2600);
           } else {
             this.setKeeperMood('shock', '全员继续贪牌！酒馆气氛拉满！', 2200);
           }
@@ -1148,7 +1243,7 @@
       if (tv.event) {
         const meta = Art.FATE_VISUAL_META?.[tv.event.id] || {};
         this.refs.fatePill.innerHTML = `
-          <span class="tv-fate-mini-ic">${Art.renderFateIcon(tv.event.id, 'tv-mini-svg')}</span>
+          <span class="tv-fate-mini-ic">${Art.renderFateThumb ? Art.renderFateThumb(tv.event.id, 'tv-fate-thumb') : Art.renderFateIcon(tv.event.id, 'tv-mini-svg')}</span>
           <strong>${UI.escapeHtml(tv.event.name)}</strong>
           ${meta.badge ? `<span class="tv-fate-mini-badge">${UI.escapeHtml(meta.badge)}</span>` : ''}
         `;
@@ -1258,7 +1353,9 @@
       const comebackSet = new Set(tv.comebackIds || []);
       const resultsByPlayer = new Map((tv.results || []).map((r) => [r.playerId, r]));
       const isSecretPhase = phase === 'BET' || phase === 'DECIDE';
-      const isDoubleNight = tv.event?.id === 'double';
+      // Double-night seat badge ONLY displayed once bets are active in a Double Night round (never bleeds into next round's BET!)
+      const isDoubleNightSeat = tv.event?.id === 'double' && phase !== 'BET';
+      const isComebackRound = tv.event?.id === 'comeback';
       const seats = tv.seats || [];
       const coords = getSeatCoords(seats.length);
 
@@ -1279,30 +1376,32 @@
           const isBust = seat.status === 'bust';
           const isGhost = seat.status === 'ghost';
           const isActive = seat.status === 'active';
-          const isComeback = comebackSet.has(seat.playerId) && !isGhost;
+          const isComeback = isComebackRound && comebackSet.has(seat.playerId) && !isGhost;
 
           // Active thinking highlight ONLY when NOT breaking secret privacy (all active seats look identical in BET/DECIDE!)
           const isThinkingGlow = isSecretPhase && !isGhost && !isStopped && !isBust;
 
-          let statusPlaque = '';
-          if (isStopped) {
+          // Fixed-height single-line per-seat points & status row (NEVER wraps or jumps between phases!)
+          let ptsRowHtml = '';
+          if (isGhost) {
+            ptsRowHtml = `<span class="tv-seat-pts is-ghost">观战 —</span><div class="tv-ghost-plaque">${Art.renderUiIcon('ghost', 'tv-xs-svg')}<span>观战</span></div>`;
+          } else if (isStopped) {
             const slam = this.justStoppedIds.has(seat.playerId) ? 'is-slam' : '';
-            statusPlaque = `<div class="tv-stop-plaque ${slam}">收手 · ${seat.stopAt}点</div>`;
+            const stopPts = seat.stopAt != null ? seat.stopAt : tv.total;
+            ptsRowHtml = `<div class="tv-stop-plaque is-full ${slam}">已收手 · 锁 ${stopPts} 点</div>`;
           } else if (isBust) {
             const slam = this.justBustedIds.has(seat.playerId) ? 'is-slam' : '';
-            statusPlaque = `
-              <div class="tv-bust-plaque ${slam}">${Art.renderBustCrossSvg('tv-xs-svg')}<span>已爆牌</span></div>
-            `;
-          } else if (isGhost) {
-            statusPlaque = `<div class="tv-ghost-plaque">${Art.renderUiIcon('ghost', 'tv-xs-svg')}<span>观战</span></div>`;
-          } else if (phase === 'DECIDE' && isActive) {
-            statusPlaque = `<div class="tv-think-pill">思考中</div>`;
+            ptsRowHtml = `<div class="tv-bust-plaque is-full ${slam}">${Art.renderBustCrossSvg('tv-xs-svg')}<span>已爆牌 · ${tv.total}点</span></div>`;
+          } else if (phase === 'BET' || phase === 'BET_REVEAL' || (tv.total || 0) === 0) {
+            ptsRowHtml = `<span class="tv-seat-pts is-hidden-pts">点数 ？</span>`;
+          } else {
+            ptsRowHtml = `<span class="tv-seat-pts is-live">当前 ${tv.total} 点</span>${phase === 'DECIDE' && isActive ? '<div class="tv-think-pill">抉择中</div>' : ''}`;
           }
 
           let betPill = '';
           if (phase !== 'BET' && seat.bet > 0) {
             betPill = `
-              <span class="tv-seat-bet ${seat.allIn ? 'is-allin' : ''}">
+              <span class="tv-seat-bet ${seat.allIn ? 'is-allin' : ''}" title="本轮下注 ${seat.bet} 筹码">
                 ${Art.renderBetStack(seat.bet, seat.allIn, 'tv-seat-stack-ic')}
                 <span>${seat.allIn ? `全押 ${seat.bet}` : `${seat.bet}`}</span>
               </span>
@@ -1332,12 +1431,12 @@
                 <div class="tv-seat-id">
                   <div class="tv-seat-name-row">
                     <strong class="tv-seat-name">${UI.escapeHtml(name)}</strong>
-                    ${canKick ? `<button type="button" class="tv-kick-btn" data-kick-player="${seat.playerId}" title="移出该玩家">移出</button>` : ''}
+                    ${canKick ? `<button type="button" class="btn btn-danger btn-xs tv-kick-btn" data-kick-player="${seat.playerId}" title="移出该玩家">移出</button>` : ''}
                   </div>
                   <div class="tv-seat-subtags">
                     ${isMe ? '<span class="tv-tag-me">我</span>' : ''}
                     ${isTakeover ? '<span class="tv-tag-takeover">电脑接管</span>' : p?.isBot ? '<span class="tv-tag-bot">电脑</span>' : ''}
-                    ${isDoubleNight && !isGhost ? '<span class="tv-tag-double">双倍</span>' : ''}
+                    ${isDoubleNightSeat && !isGhost ? '<span class="tv-tag-double">双倍</span>' : ''}
                     ${isComeback ? '<span class="tv-tag-comeback">17+1×</span>' : ''}
                   </div>
                 </div>
@@ -1352,7 +1451,9 @@
                 ${seat.bonus > 0 ? `<span class="tv-seat-bonus">红+${seat.bonus}</span>` : ''}
               </div>
 
-              ${statusPlaque}
+              <div class="tv-seat-pts-row">
+                ${ptsRowHtml}
+              </div>
               ${resultLine}
             </article>
           `;
@@ -1374,29 +1475,13 @@
       const isComebackMe =
         tv.event?.id === 'comeback' && (tv.comebackIds || []).includes(myId);
       const activeTier = total === 0 ? null : total > 21 ? 'bust' : Math.min(21, Math.max(16, total));
-      const insuredNight = tv.event?.id === 'insurance';
-      let bustHint = insuredNight || tv.self?.insured ? '返50%' : '不返注';
-      if (insuredNight && tv.self?.insured) bustHint = '返75%';
-      if (tv.self?.following) {
-        const result = tv.results?.find((r) => r.playerId === myId);
-        if (!result) bustHint = '跟风待定';
-        else if (result.stopAt == null && result.paidAt != null) bustHint = `按${result.paidAt}点`;
-      }
+      const multInfo = this.getLiveMultiplierInfo(state, tv, state.phase);
+      const bustHint = multInfo.bustHint;
 
-      // Sync the concise live multiplier badge on the central brass counter!
+      // Sync the concise live multiplier badge on the central brass counter using the EXACT same source as bottom strip!
       if (this.refs.liveMultBadge) {
-        if (total > 21) {
-          this.refs.liveMultBadge.textContent = bustHint;
-          this.refs.liveMultBadge.className = 'tv-live-mult-badge is-bust';
-        } else if (total > 0) {
-          const curMult = this.effectiveMultiplier(total, tv, myId);
-          this.refs.liveMultBadge.textContent = curMult == null ? '—' : `×${curMult.toFixed(1)}`;
-          this.refs.liveMultBadge.className = `tv-live-mult-badge ${total === 21 ? 'is-gold' : total >= 17 ? 'is-warm' : ''}`;
-        } else {
-          const r21 = this.effectiveMultiplier(21, tv, myId);
-          this.refs.liveMultBadge.textContent = r21 != null ? `最高 ×${r21.toFixed(1)}` : '×5.0';
-          this.refs.liveMultBadge.className = 'tv-live-mult-badge';
-        }
+        this.refs.liveMultBadge.textContent = multInfo.badgeText;
+        this.refs.liveMultBadge.className = `tv-live-mult-badge ${multInfo.badgeTone}`;
       }
 
       const rows = (tv.payouts || []).map((row) => {
@@ -1497,25 +1582,14 @@
       }
 
       // Compute the 3 big side-by-side numbers (余额 / 当前注 / 潜在赔付 + 倍率徽章)
+      // Uses the EXACT SAME getLiveMultiplierInfo source as the central brass counter!
       const activeBet =
         phase === 'BET'
           ? (typeof self.pending === 'number' ? self.pending : self.pending === 'all' ? self.chips : this.stagedBet)
           : (mySeat.bet || 0);
-      const rCur =
-        phase === 'DECIDE' || phase === 'DRAW' || phase === 'CHOICE_REVEAL'
-          ? this.effectiveMultiplier(tv.total || 0, tv, myId)
-          : this.effectiveMultiplier(17, tv, myId);
-      const r21 = this.effectiveMultiplier(21, tv, myId);
-      const potReturn =
-        activeBet > 0 && rCur != null
-          ? (phase === 'BET' && r21 != null
-              ? `${Math.floor(activeBet * rCur)}~${Math.floor(activeBet * r21)}`
-              : `${Math.floor(activeBet * rCur)}`)
-          : '0';
-      const multBadgeText =
-        phase === 'BET'
-          ? (rCur != null && r21 != null ? `×${rCur.toFixed(1)}~×${r21.toFixed(1)}` : '×1.3~×5.0')
-          : (rCur != null ? `×${rCur.toFixed(1)}` : '—');
+      const multInfo = this.getLiveMultiplierInfo(state, tv, phase);
+      const potReturn = multInfo.calcPayout(activeBet);
+      const multBadgeText = multInfo.badgeText;
 
       const buffsHtml = [
         self.peek !== null
@@ -1543,10 +1617,10 @@
             <strong class="tv-trio-val" id="tv-trio-bet">${activeBet}</strong>
           </div>
           <div class="tv-trio-cell">
-            <span class="tv-trio-lbl">潜在赔付</span>
+            <span class="tv-trio-lbl">${phase === 'BREAK' || phase === 'GAME_OVER' ? '本轮返还' : '潜在赔付'}</span>
             <strong class="tv-trio-val is-emerald" id="tv-trio-payout">${potReturn}</strong>
           </div>
-          <span class="tv-mult-pill-big">${multBadgeText}</span>
+          <span class="tv-mult-pill-big ${multInfo.badgeTone}" id="tv-bottom-mult-badge">${multBadgeText}</span>
         </div>
         ${buffsHtml ? `<div class="tv-self-buffs">${buffsHtml}</div>` : ''}
       `;
@@ -1955,12 +2029,9 @@
       if (numEl) numEl.textContent = String(this.stagedBet);
       if (trioBet) trioBet.textContent = String(this.stagedBet);
       if (trioPay) {
-        const r17 = this.effectiveMultiplier(17, tv, myId);
-        const r21 = this.effectiveMultiplier(21, tv, myId);
-        trioPay.textContent =
-          this.stagedBet > 0 && r17 != null && r21 != null
-            ? `${Math.floor(this.stagedBet * r17)}~${Math.floor(this.stagedBet * r21)}`
-            : '0';
+        const st = this.host?.getState?.() || { me: { id: myId }, phase: 'BET' };
+        const multInfo = this.getLiveMultiplierInfo(st, tv, 'BET');
+        trioPay.textContent = multInfo.calcPayout(this.stagedBet);
       }
       if (slider && check.valid) slider.value = String(this.stagedBet);
       if (confirmBtn) {
