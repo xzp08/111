@@ -122,9 +122,11 @@
 }
 
 /* Keep the upper props visible even on the compact discard pile. */
-:is(.card-type-clover, .card-type-coin, .card-type-future).has-bc-art .bc-card-art {
+:is(.card-type-coin, .card-type-future).has-bc-art .bc-card-art {
   object-position: 50% 12%;
 }
+
+.card-type-clover.has-bc-art .bc-card-art { object-position: 50% 66%; }
 
 @media (max-height: 740px) {
   .my-hand .game-card.has-bc-art:not(.discard-mini) .card-art-stage { aspect-ratio: 1 / 1.1; }
