@@ -357,11 +357,21 @@
     return PORTRAITS[roleId] || PORTRAITS.loyal;
   }
 
+  function getPortraitUrl(roleId) {
+    return `/images/avalon/${ROLE_META[roleId] ? roleId : 'loyal'}.jpg`;
+  }
+
+  function renderPortraitImg(roleId, altName = '') {
+    const src = getPortraitUrl(roleId);
+    return `<img class="av-portrait-img" src="${src}" alt="${altName}" draggable="false" decoding="async" onload="this.parentElement && this.parentElement.classList.add('has-av-art')" onerror="this.remove()" />`;
+  }
+
   /**
    * Renders a unified vertical character portrait card HTML used in:
    * - bottom-left flippable identity card (full)
    * - sidebar role guide (compact)
    * - gallery & preview modal (large)
+   * - assassination & settlement reveal stage (reveal)
    */
   function renderCardHtml(roleId, { size = 'full', count = 0, visionHtml = '', footerTip = '', clickable = false } = {}) {
     const meta = getRoleMeta(roleId);
@@ -374,6 +384,7 @@
         ${countBadge}
         <div class="pc-art-stage">
           ${getPortraitSvg(meta.id)}
+          ${renderPortraitImg(meta.id, meta.name)}
           <div class="pc-art-vignette"></div>
         </div>
         <div class="pc-info-stage">
@@ -394,6 +405,8 @@
     ROLE_ORDER,
     getRoleMeta,
     getPortraitSvg,
+    getPortraitUrl,
+    renderPortraitImg,
     renderCardHtml
   };
 })();

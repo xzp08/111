@@ -1,123 +1,217 @@
-/* ==================== AVALON (圆桌骑士) — CASTLE ROUND STONE TABLE ==================== */
+/* ==================== AVALON (圆桌骑士) — MEDIEVAL OAK ROUND TABLE HALL ==================== */
 #app.theme-avalon {
-  background-color: var(--castle-slate-dark);
+  background-color: #1a1f28;
   background-image: var(--tex-stone-wall);
   background-size: 120px 60px;
 }
 
 #app.theme-avalon .table-arena {
   background: transparent;
+  position: relative;
 }
 
-/* Carved Stone Table Outer Rim with Riveted Bronze/Iron Ring */
+/* Arched Gothic Stained-Glass Windows on Castle Hall Wall */
+.avalon-hall-decor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.av-stained-window {
+  position: absolute;
+  top: 8px;
+  width: 82px;
+  height: 134px;
+  opacity: 0.56;
+  filter: drop-shadow(0 8px 18px rgba(232, 186, 84, 0.16));
+}
+
+.av-stained-window.win-left { left: 42px; }
+.av-stained-window.win-right { right: 42px; }
+
+/* Forged Iron-Bound Oak Round Table Rim with Metal Rivets */
 #app.theme-avalon .table-wood-frame {
-  background: linear-gradient(145deg, #4b5768 0%, #2c3543 52%, #19202a 100%);
-  border: 5px solid #0c1118;
-  box-shadow:
-    inset 0 0 0 3px rgba(216, 169, 75, 0.42),
-    inset 0 0 0 7px rgba(11, 16, 24, 0.72),
-    0 18px 36px rgba(0, 0, 0, 0.72);
-}
-
-/* Round Stone Table Surface (Carved Slate + Subtle Candlelight Center) */
-#app.theme-avalon .table-felt {
-  background-color: #2f3a49;
+  position: relative;
+  z-index: 2;
+  background-color: #4f311c;
   background-image:
-    radial-gradient(ellipse 68% 64% at 50% 48%, rgba(216, 169, 75, 0.14) 0%, rgba(16, 23, 33, 0.18) 55%, rgba(9, 13, 19, 0.68) 100%),
-    var(--tex-stone-slab);
-  background-size: 100% 100%, 120px 120px;
-  box-shadow: inset 0 0 58px rgba(6, 10, 16, 0.82);
+    radial-gradient(circle at 6% 50%, #c89d4c 0 3px, #1e120a 3.5px 5px, transparent 5.5px),
+    radial-gradient(circle at 94% 50%, #c89d4c 0 3px, #1e120a 3.5px 5px, transparent 5.5px),
+    radial-gradient(circle at 50% 4.5%, #c89d4c 0 3px, #1e120a 3.5px 5px, transparent 5.5px),
+    radial-gradient(circle at 50% 95.5%, #c89d4c 0 3px, #1e120a 3.5px 5px, transparent 5.5px),
+    radial-gradient(circle at 18% 14%, #b5893d 0 2.6px, #1e120a 3px 4.5px, transparent 5px),
+    radial-gradient(circle at 82% 14%, #b5893d 0 2.6px, #1e120a 3px 4.5px, transparent 5px),
+    radial-gradient(circle at 18% 86%, #b5893d 0 2.6px, #1e120a 3px 4.5px, transparent 5px),
+    radial-gradient(circle at 82% 86%, #b5893d 0 2.6px, #1e120a 3px 4.5px, transparent 5px),
+    var(--tex-wood-plank);
+  border: 4px solid #160d07;
+  box-shadow:
+    inset 0 0 0 2.5px rgba(216, 169, 75, 0.52),
+    inset 0 0 0 6px rgba(20, 11, 5, 0.72),
+    0 18px 38px rgba(0, 0, 0, 0.76);
 }
 
-/* Engraved Stone Ring on Table */
+/* Warm Aged Oak Tabletop with Carved Inlays & Candlelight Center Pool */
+#app.theme-avalon .table-felt {
+  background-color: #5a3a22;
+  background-image:
+    radial-gradient(ellipse 68% 66% at 50% 50%, rgba(246, 206, 122, 0.22) 0%, rgba(114, 72, 36, 0.18) 46%, rgba(34, 19, 10, 0.76) 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 226, 175, 0.04) 0px,
+      rgba(255, 226, 175, 0.04) 3px,
+      rgba(24, 13, 6, 0.14) 3px,
+      rgba(24, 13, 6, 0.14) 24px
+    ),
+    var(--tex-wood-plank);
+  background-size: 100% 100%, 28px 100%, 96px 140px;
+  border: 2.5px solid #2b180b;
+  box-shadow:
+    inset 0 0 0 3px rgba(216, 169, 75, 0.25),
+    inset 0 0 54px rgba(18, 9, 4, 0.8);
+}
+
+/* Carved Golden Inscription Ring on Oak Tabletop */
 #app.theme-avalon .table-felt-ring {
-  border: 2px solid rgba(216, 169, 75, 0.24);
-  box-shadow: inset 0 0 0 8px rgba(11, 16, 24, 0.22);
+  border: 2px solid rgba(232, 189, 98, 0.36);
+  box-shadow:
+    inset 0 0 0 6px rgba(28, 16, 8, 0.28),
+    inset 0 0 0 8px rgba(232, 189, 98, 0.18);
 }
 
 #app.theme-avalon .ring-arrow {
-  color: rgba(216, 169, 75, 0.42);
+  color: rgba(242, 207, 126, 0.56);
+}
+
+/* Table FX SVG Layer (Team Proposal Connection Lines & Assassination Dagger Vector) */
+.avalon-fx-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+  overflow: visible;
+}
+
+.av-team-line-outer {
+  fill: none;
+  stroke: rgba(30, 16, 6, 0.72);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.av-team-line-inner {
+  fill: none;
+  stroke: #f2cf7e;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 8 6;
+  animation: avDashFlow 0.7s linear infinite;
+}
+
+@keyframes avDashFlow {
+  to { stroke-dashoffset: -14; }
+}
+
+.av-dagger-line {
+  fill: none;
+  stroke: #b83242;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 10 6;
+  animation: avDashFlow 0.32s linear infinite;
 }
 
 #app.theme-avalon .hand-dock {
-  background-color: #161d27;
-  background-image: var(--tex-stone-wall);
-  background-size: 96px 48px;
+  background-color: #241810;
+  background-image: var(--tex-wood-plank);
+  background-size: 80px 120px;
   border-top: 3px solid var(--castle-gold-dim);
   box-shadow: inset 0 12px 24px rgba(0, 0, 0, 0.52);
 }
 
 #app.theme-avalon .lobby-game-pill {
-  background: #1f334f;
+  background: #3d2716;
   color: var(--castle-gold-bright);
   border-color: var(--castle-gold);
 }
 
-/* ==================== AVALON CENTER: ENGRAVED STONE TABLE INLAY ==================== */
+/* ==================== AVALON CENTER: OAK TABLETOP QUEST SHIELDS & VOTE SCROLL ==================== */
 .avalon-table-center {
   position: absolute;
   left: 50%;
-  top: 52%;
+  top: 50%;
   transform: translate(-50%, -50%);
-  width: min(490px, 65%);
+  width: min(470px, 62%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   z-index: 6;
   pointer-events: auto;
 }
 
-/* Engraved Chalice & Sword Centerpiece */
+/* Carved Sword & Chalice Centerpiece */
 .avalon-crest-bg {
   position: absolute;
-  inset: -44px;
+  inset: -42px;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  opacity: 0.14;
+  opacity: 0.16;
   z-index: -1;
 }
 
 .avalon-crest-bg svg {
-  width: 290px;
-  height: 290px;
+  width: 270px;
+  height: 270px;
 }
 
 .avalon-phase-banner {
-  background: rgba(20, 27, 37, 0.78);
-  color: #f4e6c8;
-  border: 1.5px solid rgba(216, 169, 75, 0.65);
+  background: rgba(34, 21, 12, 0.9);
+  color: #f7ebd2;
+  border: 2px solid var(--castle-gold);
   border-radius: 99px;
-  padding: 5px 14px;
+  padding: 4px 13px;
   font-family: var(--font-castle-display);
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 800;
   line-height: 1.25;
   text-align: center;
-  box-shadow: inset 0 1px 0 rgba(242, 207, 126, 0.25), 0 4px 10px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 3px 0 #140c06, 0 6px 14px rgba(0, 0, 0, 0.45);
   max-width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
+/* Hourglass / Candle Countdown Pill */
 .avalon-inline-timer {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 8px;
+  gap: 4px;
+  padding: 1px 8px 1px 6px;
   border-radius: 99px;
   background: rgba(216, 169, 75, 0.22);
   border: 1.5px solid var(--castle-gold);
   color: var(--castle-gold-bright);
   font-family: var(--font-num);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 900;
   white-space: nowrap;
+}
+
+.av-hourglass-svg {
+  width: 14px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-block;
 }
 
 .avalon-inline-timer.countdown-urgent {
@@ -127,46 +221,44 @@
 
 .avalon-phase-banner.phase-evil,
 .avalon-phase-banner.phase-assassinate {
-  background: rgba(74, 18, 26, 0.9);
-  border-color: var(--castle-gold);
+  background: rgba(82, 18, 26, 0.94);
+  border-color: var(--castle-gold-bright);
   color: #fde8e8;
 }
 
 .avalon-phase-banner.phase-quest {
-  background: rgba(24, 42, 68, 0.88);
-  border-color: var(--castle-gold);
-  color: #f4e6c8;
+  background: rgba(34, 48, 72, 0.92);
+  border-color: var(--castle-gold-bright);
+  color: #f7ebd2;
 }
 
 .avalon-speaking-pill {
-  background: rgba(13, 19, 28, 0.72);
-  color: #dfd1b5;
-  border: 1px solid rgba(216, 169, 75, 0.35);
+  background: rgba(34, 21, 12, 0.84);
+  color: #efe0c2;
+  border: 1.5px solid rgba(216, 169, 75, 0.45);
   border-radius: 99px;
   padding: 2px 11px;
-  font-size: 11px;
-  font-weight: 600;
-  max-width: 90%;
+  font-size: 10.5px;
+  font-weight: 700;
+  max-width: 92%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Engraved Stone Tabletop Quest Inlay (No heavy dark rectangular slab!) */
+/* Carved Tabletop Quest Shield Rail */
 .avalon-quest-board {
-  background: radial-gradient(ellipse at center, rgba(16, 22, 31, 0.42) 0%, rgba(16, 22, 31, 0.16) 72%, transparent 100%);
-  border: 1.5px solid rgba(216, 169, 75, 0.34);
-  outline: 1px dashed rgba(216, 169, 75, 0.18);
-  outline-offset: 4px;
-  border-radius: 44px;
-  padding: 10px 18px 9px;
-  box-shadow:
-    inset 0 3px 10px rgba(7, 10, 15, 0.52),
-    0 1px 0 rgba(255, 240, 200, 0.12);
+  background: radial-gradient(ellipse at center, rgba(32, 18, 10, 0.48) 0%, rgba(32, 18, 10, 0.16) 76%, transparent 100%);
+  border: 1.5px solid rgba(232, 189, 98, 0.45);
+  outline: 1px dashed rgba(232, 189, 98, 0.24);
+  outline-offset: 3px;
+  border-radius: 26px;
+  padding: 7px 14px 8px;
+  box-shadow: inset 0 3px 10px rgba(14, 7, 3, 0.52);
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .avalon-score-row {
@@ -174,7 +266,7 @@
   align-items: center;
   justify-content: space-between;
   font-family: var(--font-castle-display);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -183,64 +275,74 @@
 }
 
 .score-evil {
-  color: #f08a96;
+  color: #f59ea8;
 }
 
 .avalon-quests-track {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 9px;
+  gap: 8px;
 }
 
+/* Heraldic Quest Progress Shield (5 shields on the Round Table!) */
 .quest-medallion {
   position: relative;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 2.5px solid rgba(154, 172, 196, 0.42);
-  outline: 2px solid rgba(10, 14, 20, 0.68);
-  outline-offset: 2px;
-  background: radial-gradient(circle at 50% 45%, rgba(28, 36, 48, 0.68) 0%, rgba(16, 22, 30, 0.88) 100%);
-  color: #d7e0ec;
+  aspect-ratio: 0.88;
+  border-radius: 10px 10px 50% 50% / 10px 10px 44% 44%;
+  border: 2.5px solid #9c793b;
+  outline: 2px solid rgba(18, 10, 5, 0.78);
+  background: radial-gradient(circle at 50% 35%, #473222 0%, #2a1c12 100%);
+  color: #f0e2c6;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding-bottom: 4px;
   box-shadow:
-    inset 0 4px 8px rgba(0, 0, 0, 0.78),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+    inset 0 2px 3px rgba(255, 234, 185, 0.2),
+    0 4px 8px rgba(0, 0, 0, 0.56);
   overflow: visible;
-  transition: transform 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.22s ease, border-color 0.22s ease;
 }
 
 .quest-medallion.current {
-  background: #362e1e;
+  background: radial-gradient(circle at 50% 30%, #6c4d24 0%, #3d2812 100%);
   border-color: var(--castle-gold-bright);
-  color: #fff3d1;
+  color: #fff6dc;
   box-shadow:
-    0 0 0 2px rgba(216, 169, 75, 0.35),
-    0 4px 12px rgba(0, 0, 0, 0.6),
-    inset 0 0 12px rgba(242, 207, 126, 0.25);
-  transform: scale(1.07);
+    0 0 0 2px rgba(242, 207, 126, 0.48),
+    0 5px 12px rgba(0, 0, 0, 0.62);
+  transform: scale(1.06);
 }
 
-/* Success = Illuminated Antique Gold Seal */
+/* Success = Gleaming Gold Shield */
 .quest-medallion.success {
-  background: radial-gradient(circle at 38% 32%, #f7dc94 0%, #c99635 58%, #7d5714 100%);
-  color: #1f1404;
-  border-color: #fff0c2;
+  background: radial-gradient(circle at 38% 28%, #fae39f 0%, #d49e38 56%, #885d14 100%);
+  color: #211404;
+  border-color: #fff2c7;
   box-shadow:
-    0 0 14px rgba(216, 169, 75, 0.45),
-    inset 0 2px 3px rgba(255, 250, 230, 0.65);
+    0 0 12px rgba(232, 186, 84, 0.52),
+    inset 0 2px 3px rgba(255, 250, 230, 0.7);
 }
 
-/* Fail = Cracked Wine-Red Seal */
+/* Fail = Shattered Wine-Red Shield */
 .quest-medallion.fail {
-  background: radial-gradient(circle at 38% 32%, #b83242 0%, #741a24 62%, #3d0c12 100%);
+  background: radial-gradient(circle at 38% 28%, #c03546 0%, #7d1b26 60%, #440c13 100%);
   color: #fde8ea;
-  border-color: #e06c7a;
+  border-color: #e67886;
   box-shadow:
-    0 0 12px rgba(140, 35, 48, 0.55),
-    inset 0 2px 8px rgba(0, 0, 0, 0.65);
+    0 0 10px rgba(140, 35, 48, 0.58),
+    inset 0 2px 8px rgba(0, 0, 0, 0.68);
+}
+
+.quest-medallion.shield-just-resolved {
+  animation: avShieldResolvePop 0.65s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+@keyframes avShieldResolvePop {
+  0% { transform: scale(0.76); }
+  45% { transform: scale(1.2); }
+  100% { transform: scale(1); }
 }
 
 .quest-crack-svg {
@@ -248,7 +350,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.45;
+  opacity: 0.68;
   pointer-events: none;
 }
 
@@ -256,9 +358,9 @@
   position: relative;
   z-index: 1;
   font-family: var(--font-castle-display);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
-  opacity: 0.85;
+  opacity: 0.88;
   line-height: 1;
 }
 
@@ -266,7 +368,7 @@
   position: relative;
   z-index: 1;
   font-family: var(--font-num);
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 900;
   line-height: 1.05;
 }
@@ -274,10 +376,13 @@
 .quest-sub-note {
   position: relative;
   z-index: 1;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   line-height: 1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.quest-medallion.success .quest-sub-note {
+  text-shadow: none;
 }
 
 .quest-two-fail-badge {
@@ -289,47 +394,121 @@
   border: 1.5px solid var(--castle-gold);
   border-radius: 99px;
   padding: 1px 5px;
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 900;
   z-index: 2;
 }
 
-/* Reject Counter Track */
+/* Secret Face-Down Quest Cards Laid at Tabletop Center during QUEST_VOTE */
+.av-quest-table-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 3px 0 1px;
+}
+
+.av-facedown-quest-card {
+  width: 34px;
+  height: 46px;
+  border-radius: 6px;
+  background: #232d3d;
+  border: 2px solid var(--castle-gold);
+  box-shadow: 0 3px 0 #120b06;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  color: var(--castle-gold-bright);
+}
+
+.av-facedown-quest-card.is-sealed {
+  background: #3d211a;
+  border-color: #f2cf7e;
+}
+
+/* Parchment Vote & Proposal Record Scroll on Tabletop */
+.avalon-vote-scroll {
+  position: relative;
+  width: 100%;
+  background-color: var(--castle-parchment);
+  background-image: var(--tex-parchment);
+  color: var(--castle-parchment-ink);
+  border: 2px solid #593e24;
+  border-left: 7px solid #8a6434;
+  border-right: 7px solid #8a6434;
+  border-radius: 7px;
+  padding: 5px 10px;
+  box-shadow: 0 3px 0 #1d120a, 0 6px 14px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.avalon-scroll-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 800;
+  color: #3a2412;
+}
+
+.avalon-scroll-body {
+  font-size: 11px;
+  font-weight: 700;
+  color: #4f351e;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.avalon-scroll-tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 900;
+}
+
+.av-tally-green { color: #1d6b3c; }
+.av-tally-red { color: #9f1d2c; }
+
+/* Reject Counter Track inside Scroll */
 .avalon-reject-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(216, 169, 75, 0.22);
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #d0dae6;
+  gap: 6px;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(90, 62, 34, 0.35);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #543b24;
 }
 
 .reject-seals {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .reject-seal {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  border: 1.5px solid #59677b;
-  background: #171e28;
+  border: 1.5px solid #6b5338;
+  background: #e5d5b4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 900;
-  color: #8f9cad;
+  color: #5c452d;
 }
 
 .reject-seal.filled {
   background: var(--castle-wine-bright);
-  border-color: #f5b3bc;
+  border-color: #4a0c13;
   color: #fff;
 }
 
@@ -338,16 +517,7 @@
 }
 
 .avalon-last-result-ribbon {
-  width: 100%;
-  background: rgba(12, 17, 25, 0.92);
-  border: 1.5px solid var(--castle-gold-dim);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #efe1c4;
-  text-align: center;
-  line-height: 1.35;
+  display: none;
 }
 
 /* ==================== KNIGHT CHAIR SEATS & HERALDIC SHIELD AVATARS ==================== */
@@ -457,13 +627,29 @@
   transform: translate(-50%, -54%) scale(1.05);
 }
 
-/* Captain Pennant Flag */
+/* Captain Royal Crown & Rising Team Pennant Flag */
 .captain-pennant {
   position: absolute;
   top: -22px;
-  right: 8px;
-  background: linear-gradient(180deg, #a62837 0%, #6d1822 100%);
-  color: var(--castle-gold-bright);
+  right: 6px;
+  background: linear-gradient(180deg, #e5b24c 0%, #a56e18 100%);
+  color: #211404;
+  border: 1.5px solid #3d2407;
+  border-radius: 6px 6px 3px 3px;
+  padding: 1px 7px 2px;
+  font-size: 9.5px;
+  font-weight: 900;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  z-index: 6;
+}
+
+.team-pennant-flag {
+  position: absolute;
+  top: -24px;
+  left: 6px;
+  background: linear-gradient(180deg, #275382 0%, #16314f 100%);
+  color: #fae39f;
   border: 1.5px solid var(--castle-gold);
   border-radius: 3px 3px 0 0;
   padding: 1px 6px 4px;
@@ -472,7 +658,26 @@
   clip-path: polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%);
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55);
   white-space: nowrap;
-  z-index: 5;
+  z-index: 6;
+  animation: avFlagRise 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
+
+@keyframes avFlagRise {
+  0% { transform: translateY(12px) scaleY(0.3); opacity: 0; }
+  100% { transform: translateY(0) scaleY(1); opacity: 1; }
+}
+
+/* Assassin Standing Forward at Finale */
+#app.theme-avalon .opponent-seat.assassin-standing,
+#app.theme-avalon .self-seat-badge.assassin-standing {
+  transform: translate(-50%, -62%) scale(1.12) !important;
+  border-color: #c9384a !important;
+  box-shadow: 0 0 0 3px #f2cf7e, 0 12px 26px rgba(92, 14, 22, 0.8) !important;
+  z-index: 65 !important;
+}
+
+#app.theme-avalon .self-seat-badge.assassin-standing {
+  transform: translateX(-50%) translateY(-10px) scale(1.1) !important;
 }
 
 /* Heraldic Shield Crest Avatar */
@@ -557,18 +762,21 @@
   border-color: var(--castle-gold);
 }
 
+/* Heraldic Vote Shields: Green Shield = Approve, Red Shield = Reject */
+.avalon-seat-tag.vote-shield-green,
 .avalon-seat-tag.vote-shield-gold {
-  background: linear-gradient(180deg, #f5d37e 0%, #c8922d 100%);
-  color: #1f1404;
-  border-color: #4f3509;
-  border-radius: 4px 4px 9px 9px;
+  background: linear-gradient(180deg, #439a5d 0%, #1f6435 100%);
+  color: #f3fff5;
+  border-color: #0e381c;
+  border-radius: 4px 4px 10px 10px;
 }
 
+.avalon-seat-tag.vote-shield-red,
 .avalon-seat-tag.vote-shield-black {
-  background: linear-gradient(180deg, #323942 0%, #11151a 100%);
-  color: #e2e8f0;
-  border-color: #07090c;
-  border-radius: 4px 4px 9px 9px;
+  background: linear-gradient(180deg, #c63847 0%, #7d1924 100%);
+  color: #fff2f4;
+  border-color: #3d090f;
+  border-radius: 4px 4px 10px 10px;
 }
 
 .avalon-seat-tag.shield-reveal-anim {
@@ -833,22 +1041,22 @@
   flex-wrap: wrap;
 }
 
-/* Approve = Gold Shield Button, Reject = Black Iron Shield Button */
+/* Approve = Heraldic Green Shield Button, Reject = Heraldic Red Shield Button */
 .btn-avalon-approve {
-  background: linear-gradient(180deg, #f2cf7e 0%, #c68f2b 100%);
-  color: #1f1404;
-  border: 2.5px solid #4a3208;
-  box-shadow: 0 3px 0 #2e1e04;
+  background: linear-gradient(180deg, #459e5f 0%, #226a39 100%);
+  color: #f6fff7;
+  border: 2.5px solid #123e20;
+  box-shadow: 0 3px 0 #0b2914;
   font-family: var(--font-castle-display);
   font-weight: 800;
   flex: 1;
 }
 
 .btn-avalon-reject {
-  background: linear-gradient(180deg, #323a44 0%, #14181e 100%);
-  color: #eef2f6;
-  border: 2.5px solid #090b0e;
-  box-shadow: 0 3px 0 #050608;
+  background: linear-gradient(180deg, #c53746 0%, #801a25 100%);
+  color: #fff2f4;
+  border: 2.5px solid #420a10;
+  box-shadow: 0 3px 0 #260508;
   font-family: var(--font-castle-display);
   font-weight: 800;
   flex: 1;
@@ -1405,6 +1613,22 @@
   width: 100%;
   height: 100%;
   display: block;
+  transition: opacity 0.16s ease;
+}
+
+.pc-art-stage .av-portrait-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+  opacity: 1;
+  pointer-events: none;
+}
+
+.pc-art-stage.has-av-art > svg {
+  opacity: 0;
 }
 
 .pc-art-vignette {
@@ -1548,15 +1772,15 @@
 .avalon-preview-stage .pc-role-desc { font-size: 13px; line-height: 1.45; margin-top: 4px; }
 .avalon-preview-stage .pc-info-stage { padding: 10px 12px; gap: 6px; }
 
-/* Full 8-Card Gallery Modal (Pinned Header/Footer + Smooth Internal Scroll) */
+/* Full 8-Card Gallery Modal (Pinned Header/Footer + Crisp Vertical Card Proportions) */
 .avalon-gallery-modal-box {
-  width: min(1240px, 96vw) !important;
-  max-width: 96vw !important;
-  max-height: min(88dvh, 88vh) !important;
+  width: min(980px, 95vw) !important;
+  max-width: 95vw !important;
+  max-height: min(90dvh, 90vh) !important;
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
-  padding: 16px 16px 14px !important;
+  padding: 14px 16px 12px !important;
 }
 
 .avalon-gallery-modal-box .modal-title,
@@ -1578,22 +1802,23 @@
   -webkit-overflow-scrolling: touch;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin: 4px 0 12px;
+  gap: 11px;
+  margin: 4px 0 10px;
   padding: 4px 6px 8px 2px;
   align-content: start;
 }
 
 .avalon-portrait-card.size-gallery {
-  height: 236px;
+  height: 292px;
   border-width: 3px;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
-.avalon-portrait-card.size-gallery .pc-role-name { font-size: 13px; }
-.avalon-portrait-card.size-gallery .pc-camp-pill { font-size: 8px; padding: 0 4px; }
-.avalon-portrait-card.size-gallery .pc-role-desc { font-size: 9.2px; line-height: 1.2; }
-.avalon-portrait-card.size-gallery .pc-info-stage { padding: 5px 5px; }
+.avalon-portrait-card.size-gallery .pc-art-stage { height: 67%; }
+.avalon-portrait-card.size-gallery .pc-role-name { font-size: 15px; }
+.avalon-portrait-card.size-gallery .pc-camp-pill { font-size: 9px; padding: 1px 6px; }
+.avalon-portrait-card.size-gallery .pc-role-desc { font-size: 10.8px; line-height: 1.32; }
+.avalon-portrait-card.size-gallery .pc-info-stage { padding: 6px 8px; gap: 4px; }
 
 /* Game Over Sequential Mini Seat Reveal Card */
 @keyframes seatCardFlipReveal {
@@ -1620,17 +1845,471 @@
 
 .seat-role-mini-card.camp-evil { border-color: var(--castle-wine-bright); }
 .seat-role-mini-card svg { width: 100%; height: 100%; display: block; }
+.seat-role-mini-card .av-portrait-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+.seat-role-mini-card.has-av-art > svg { opacity: 0; }
 .seat-role-mini-label {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(12, 16, 24, 0.88);
+  z-index: 2;
+  background: rgba(20, 12, 7, 0.9);
   color: #f4e6c8;
   font-size: 8px;
   font-weight: 900;
   text-align: center;
   line-height: 1.3;
+}
+
+/* ==================== AVALON STAGED ANIMATION OVERLAYS (SKIPPABLE, NON-BLOCKING) ==================== */
+.avalon-night-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 158;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, rgba(28, 22, 16, 0.36) 0%, rgba(10, 12, 18, 0.78) 100%);
+  animation: avNightBreath 1.5s ease-in-out forwards;
+}
+
+@keyframes avNightBreath {
+  0% { opacity: 0; }
+  22% { opacity: 1; }
+  75% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+.avalon-phase-ribbon {
+  position: fixed;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 166;
+  pointer-events: none;
+  background-color: var(--castle-parchment);
+  background-image: var(--tex-parchment);
+  color: #2b180b;
+  border: 2.5px solid #593e24;
+  outline: 2px solid #160e08;
+  border-radius: 99px;
+  padding: 5px 22px;
+  font-family: var(--font-castle-display);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  box-shadow: 0 4px 0 #160e08, 0 10px 22px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  animation: avPhaseRibbonSlide 1.55s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes avPhaseRibbonSlide {
+  0% { opacity: 0; transform: translate(-50%, -18px) scale(0.92); }
+  15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.97); }
+}
+
+.avalon-stage-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 176;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 12px clamp(40px, 11vh, 110px);
+}
+
+.avalon-stage-card {
+  position: relative;
+  background-color: var(--castle-parchment);
+  background-image: var(--tex-parchment);
+  color: var(--castle-parchment-ink);
+  border: 3.5px solid #593e24;
+  outline: 3px solid #160d07;
+  border-radius: 16px;
+  padding: 16px 24px;
+  min-width: min(350px, 90vw);
+  max-width: min(460px, 94vw);
+  box-shadow: 0 7px 0 #160d07, 0 20px 44px rgba(0, 0, 0, 0.68);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  animation: avStagePopIn 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.18) forwards;
+}
+
+.avalon-stage-card.tone-good {
+  border-color: var(--castle-gold);
+}
+
+.avalon-stage-card.tone-evil {
+  border-color: var(--castle-wine-bright);
+  background-color: #f7e6e4;
+}
+
+@keyframes avStagePopIn {
+  0% { transform: scale(0.8) translateY(14px); opacity: 0; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.av-stage-title {
+  font-family: var(--font-castle-display);
+  font-size: 20px;
+  font-weight: 800;
+  color: #241409;
+  line-height: 1.2;
+}
+
+.av-stage-sub {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4d3520;
+  line-height: 1.4;
+}
+
+.av-skip-chip {
+  pointer-events: auto;
+  background: rgba(244, 232, 206, 0.96);
+  color: #2c1a0c;
+  border: 2px solid #2c1a0c;
+  border-radius: 99px;
+  padding: 3px 13px;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #160d07;
+}
+
+/* Vote Reveal Banner Animation (Rise on Approve / Drop on Reject) */
+.av-vote-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 2px 0;
+}
+
+.av-vote-shield-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 8px 8px 18px 18px;
+  font-family: var(--font-castle-display);
+  font-size: 16px;
+  font-weight: 800;
+  border: 2.5px solid #1d140c;
+  box-shadow: 0 3px 0 #1d140c;
+}
+
+.av-vote-shield-pill.green {
+  background: linear-gradient(180deg, #439a5d 0%, #216637 100%);
+  color: #f4fff6;
+}
+
+.av-vote-shield-pill.red {
+  background: linear-gradient(180deg, #c63847 0%, #7d1924 100%);
+  color: #fff3f4;
+}
+
+.av-flag-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 16px;
+  border-radius: 8px;
+  font-family: var(--font-castle-display);
+  font-size: 15px;
+  font-weight: 800;
+  border: 2px solid #24160b;
+}
+
+.av-flag-verdict.rising {
+  background: #23593a;
+  color: #fae39f;
+  animation: avVerdictBannerRise 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
+
+.av-flag-verdict.falling {
+  background: #7a1c27;
+  color: #fde8ea;
+  animation: avVerdictBannerFall 0.65s ease-in forwards;
+}
+
+@keyframes avVerdictBannerRise {
+  0% { transform: translateY(18px) scale(0.85); opacity: 0; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes avVerdictBannerFall {
+  0% { transform: translateY(-6px) rotate(0deg); }
+  55% { transform: translateY(2px) rotate(-6deg); }
+  100% { transform: translateY(6px) rotate(-9deg); opacity: 0.92; }
+}
+
+/* Quest Cards Simultaneous 3D Flip Stage */
+.av-quest-reveal-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+  perspective: 760px;
+}
+
+.av-quest-reveal-card {
+  width: 68px;
+  height: 96px;
+  border-radius: 10px;
+  border: 3px solid #24160b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: var(--font-castle-display);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 4px 0 #1b1008;
+  animation: avQuestCardFlip 0.56s cubic-bezier(0.22, 0.9, 0.3, 1.15) var(--qdelay, 0s) backwards;
+}
+
+.av-quest-reveal-card.is-success {
+  background: linear-gradient(160deg, #fae39f 0%, #cf9832 100%);
+  color: #211404;
+}
+
+.av-quest-reveal-card.is-fail {
+  background: linear-gradient(160deg, #b83242 0%, #6d141e 100%);
+  color: #fde8ea;
+}
+
+.av-quest-reveal-card .q-ico {
+  font-size: 28px;
+  line-height: 1;
+}
+
+@keyframes avQuestCardFlip {
+  0% { transform: rotateY(180deg) scale(0.84); opacity: 0.5; }
+  100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+}
+
+/* Quest Smoke / Gold Sparks inside Stage Card */
+.av-stage-fx-puffs {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.av-fx-puff {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: var(--pbg, #3a2d2d);
+  border: 2px solid #1b1210;
+  opacity: 0;
+  animation: avStagePuff 0.95s ease-out var(--pdelay, 0s) forwards;
+}
+
+@keyframes avStagePuff {
+  0% { transform: translate(0, 0) scale(0.35); opacity: 0.85; }
+  100% { transform: translate(var(--ptx, 90px), var(--pty, -60px)) scale(1.3); opacity: 0; }
+}
+
+/* Assassination Target Oil-Painted Card Reveal */
+.av-assassin-reveal-card-wrap {
+  width: 174px;
+  height: 256px;
+  margin: 2px auto 6px;
+  flex-shrink: 0;
+  animation: avQuestCardFlip 0.62s cubic-bezier(0.22, 0.9, 0.3, 1.15) forwards;
+}
+
+.av-assassin-reveal-card-wrap .avalon-portrait-card {
+  height: 100%;
+}
+
+.av-assassin-reveal-card-wrap .pc-art-stage { height: 64%; }
+.av-assassin-reveal-card-wrap .pc-role-name { font-size: 14px; }
+.av-assassin-reveal-card-wrap .pc-role-desc { font-size: 9.5px; line-height: 1.24; }
+
+/* Deal Card Flying Seal */
+.av-deal-card-fly {
+  position: fixed;
+  width: 44px;
+  height: 62px;
+  border-radius: 7px;
+  background: #232d3d;
+  border: 2px solid var(--castle-gold);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: var(--castle-gold-bright);
+  pointer-events: none;
+  z-index: 162;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+}
+
+/* Speaking-Order Gliding Brass Quill Token Around Round Table */
+.av-speaker-glide-token {
+  position: fixed;
+  z-index: 164;
+  pointer-events: none;
+  padding: 4px 11px;
+  border-radius: 99px;
+  background-color: var(--castle-parchment);
+  background-image: var(--tex-parchment);
+  color: #2c180a;
+  border: 2px solid var(--castle-gold);
+  outline: 1.5px solid #1a0f07;
+  font-family: var(--font-castle-display);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 #1a0f07, 0 8px 16px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%) scale(0.92);
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+
+/* Toolbar Active States for Avalon */
+#btn-avalon-ambient.is-off,
+#btn-avalon-motion.is-reduced {
+  background: #4e6b5c;
+  color: #fff8e7;
+  border-color: var(--castle-gold-bright);
+}
+
+/* Reduced Motion Mode for Avalon (.av-reduced-motion) */
+#app.av-reduced-motion .avalon-night-veil,
+#app.av-reduced-motion .av-stage-fx-puffs,
+#app.av-reduced-motion .av-deal-card-fly,
+#app.av-reduced-motion .confetti-layer {
+  display: none !important;
+}
+
+#app.av-reduced-motion .opponent-seat,
+#app.av-reduced-motion .team-pennant-flag,
+#app.av-reduced-motion .quest-medallion,
+#app.av-reduced-motion .avalon-stage-card,
+#app.av-reduced-motion .av-quest-reveal-card,
+#app.av-reduced-motion .av-assassin-reveal-card-wrap,
+#app.av-reduced-motion .avalon-phase-ribbon,
+#app.av-reduced-motion .av-team-line-inner,
+#app.av-reduced-motion .castle-torch .torch-flame,
+#app.av-reduced-motion .castle-torch .torch-halo {
+  animation: none !important;
+  transition-duration: 0.05s !important;
+}
+
+/* Compact Desktop Height Alignment (1366x768) */
+@media (max-height: 860px) and (min-width: 960px) {
+  #app.theme-avalon .avalon-table-center {
+    width: min(440px, 60%);
+    gap: 4px;
+  }
+  #app.theme-avalon .avalon-quest-board {
+    padding: 6px 12px;
+    gap: 4px;
+  }
+  #app.theme-avalon .avalon-quests-track {
+    gap: 6px;
+  }
+  #app.theme-avalon .quest-size-num {
+    font-size: 15px;
+  }
+  #app.theme-avalon .opponent-seat {
+    width: 132px;
+    padding: 5px 7px;
+  }
+}
+
+/* 10-Player & Mobile Portrait (<= 520px) Seat/Scroll Clearance */
+@media (max-width: 520px) {
+  .av-stained-window {
+    display: none;
+  }
+  #app.theme-avalon .game-topbar {
+    padding: 3px 5px;
+    gap: 3px;
+  }
+  #app.theme-avalon .game-topbar .btn-xs {
+    padding: 2px 5px;
+    font-size: 10px;
+  }
+  #app.theme-avalon .avalon-table-center {
+    width: 49.5%;
+    top: 50.5%;
+    gap: 3px;
+  }
+  #app.theme-avalon .avalon-score-row {
+    font-size: 8.5px;
+    white-space: nowrap;
+    gap: 3px;
+  }
+  #app.theme-avalon .avalon-vote-scroll {
+    padding: 3px 5px;
+    border-left-width: 4px;
+    border-right-width: 4px;
+    font-size: 8.5px;
+  }
+  #app.theme-avalon .avalon-scroll-body {
+    font-size: 8.5px;
+  }
+  #app.theme-avalon .opponent-seat {
+    width: 72px;
+    padding: 2px 3px;
+  }
+  #app.theme-avalon .shield-avatar-wrap {
+    width: 20px;
+    height: 22px;
+    padding: 1.5px;
+  }
+  #app.theme-avalon .shield-avatar-inner {
+    font-size: 11px;
+  }
+  #app.theme-avalon .opponent-seat .seat-name {
+    font-size: 8.6px;
+    max-width: 45px;
+  }
+  #app.theme-avalon .quest-two-fail-badge {
+    top: -9px;
+    right: -4px;
+  }
+  .team-pennant-flag,
+  .captain-pennant {
+    top: -16px;
+    font-size: 7.5px;
+    padding: 0 4px 2px;
+  }
+  .av-stage-title { font-size: 16.5px; }
+  .av-stage-sub { font-size: 11.5px; }
+  .av-quest-reveal-card { width: 54px; height: 76px; font-size: 11px; }
+  .av-quest-reveal-card .q-ico { font-size: 22px; }
+  #btn-avalon-ambient,
+  #btn-avalon-motion,
+  #btn-avalon-gallery-quick {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
 }
 
 /* Assassination Target Unrevealed Card Silhouette */

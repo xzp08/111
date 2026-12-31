@@ -1,4 +1,35 @@
 (() => {
+  const AVALON_REDUCED_MOTION_KEY = 'avalon_reduced_motion_v1';
+
+  const HOURGLASS_SVG = `<svg class="av-hourglass-svg" viewBox="0 0 24 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M5 3 H19 M5 25 H19" stroke="#f2cf7e" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M7 4 C7 10 10.5 12.5 12 14 C13.5 12.5 17 10 17 4 Z" fill="rgba(242,207,126,0.22)" stroke="#f2cf7e" stroke-width="1.6"/>
+    <path d="M7 24 C7 18 10.5 15.5 12 14 C13.5 15.5 17 18 17 24 Z" fill="rgba(242,207,126,0.38)" stroke="#f2cf7e" stroke-width="1.6"/>
+    <path d="M9.2 7 H14.8 L12 11.8 Z" fill="#f7c948"/>
+    <path d="M9 22.5 H15 L12 18.2 Z" fill="#e5a93c"/>
+  </svg>`;
+
+  function loadAvalonReducedMotion() {
+    try {
+      const saved = localStorage.getItem(AVALON_REDUCED_MOTION_KEY);
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+      const partyPrefs = JSON.parse(localStorage.getItem('party_prefs') || 'null');
+      if (partyPrefs && partyPrefs.motion === false) return true;
+    } catch (_) {}
+    try {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function saveAvalonReducedMotion(val) {
+    try {
+      localStorage.setItem(AVALON_REDUCED_MOTION_KEY, val ? '1' : '0');
+    } catch (_) {}
+  }
+
   const AVALON_CREST_SVG = `<svg viewBox="0 0 220 220" fill="none" xmlns="http://www.w3.org/2000/svg">
     <circle cx="110" cy="110" r="96" stroke="#d8a94b" stroke-width="3" stroke-dasharray="10 6"/>
     <circle cx="110" cy="110" r="82" stroke="#d8a94b" stroke-width="1.5" opacity="0.6"/>
@@ -58,12 +89,35 @@
       this.lastTickSecond = null;
       this.justFlippedCard = false;
       this.animateShieldReveal = false;
+      this.isVisible = false;
+      this.reducedMotion = loadAvalonReducedMotion();
+      this.fxTimers = window.PlatformUI.createEffectTimers();
+      this.lastDealtRound = 0;
+      this.lastCaptainId = null;
+      this.lastPhaseBannerKey = '';
+      this.lastResolvedQuestNum = 0;
+      this.assassinStandingId = null;
+      this.stageTimer = null;
+      this.ribbonTimer = null;
 
       const $ = (id) => document.getElementById(id);
       this.els = {
+        app: $('app'),
         center: $('avalon-table-center'),
         dock: $('avalon-dock-area'),
         modalsMount: $('avalon-modals-mount'),
+        hallDecor: $('avalon-hall-decor'),
+        fxSvg: $('avalon-fx-svg'),
+        nightVeil: $('avalon-night-veil'),
+        phaseRibbon: $('avalon-phase-ribbon'),
+        phaseRibbonText: $('avalon-phase-ribbon-text'),
+        stageOverlay: $('avalon-stage-overlay'),
+        stageCard: $('avalon-stage-card'),
+        btnSkipStage: $('btn-avalon-skip-stage'),
+        btnAmbient: $('btn-avalon-ambient'),
+        btnMotion: $('btn-avalon-motion'),
+        btnGalleryQuick: $('btn-avalon-gallery-quick'),
+        fxFlightLayer: $('fx-flight-layer'),
         assassinVeil: $('avalon-assassin-veil'),
         daggerFx: $('avalon-dagger-fx'),
         opponentsLayer: $('opponents-layer'),
@@ -74,7 +128,293 @@
         cardGuideList: $('card-guide-list')
       };
 
+      this.bindAvalonControls();
       this.mountModals();
+    },
+
+    bindAvalonControls() {
+      this.els.btnAmbient?.addEventListener('click', () => {
+        const on = window.AvalonAudio?.toggleAmbient?.();
+        this.syncAvalonToolbarButtons();
+        window.PlatformUI.showToast(on ? '🔥 火把环境声已开启' : '🔇 火把环境声已关闭', 'info', 1800);
+      });
+      this.els.btnMotion?.addEventListener('click', () => {
+        this.reducedMotion = !this.reducedMotion;
+        saveAvalonReducedMotion(this.reducedMotion);
+        this.syncAvalonToolbarButtons();
+        if (this.reducedMotion) {
+          this.skipStageOverlay();
+          window.PlatformUI.stopConfetti(document.getElementById('confetti-layer'));
+        }
+        window.PlatformUI.showToast(
+          this.reducedMotion ? '🪶 已开启「减少动效」，跳过过场与粒子演出' : '✨ 已恢复完整圆桌演出动效',
+          'info',
+          2000
+        );
+      });
+      this.els.btnGalleryQuick?.addEventListener('click', () => this.openRoleGallery());
+      this.els.btnSkipStage?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.skipStageOverlay();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !this.isVisible) return;
+        if (this.els.stageOverlay && !this.els.stageOverlay.classList.contains('hidden')) {
+          this.skipStageOverlay();
+        }
+      });
+      this.syncAvalonToolbarButtons();
+    },
+
+    syncAvalonToolbarButtons() {
+      if (this.els.btnAmbient) {
+        const ambOn = window.AvalonAudio ? window.AvalonAudio.isAmbientEnabled() : true;
+        this.els.btnAmbient.textContent = ambOn ? '🔥 火把声: 开' : '🔥 火把声: 关';
+        this.els.btnAmbient.setAttribute('aria-pressed', ambOn ? 'true' : 'false');
+        this.els.btnAmbient.classList.toggle('is-off', !ambOn);
+      }
+      if (this.els.btnMotion) {
+        this.els.btnMotion.textContent = this.reducedMotion ? '🪶 减少动效: 开' : '✨ 动效: 开';
+        this.els.btnMotion.setAttribute('aria-pressed', this.reducedMotion ? 'true' : 'false');
+        this.els.btnMotion.classList.toggle('is-reduced', this.reducedMotion);
+      }
+      if (this.els.app) {
+        this.els.app.classList.toggle('av-reduced-motion', Boolean(this.isVisible && this.reducedMotion));
+      }
+    },
+
+    skipStageOverlay() {
+      if (this.stageTimer) {
+        this.fxTimers.cancel(this.stageTimer);
+        this.stageTimer = null;
+      }
+      this.els.stageOverlay?.classList.add('hidden');
+      this.els.nightVeil?.classList.add('hidden');
+      this.els.daggerFx?.classList.add('hidden');
+    },
+
+    showStageOverlay(html, { tone = 'neutral', durationMs = 2100 } = {}) {
+      if (!this.els.stageOverlay || !this.els.stageCard) return;
+      if (this.stageTimer) {
+        this.fxTimers.cancel(this.stageTimer);
+        this.stageTimer = null;
+      }
+      this.els.stageCard.className = `avalon-stage-card${tone === 'good' ? ' tone-good' : tone === 'evil' ? ' tone-evil' : ''}`;
+      this.els.stageCard.innerHTML = html;
+      this.els.stageOverlay.classList.remove('hidden');
+      const holdMs = this.reducedMotion ? Math.min(durationMs, 1100) : durationMs;
+      this.stageTimer = this.fxTimers.after(() => {
+        this.stageTimer = null;
+        this.els.stageOverlay?.classList.add('hidden');
+      }, holdMs);
+    },
+
+    showPhaseRibbon(text) {
+      if (!text || !this.els.phaseRibbon || !this.els.phaseRibbonText) return;
+      if (this.ribbonTimer) {
+        this.fxTimers.cancel(this.ribbonTimer);
+        this.ribbonTimer = null;
+      }
+      this.els.phaseRibbonText.textContent = text;
+      this.els.phaseRibbon.classList.remove('hidden');
+      this.els.phaseRibbon.style.animation = 'none';
+      void this.els.phaseRibbon.offsetWidth;
+      this.els.phaseRibbon.style.animation = '';
+      this.ribbonTimer = this.fxTimers.after(() => {
+        this.ribbonTimer = null;
+        this.els.phaseRibbon?.classList.add('hidden');
+      }, this.reducedMotion ? 950 : 1580);
+    },
+
+    playIdentityDealAndNightFx(state, av) {
+      if (!state || !av) return;
+      window.AvalonAudio?.nightFall?.();
+      const seated = (state.players || []).filter((p) => !p.spectator);
+      const hasVision = Boolean(av.knownPlayers && av.knownPlayers.length > 0);
+      const privateTip =
+        state.me?.spectator
+          ? '观战席已就绪，请静候圆桌骑士展开首轮讨论'
+          : hasVision
+            ? '🌙 夜晚睁眼视野已秘密封入左下角身份卡，点击翻牌查看（10秒自动盖住）'
+            : '🕯️ 你的身份密令已送达左下角，点击即可私密翻开（10秒自动盖住）';
+
+      if (!this.reducedMotion) {
+        this.els.nightVeil?.classList.remove('hidden');
+        this.fxTimers.after(() => this.els.nightVeil?.classList.add('hidden'), 1550);
+
+        // Fly sealed parchment identity cards from center of Round Table to every seated knight
+        const centerRect = this.els.center?.getBoundingClientRect();
+        if (centerRect && centerRect.width > 0 && this.els.fxFlightLayer) {
+          const cx = centerRect.left + centerRect.width / 2 - 22;
+          const cy = centerRect.top + centerRect.height / 2 - 31;
+          seated.forEach((p, idx) => {
+            const targetEl =
+              p.id === state.me?.id
+                ? document.getElementById('avalon-id-card') || this.els.selfSeatBadge
+                : this.els.opponentsLayer?.querySelector(`[data-player-id="${p.id}"]`);
+            const tr = targetEl?.getBoundingClientRect();
+            if (!tr || tr.width === 0) return;
+            this.fxTimers.after(() => {
+              window.AvalonAudio?.dealCard?.();
+              const card = document.createElement('div');
+              card.className = 'av-deal-card-fly';
+              card.textContent = '🕯️';
+              card.style.left = `${cx.toFixed(1)}px`;
+              card.style.top = `${cy.toFixed(1)}px`;
+              card.style.transform = 'translate(0, 0) scale(0.8)';
+              card.style.opacity = '1';
+              this.els.fxFlightLayer.appendChild(card);
+              const dx = tr.left + tr.width / 2 - (cx + 22);
+              const dy = tr.top + tr.height / 2 - (cy + 31);
+              requestAnimationFrame(() => {
+                card.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(0.95) rotate(${(idx % 2 === 0 ? 1 : -1) * 8}deg)`;
+                card.style.opacity = '0.2';
+              });
+              this.fxTimers.after(() => card.remove(), 500);
+            }, idx * 65);
+          });
+        }
+      }
+
+      this.showStageOverlay(
+        `
+          <div class="av-stage-title">🌙 入夜 · 发放骑士密令</div>
+          <div class="av-stage-sub">${window.PlatformUI.escapeHtml(privateTip)}</div>
+        `,
+        { tone: 'good', durationMs: 1850 }
+      );
+    },
+
+    renderTeamProposalLines(state, teamIds, show) {
+      const svg = this.els.fxSvg;
+      if (!svg) return;
+      svg.innerHTML = '';
+      if (!show || !teamIds || teamIds.length === 0) {
+        svg.classList.add('hidden');
+        return;
+      }
+      const felt = svg.parentElement;
+      const feltRect = felt?.getBoundingClientRect();
+      const centerRect = this.els.center?.getBoundingClientRect();
+      if (!feltRect || !centerRect || feltRect.width === 0) {
+        svg.classList.add('hidden');
+        return;
+      }
+
+      svg.classList.remove('hidden');
+      const cx = centerRect.left + centerRect.width / 2 - feltRect.left;
+      const cy = centerRect.top + centerRect.height / 2 - feltRect.top;
+      const ns = 'http://www.w3.org/2000/svg';
+
+      teamIds.forEach((pid) => {
+        const seatEl =
+          pid === state.me?.id
+            ? this.els.selfSeatBadge
+            : this.els.opponentsLayer?.querySelector(`[data-player-id="${pid}"]`);
+        const sr = seatEl?.getBoundingClientRect();
+        if (!sr || sr.width === 0) return;
+        const sx = sr.left + sr.width / 2 - feltRect.left;
+        const sy = sr.top + sr.height / 2 - feltRect.top;
+        const mx = (sx + cx) / 2;
+        const my = (sy + cy) / 2 - 18;
+        const d = `M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${cx.toFixed(1)},${cy.toFixed(1)}`;
+        const outer = document.createElementNS(ns, 'path');
+        outer.setAttribute('d', d);
+        outer.setAttribute('class', 'av-team-line-outer');
+        const inner = document.createElementNS(ns, 'path');
+        inner.setAttribute('d', d);
+        inner.setAttribute('class', 'av-team-line-inner');
+        svg.appendChild(outer);
+        svg.appendChild(inner);
+      });
+    },
+
+    playSpeakerOrderGlide(state, fromId, toId) {
+      if (this.reducedMotion || !fromId || !toId || fromId === toId || !this.els.fxFlightLayer) return;
+      const anchor = (pid) =>
+        pid === state?.me?.id
+          ? this.els.selfSeatBadge
+          : this.els.opponentsLayer?.querySelector(`[data-player-id="${pid}"]`);
+      const fr = anchor(fromId)?.getBoundingClientRect();
+      const tr = anchor(toId)?.getBoundingClientRect();
+      if (!fr || !tr || fr.width === 0 || tr.width === 0) return;
+
+      const x1 = fr.left + fr.width / 2;
+      const y1 = fr.top + fr.height / 2;
+      const x2 = tr.left + tr.width / 2;
+      const y2 = tr.top + tr.height / 2;
+
+      const tok = document.createElement('div');
+      tok.className = 'av-speaker-glide-token';
+      tok.textContent = '🪶 队长发言顺位';
+      tok.style.left = `${x1.toFixed(1)}px`;
+      tok.style.top = `${y1.toFixed(1)}px`;
+      tok.style.opacity = '1';
+      this.els.fxFlightLayer.appendChild(tok);
+
+      requestAnimationFrame(() => {
+        tok.style.transform = `translate(calc(-50% + ${(x2 - x1).toFixed(1)}px), calc(-50% + ${(y2 - y1).toFixed(1)}px)) scale(1.04)`;
+      });
+      this.fxTimers.after(() => {
+        tok.style.opacity = '0';
+      }, 520);
+      this.fxTimers.after(() => tok.remove(), 800);
+    },
+
+    drawAssassinationDaggerLine(state, assassinId, targetId) {
+      const svg = this.els.fxSvg;
+      if (!svg || this.reducedMotion) return;
+      const felt = svg.parentElement;
+      const feltRect = felt?.getBoundingClientRect();
+      const fromEl =
+        assassinId === state?.me?.id
+          ? this.els.selfSeatBadge
+          : this.els.opponentsLayer?.querySelector(`[data-player-id="${assassinId}"]`);
+      const toEl =
+        targetId === state?.me?.id
+          ? this.els.selfSeatBadge
+          : this.els.opponentsLayer?.querySelector(`[data-player-id="${targetId}"]`);
+      const fr = fromEl?.getBoundingClientRect();
+      const tr = toEl?.getBoundingClientRect();
+      if (!feltRect || !fr || !tr || fr.width === 0 || tr.width === 0) return;
+
+      svg.innerHTML = '';
+      svg.classList.remove('hidden');
+      const x1 = fr.left + fr.width / 2 - feltRect.left;
+      const y1 = fr.top + fr.height / 2 - feltRect.top;
+      const x2 = tr.left + tr.width / 2 - feltRect.left;
+      const y2 = tr.top + tr.height / 2 - feltRect.top;
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2 - 36;
+      const ns = 'http://www.w3.org/2000/svg';
+
+      const defs = document.createElementNS(ns, 'defs');
+      const marker = document.createElementNS(ns, 'marker');
+      marker.setAttribute('id', 'av-dagger-tip');
+      marker.setAttribute('markerWidth', '12');
+      marker.setAttribute('markerHeight', '12');
+      marker.setAttribute('refX', '9');
+      marker.setAttribute('refY', '4.5');
+      marker.setAttribute('orient', 'auto');
+      const poly = document.createElementNS(ns, 'polygon');
+      poly.setAttribute('points', '0 0, 11 4.5, 0 9');
+      poly.setAttribute('fill', '#e5e7eb');
+      poly.setAttribute('stroke', '#7f1d1d');
+      poly.setAttribute('stroke-width', '1.4');
+      marker.appendChild(poly);
+      defs.appendChild(marker);
+      svg.appendChild(defs);
+
+      const line = document.createElementNS(ns, 'path');
+      line.setAttribute('d', `M${x1.toFixed(1)},${y1.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`);
+      line.setAttribute('class', 'av-dagger-line');
+      line.setAttribute('marker-end', 'url(#av-dagger-tip)');
+      svg.appendChild(line);
+
+      this.fxTimers.after(() => {
+        svg.innerHTML = '';
+        svg.classList.add('hidden');
+      }, 2400);
     },
 
     mountModals() {
@@ -198,8 +538,15 @@
     },
 
     setVisible(visible) {
+      this.isVisible = Boolean(visible);
       this.els.center?.classList.toggle('hidden', !visible);
       this.els.dock?.classList.toggle('hidden', !visible);
+      this.els.hallDecor?.classList.toggle('hidden', !visible);
+      this.els.btnAmbient?.classList.toggle('hidden', !visible);
+      this.els.btnMotion?.classList.toggle('hidden', !visible);
+      this.els.btnGalleryQuick?.classList.toggle('hidden', !visible);
+      window.AvalonAudio?.setActive?.(this.isVisible);
+      this.syncAvalonToolbarButtons();
       if (!visible) {
         this.hideOverlays();
       }
@@ -212,6 +559,11 @@
       this.selectedTeamIds = [];
       this.selectedAssassinateId = null;
       this.lastProposalKey = '';
+      this.lastDealtRound = 0;
+      this.lastCaptainId = null;
+      this.lastPhaseBannerKey = '';
+      this.lastResolvedQuestNum = 0;
+      this.assassinStandingId = null;
       this.questModalDismissedKey = '';
       this.assassinateModalDismissedKey = '';
       this.hideOverlays();
@@ -225,8 +577,19 @@
       this.voteRevealTimer = null;
       this.voteRevealHoldUntil = 0;
       this.lastUniformSeatSig = '';
+      this.assassinStandingId = null;
+      this.fxTimers.clear();
+      this.stageTimer = null;
+      this.ribbonTimer = null;
       this.els.waxSealFx?.classList.add('hidden');
       this.els.daggerFx?.classList.add('hidden');
+      this.els.nightVeil?.classList.add('hidden');
+      this.els.phaseRibbon?.classList.add('hidden');
+      this.els.stageOverlay?.classList.add('hidden');
+      if (this.els.fxSvg) {
+        this.els.fxSvg.innerHTML = '';
+        this.els.fxSvg.classList.add('hidden');
+      }
       this.els.btnQuestSuccess.disabled = false;
       this.els.modalQuest?.classList.add('hidden');
       this.els.modalAssassinate?.classList.add('hidden');
@@ -270,7 +633,7 @@
         this.clearAutoCoverTimer();
         if (!this.identityRevealed) return;
         this.identityRevealed = false;
-        window.PlatformSFX.cardFlip?.();
+        window.AvalonAudio?.cardFlip?.();
         const scene = document.getElementById('avalon-id-card');
         if (scene) scene.classList.remove('is-flipped');
         const st = this.host.getState();
@@ -391,6 +754,62 @@
       this.renderDock(state, av);
       this.renderModals(state, av);
       this.syncAssassinAtmosphere(state, av);
+
+      // Draw golden connecting lines from selected knights to Round Table center ONLY during TEAM_PROPOSE
+      // (STRICTLY hidden during uniform secret voting phases so zero seat difference leaks!)
+      const showProposalLines =
+        state.status === 'playing' &&
+        state.phase === 'TEAM_PROPOSE' &&
+        state.me &&
+        av.captainId === state.me.id &&
+        this.selectedTeamIds.length > 0;
+      requestAnimationFrame(() => {
+        if (state.status === 'playing' && state.phase !== 'ASSASSINATE') {
+          this.renderTeamProposalLines(state, this.selectedTeamIds, showProposalLines);
+        }
+      });
+
+      // Trigger new-round Identity Deal + Night veil animation once per round
+      if (state.status === 'playing' && state.roundNumber > this.lastDealtRound) {
+        this.lastDealtRound = state.roundNumber;
+        this.lastCaptainId = av.captainId || null;
+        this.lastResolvedQuestNum = 0;
+        this.assassinStandingId = null;
+        requestAnimationFrame(() => this.playIdentityDealAndNightFx(state, av));
+      } else if (
+        state.status === 'playing' &&
+        state.phase === 'TEAM_PROPOSE' &&
+        av.captainId &&
+        this.lastCaptainId &&
+        av.captainId !== this.lastCaptainId
+      ) {
+        const prevCap = this.lastCaptainId;
+        this.lastCaptainId = av.captainId;
+        requestAnimationFrame(() => this.playSpeakerOrderGlide(state, prevCap, av.captainId));
+      } else if (state.status === 'playing' && av.captainId) {
+        this.lastCaptainId = av.captainId;
+      }
+
+      // Trigger subtle Phase Transition Ribbon (e.g. "第 3 轮 · 组队")
+      const phaseBannerKey = `${state.roundNumber}_${av.questNumber}_${av.consecutiveRejects}_${state.phase}`;
+      if (state.status === 'playing' && phaseBannerKey !== this.lastPhaseBannerKey) {
+        this.lastPhaseBannerKey = phaseBannerKey;
+        const phaseLabel =
+          state.phase === 'TEAM_PROPOSE'
+            ? `⚔️ 第 ${av.questNumber} 轮 · 队长组队`
+            : state.phase === 'TEAM_VOTE'
+              ? `🗳️ 第 ${av.questNumber} 轮 · 秘密公投`
+              : state.phase === 'QUEST_VOTE'
+                ? `⛵ 第 ${av.questNumber} 轮 · 任务出征`
+                : state.phase === 'ASSASSINATE'
+                  ? '🗡️ 终局 · 刺客指认梅林'
+                  : '';
+        if (phaseLabel) this.showPhaseRibbon(phaseLabel);
+        if (state.phase === 'ASSASSINATE') {
+          window.AvalonAudio?.assassinRise?.();
+        }
+      }
+
       this.animateShieldReveal = false;
       this.justFlippedCard = false;
 
@@ -474,9 +893,10 @@
       const questMedallionsHtml = (av.quests || [])
         .map((q, idx) => {
           const isCurrent = state.status === 'playing' && idx === av.questIndex;
+          const justResolved = this.lastResolvedQuestNum === q.questNumber && q.status !== 'pending';
           const cls = `quest-medallion${q.status !== 'pending' ? ' ' + q.status : ''}${
             isCurrent ? ' current' : ''
-          }`;
+          }${justResolved ? ' shield-just-resolved' : ''}`;
           const centerVal =
             q.status === 'success'
               ? '✓'
@@ -488,7 +908,7 @@
               ? `${q.successCount}成${q.failCount}败`
               : `第${q.questNumber}轮`;
           return `
-            <div class="${cls}" title="第 ${q.questNumber} 轮：需选 ${q.requiredSize} 人${
+            <div class="${cls}" title="第 ${q.questNumber} 轮任务盾牌：需选 ${q.requiredSize} 人${
               q.failsRequired > 1 ? '（需 2 张失败才失败）' : ''
             }">
               ${q.status === 'fail' ? QUEST_CRACK_SVG : ''}
@@ -510,46 +930,94 @@
         })
         .join('');
 
-      let ribbonHtml = '';
-      if (av.lastVoteResult && state.phase !== 'QUEST_VOTE') {
-        const vr = av.lastVoteResult;
-        ribbonHtml = `
-          <div class="avalon-last-result-ribbon">
-            上轮公投${vr.approved ? '✅ 通过' : '❌ 否决'}（赞成 ${vr.approveIds.length} : 反对 ${
-              vr.rejectIds.length
-            }）· 队伍：${UI.escapeHtml(vr.teamNames.join('、'))}
+      const seated = (state.players || []).filter((p) => !p.spectator);
+      const nameOf = (id) => seated.find((p) => p.id === id)?.nickname || '';
+
+      // Face-down anonymous quest cards laid on tabletop during QUEST_VOTE (zero voter identity leak!)
+      let questCardsTableHtml = '';
+      if (state.status === 'playing' && state.phase === 'QUEST_VOTE' && av.proposedTeamIds.length > 0) {
+        const total = av.proposedTeamIds.length;
+        const done = Math.min(total, av.selectedCount || 0);
+        questCardsTableHtml = `
+          <div class="av-quest-table-cards" title="出征队员秘密封入任务牌（严格匿名，不对应具体座位）">
+            ${Array.from({ length: total }, (_, idx) =>
+              `<div class="av-facedown-quest-card${idx < done ? ' is-sealed' : ''}">${idx < done ? '🕯️' : '✉️'}</div>`
+            ).join('')}
           </div>
         `;
+      }
+
+      // Tabletop Parchment Vote & Proposal Scroll
+      let scrollHeadLeft = '📜 圆桌议事卷轴';
+      let scrollHeadRight = '';
+      let scrollBodyHtml = '';
+      if (state.status === 'playing' && state.phase === 'TEAM_PROPOSE') {
+        const pickedNames = isCaptain ? this.selectedTeamIds.map(nameOf).filter(Boolean) : [];
+        if (isCaptain && pickedNames.length > 0) {
+          scrollHeadLeft = `📜 本轮提议名单（${pickedNames.length}/${quest?.requiredSize || 2}）`;
+          scrollBodyHtml = `已选出征骑士：<strong>${UI.escapeHtml(pickedNames.join('、'))}</strong>`;
+        } else if (av.lastVoteResult) {
+          const vr = av.lastVoteResult;
+          scrollHeadLeft = `📜 上轮公投${vr.approved ? '通过' : '否决'}`;
+          scrollHeadRight = `<span class="avalon-scroll-tally"><span class="av-tally-green">🛡️绿 ${vr.approveIds.length}</span> / <span class="av-tally-red">🛡️红 ${vr.rejectIds.length}</span></span>`;
+          scrollBodyHtml = `提名：${UI.escapeHtml(vr.teamNames.join('、'))}`;
+        } else {
+          scrollHeadLeft = `📜 第 ${av.questNumber} 轮提议卷轴`;
+          scrollBodyHtml = `队长 ${UI.escapeHtml(av.captainName)} 正在圆桌挑选 ${quest?.requiredSize || 2} 名出征骑士`;
+        }
+      } else if (state.status === 'playing' && state.phase === 'TEAM_VOTE') {
+        const propNames = (av.proposedTeamIds || []).map(nameOf).filter(Boolean);
+        scrollHeadLeft = '📜 秘密公投卷轴';
+        scrollHeadRight = `<span>已投票 ${av.selectedCount || 0}/${seated.length}</span>`;
+        scrollBodyHtml = `本轮提议：<strong>${UI.escapeHtml(propNames.join('、'))}</strong>（投齐后同时举盾揭晓）`;
+      } else if (state.status === 'playing' && state.phase === 'QUEST_VOTE') {
+        const propNames = (av.proposedTeamIds || []).map(nameOf).filter(Boolean);
+        scrollHeadLeft = `📜 第 ${av.questNumber} 轮任务密令`;
+        scrollHeadRight = `<span>已封入 ${av.selectedCount || 0}/${av.proposedTeamIds.length}</span>`;
+        scrollBodyHtml = `出征队员：<strong>${UI.escapeHtml(propNames.join('、'))}</strong>`;
+      } else if (av.lastVoteResult) {
+        const vr = av.lastVoteResult;
+        scrollHeadLeft = `📜 公投记录 · ${vr.approved ? '通过' : '否决'}`;
+        scrollHeadRight = `<span class="avalon-scroll-tally"><span class="av-tally-green">🛡️绿 ${vr.approveIds.length}</span> / <span class="av-tally-red">🛡️红 ${vr.rejectIds.length}</span></span>`;
+        scrollBodyHtml = `队伍：${UI.escapeHtml(vr.teamNames.join('、'))}`;
       } else if (av.lastQuestResult) {
         const qr = av.lastQuestResult;
-        ribbonHtml = `
-          <div class="avalon-last-result-ribbon">
-            第 ${qr.questNumber} 轮任务${qr.result === 'success' ? '🏆 成功' : '🔥 失败'}（成功 ${
-              qr.successCount
-            } 票 / 失败 ${qr.failCount} 票）
-          </div>
-        `;
+        scrollHeadLeft = `📜 第 ${qr.questNumber} 轮战报`;
+        scrollBodyHtml = `${qr.result === 'success' ? '🏆 任务成功' : '🔥 任务破坏'}（成功 ${qr.successCount} · 失败 ${qr.failCount}）`;
+      } else {
+        scrollBodyHtml = '等待圆桌骑士展开首轮任务提议';
       }
 
       this.els.center.innerHTML = `
         <div class="avalon-crest-bg" aria-hidden="true">${AVALON_CREST_SVG}</div>
         <div id="avalon-phase-banner" class="${bannerClass}">
           <span>${UI.escapeHtml(bannerText)}</span>
-          ${state.status === 'playing' ? '<span id="avalon-inline-timer" class="avalon-inline-timer">⏱️ --s</span>' : ''}
+          ${
+            state.status === 'playing'
+              ? `<span id="avalon-inline-timer" class="avalon-inline-timer">${HOURGLASS_SVG}<span id="avalon-inline-timer-sec">--s</span></span>`
+              : ''
+          }
         </div>
         <div class="avalon-quest-board">
           <div class="avalon-score-row">
-            <span class="score-good">🛡️ 正义胜利：${av.goodScore} / 3</span>
+            <span class="score-good">🛡️ 正义金盾：${av.goodScore} / 3</span>
             <span class="score-evil">🔥 邪恶破坏：${av.evilScore} / 3</span>
           </div>
           <div class="avalon-quests-track">${questMedallionsHtml}</div>
+          ${questCardsTableHtml}
+        </div>
+        <div class="avalon-vote-scroll" id="avalon-vote-scroll">
+          <div class="avalon-scroll-head">
+            <span>${scrollHeadLeft}</span>
+            <span>${scrollHeadRight}</span>
+          </div>
+          <div class="avalon-scroll-body">${scrollBodyHtml}</div>
           <div class="avalon-reject-row">
             <span>连续否决（满 5 次邪恶直胜）：${av.consecutiveRejects} / 5</span>
             <span class="reject-seals">${rejectSealsHtml}</span>
           </div>
         </div>
         <div class="avalon-speaking-pill" title="${UI.escapeHtml(speakingText)}">${UI.escapeHtml(speakingText)}</div>
-        ${ribbonHtml}
       `;
     },
 
@@ -588,9 +1056,9 @@
           if (av.lastVoteResult && state.status === 'playing') {
             const animCls = this.animateShieldReveal ? ' shield-reveal-anim' : '';
             if (lastApproveSet.has(p.id)) {
-              tags.push(`<span class="avalon-seat-tag vote-shield-gold${animCls}">🛡️ 金盾赞成</span>`);
+              tags.push(`<span class="avalon-seat-tag vote-shield-green${animCls}">🛡️ 绿盾赞成</span>`);
             } else if (lastRejectSet.has(p.id)) {
-              tags.push(`<span class="avalon-seat-tag vote-shield-black${animCls}">🛡️ 黑盾反对</span>`);
+              tags.push(`<span class="avalon-seat-tag vote-shield-red${animCls}">🛡️ 红盾反对</span>`);
             }
           }
         }
@@ -668,6 +1136,7 @@
             !isLit &&
             state.phase !== 'ASSASSINATE';
 
+          const isStandingAssassin = Boolean(this.assassinStandingId && this.assassinStandingId === p.id);
           const seat = document.createElement('div');
           seat.dataset.playerId = p.id;
           seat.className = isUniformVoting
@@ -675,8 +1144,8 @@
             : `opponent-seat${isCap ? ' is-captain' : ''}${
                 isSel ? ' is-selected-team' : ''
               }${isLit ? ' seat-lit' : ''}${isDimmed ? ' seat-dimmed' : ''}${
-                isCaptainProposing ? ' selectable-seat' : ''
-              }${!p.connected ? ' offline' : ''}`;
+                isStandingAssassin ? ' assassin-standing' : ''
+              }${isCaptainProposing ? ' selectable-seat' : ''}${!p.connected ? ' offline' : ''}`;
           seat.style.left = `${x}%`;
           seat.style.top = `${y}%`;
 
@@ -689,10 +1158,11 @@
             state.status === 'finished' && av.revealedRoles?.[p.id] && window.AvalonPortraits
               ? (() => {
                   const rr = av.revealedRoles[p.id];
-                  const delayMs = idx * 180;
+                  const delayMs = idx * 150;
                   return `
                     <div class="seat-role-mini-card camp-${rr.camp}" style="animation-delay:${delayMs}ms" title="${UI.escapeHtml(p.nickname)}：${rr.name}">
                       ${window.AvalonPortraits.getPortraitSvg(rr.id)}
+                      ${window.AvalonPortraits.renderPortraitImg(rr.id, rr.name)}
                       <div class="seat-role-mini-label">${rr.name}</div>
                     </div>
                   `;
@@ -701,7 +1171,8 @@
 
           seat.innerHTML = `
             ${revealCardHtml}
-            ${isCap ? '<div class="captain-pennant">⚑ 队长</div>' : ''}
+            ${isCap ? '<div class="captain-pennant">👑 队长</div>' : ''}
+            ${isSel ? '<div class="team-pennant-flag">⚑ 上车</div>' : ''}
             <div class="seat-top-row">
               <div class="shield-avatar-wrap"><div class="shield-avatar-inner">${p.avatar}</div></div>
               <div class="seat-info-col">
@@ -736,9 +1207,12 @@
           ? ['<span class="offline-chip">👀 观战（下局入座）</span>']
           : buildSeatTags(state.me);
 
+        const isMeAssassinStanding = Boolean(this.assassinStandingId && this.assassinStandingId === state.me.id);
         this.els.selfSeatBadge.className = `self-seat-badge${
           isUniformVoting ? ' seat-voting-uniform' : ''
-        }${isMeSel ? ' is-selected-team' : ''}${isCaptainProposing ? ' selectable-seat' : ''}`;
+        }${isMeSel ? ' is-selected-team' : ''}${isMeAssassinStanding ? ' assassin-standing' : ''}${
+          isCaptainProposing ? ' selectable-seat' : ''
+        }`;
         this.els.selfSeatBadge.innerHTML = `
           <span class="self-avatar-mini avatar-bg-${myBgIdx}">${state.me.avatar}</span>
           <span>${UI.escapeHtml(state.me.nickname)} (我)</span>
@@ -890,8 +1364,8 @@
                   ? `<div class="avalon-panel-sub avalon-submitted-note">✅ 已提交，等待其他人（已投票 ${av.selectedCount || 0}/${seated.length}）</div>`
                   : `
                     <div class="avalon-action-row">
-                      <button id="btn-avalon-approve" type="button" class="btn btn-avalon-approve">🛡️ 举起金盾 · 赞成</button>
-                      <button id="btn-avalon-reject" type="button" class="btn btn-avalon-reject">🛡️ 举起黑盾 · 反对</button>
+                      <button id="btn-avalon-approve" type="button" class="btn btn-avalon-approve">🛡️ 举起绿盾 · 赞成</button>
+                      <button id="btn-avalon-reject" type="button" class="btn btn-avalon-reject">🛡️ 举起红盾 · 反对</button>
                     </div>
                   `
             }
@@ -953,7 +1427,7 @@
         if (idCard && role && !me?.spectator) {
           idCard.addEventListener('click', () => {
             this.identityRevealed = !this.identityRevealed;
-            window.PlatformSFX.cardFlip?.();
+            window.AvalonAudio?.cardFlip?.();
             idCard.classList.toggle('is-flipped', this.identityRevealed);
             if (this.identityRevealed) {
               this.startAutoCoverTimer();
@@ -1082,20 +1556,22 @@
       this.els.topCountdownPill.classList.toggle('countdown-urgent', urgent);
 
       const inlineTimer = document.getElementById('avalon-inline-timer');
+      const inlineTimerSec = document.getElementById('avalon-inline-timer-sec');
       if (inlineTimer) {
-        inlineTimer.textContent = `⏱️ ${remainSec}s`;
+        if (inlineTimerSec) inlineTimerSec.textContent = `${remainSec}s`;
+        else inlineTimer.textContent = `⏱️ ${remainSec}s`;
         inlineTimer.classList.toggle('countdown-urgent', urgent);
       }
 
       if (this.els.questModalTimer && state.phase === 'QUEST_VOTE') {
-        this.els.questModalTimer.textContent = `⏱️ 剩余 ${remainSec}s（超时默认成功）`;
+        this.els.questModalTimer.textContent = `⏳ 剩余 ${remainSec}s（超时默认成功）`;
         this.els.questModalTimer.classList.toggle('countdown-urgent', urgent);
       }
 
       const tickKey = `${av.phaseTimer.phase}_${remainSec}`;
       if (remainSec > 0 && remainSec <= 10 && this.lastTickSecond !== tickKey) {
         this.lastTickSecond = tickKey;
-        window.PlatformSFX.tick(remainSec <= 3);
+        window.AvalonAudio?.tick?.(remainSec <= 3);
       }
     },
 
@@ -1112,7 +1588,7 @@
         }
         this.selectedTeamIds.push(playerId);
       }
-      window.PlatformSFX.voteCast();
+      window.AvalonAudio?.selectKnight?.();
       this.render(state);
     },
 
@@ -1128,6 +1604,8 @@
       const btnReject = document.getElementById('btn-avalon-reject');
       if (btnApprove) btnApprove.disabled = true;
       if (btnReject) btnReject.disabled = true;
+      // Local tactile confirmation strictly for the submitting client (never broadcast!)
+      window.AvalonAudio?.sealEnvelope?.();
       const res = await this.host.emitGameAction('vote_team', { approve });
       if (!res.ok) {
         if (btnApprove) btnApprove.disabled = false;
@@ -1140,6 +1618,7 @@
       this.els.btnQuestSuccess.disabled = true;
       this.els.btnQuestFail.disabled = true;
       this.els.waxSealFx?.classList.remove('hidden');
+      window.AvalonAudio?.sealEnvelope?.();
 
       const seal = this.pendingSeal = Symbol();
       const res = await this.host.emitGameAction('vote_quest', { success });
@@ -1204,10 +1683,10 @@
     onSocketEvent(eventName, payload) {
       const UI = window.PlatformUI;
       switch (eventName) {
-        case 'avalon_vote_result':
+        case 'avalon_vote_result': {
           this.animateShieldReveal = true;
           this.lastUniformSeatSig = '';
-          this.voteRevealHoldUntil = Date.now() + 2200;
+          this.voteRevealHoldUntil = Date.now() + 2400;
           clearTimeout(this.voteRevealTimer);
           this.voteRevealTimer = setTimeout(() => {
             this.voteRevealHoldUntil = 0;
@@ -1216,46 +1695,126 @@
             if (cur?.gameType === 'avalon' && cur.avalon) {
               this.renderSeats(cur, cur.avalon);
             }
-          }, 2250);
-          window.PlatformSFX.shieldReveal?.();
-          UI.showToast(
-            payload.approved
-              ? `🛡️ 全员亮盾：通过（金盾 ${payload.approveIds.length} : 黑盾 ${payload.rejectIds.length}），出征！`
-              : `🛡️ 全员亮盾：否决（连续否决 ${payload.rejectStreak}/5）`,
-            payload.approved ? 'success' : 'warn',
-            3600
+          }, 2450);
+
+          window.AvalonAudio?.shieldReveal?.();
+          if (payload.approved) {
+            this.fxTimers.after(() => window.AvalonAudio?.bannerRise?.(), 240);
+          } else {
+            this.fxTimers.after(() => window.AvalonAudio?.bannerFall?.(), 240);
+          }
+
+          const approveN = (payload.approveIds || []).length;
+          const rejectN = (payload.rejectIds || []).length;
+          const approveList = (payload.approveNames || []).join('、') || '无';
+          const rejectList = (payload.rejectNames || []).join('、') || '无';
+
+          this.showStageOverlay(
+            `
+              <div class="av-stage-title">🛡️ 全员举盾揭晓 · 第 ${payload.questNumber || ''} 轮公投</div>
+              <div class="av-vote-banner-row">
+                <span class="av-vote-shield-pill green">🛡️ 绿盾赞成 ${approveN}</span>
+                <span class="av-vote-shield-pill red">🛡️ 红盾反对 ${rejectN}</span>
+              </div>
+              <div class="av-flag-verdict ${payload.approved ? 'rising' : 'falling'}">
+                ${
+                  payload.approved
+                    ? '🚩 旗帜升起 · 队伍出征！'
+                    : `🏳️ 旗帜倒下 · 组队否决（${payload.rejectStreak || 0}/5）`
+                }
+              </div>
+              <div class="av-stage-sub">赞成：${UI.escapeHtml(approveList)} ｜ 反对：${UI.escapeHtml(rejectList)}</div>
+            `,
+            { tone: payload.approved ? 'good' : 'evil', durationMs: 2250 }
           );
           break;
-        case 'avalon_quest_result':
-          if (payload.result === 'success') {
-            window.PlatformSFX.questSuccess();
-            UI.showToast(
-              `🏆 第 ${payload.questNumber} 轮任务成功！（成功 ${payload.successCount} / 失败 ${payload.failCount}）`,
-              'success',
-              4200
-            );
+        }
+        case 'avalon_quest_result': {
+          this.lastResolvedQuestNum = payload.questNumber || 0;
+          const isSuccess = payload.result === 'success';
+          if (isSuccess) {
+            window.AvalonAudio?.questSuccessHorn?.();
           } else {
-            window.PlatformSFX.questFail();
-            UI.showToast(
-              `🔥 第 ${payload.questNumber} 轮任务失败！（成功 ${payload.successCount} / 失败 ${payload.failCount}）`,
-              'danger',
-              4200
-            );
+            window.AvalonAudio?.questFailShatter?.();
           }
+
+          // Strictly anonymous card reveal ordered Success first then Fail — never linked to any player seat!
+          const cardsHtml = [
+            ...Array.from({ length: payload.successCount || 0 }, (_, idx) =>
+              `<div class="av-quest-reveal-card is-success" style="--qdelay:${(idx * 0.1).toFixed(2)}s"><span class="q-ico">🏆</span><span>成功</span></div>`
+            ),
+            ...Array.from({ length: payload.failCount || 0 }, (_, idx) =>
+              `<div class="av-quest-reveal-card is-fail" style="--qdelay:${(((payload.successCount || 0) + idx) * 0.1).toFixed(2)}s"><span class="q-ico">🔥</span><span>破坏</span></div>`
+            )
+          ].join('');
+
+          const puffColors = isSuccess
+            ? ['#f7dc94', '#e5b24c', '#fff3cc', '#d49e38', '#f2cf7e', '#ffe699']
+            : ['#3c2e2e', '#57363a', '#261b1d', '#741a24', '#403234', '#2c1e20'];
+          const puffsHtml = this.reducedMotion
+            ? ''
+            : `<div class="av-stage-fx-puffs">${puffColors
+                .map((bg, i) => {
+                  const ang = (i * Math.PI * 2) / puffColors.length + 0.3;
+                  return `<span class="av-fx-puff" style="--pbg:${bg};--ptx:${(Math.cos(ang) * 125).toFixed(0)}px;--pty:${(Math.sin(ang) * 85).toFixed(0)}px;--pdelay:${(i * 0.04).toFixed(2)}s"></span>`;
+                })
+                .join('')}</div>`;
+
+          this.showStageOverlay(
+            `
+              ${puffsHtml}
+              <div class="av-stage-title">${
+                isSuccess
+                  ? `🏆 第 ${payload.questNumber} 轮任务成功 · 金盾点亮！`
+                  : `🔥 第 ${payload.questNumber} 轮任务失败 · 盾牌碎裂！`
+              }</div>
+              <div class="av-quest-reveal-row">${cardsHtml}</div>
+              <div class="av-stage-sub">成功 ${payload.successCount} 票 / 破坏 ${payload.failCount} 票 · 当前比分 正义 ${payload.goodScore} : ${payload.evilScore} 邪恶</div>
+            `,
+            { tone: isSuccess ? 'good' : 'evil', durationMs: 2450 }
+          );
           break;
-        case 'avalon_assassinate_result':
+        }
+        case 'avalon_assassinate_result': {
           this.stopAssassinSweep();
           this.els.assassinVeil?.classList.add('hidden');
-          window.PlatformSFX.daggerDrop?.();
-          this.playDaggerFx();
-          UI.showToast(
-            payload.hitMerlin
-              ? `🗡️ 刺客刺中梅林（${payload.targetName}）！邪恶阵营反败为胜！`
-              : `🛡️ 刺客刺中 ${payload.targetName}（${payload.targetRoleName}），正义阵营守住梅林获胜！`,
-            payload.hitMerlin ? 'danger' : 'success',
-            5000
+          this.assassinStandingId = payload.assassinId || null;
+
+          const curState = this.host?.getState?.();
+          if (curState?.avalon) {
+            this.renderSeats(curState, curState.avalon);
+            this.drawAssassinationDaggerLine(curState, payload.assassinId, payload.targetId);
+          }
+
+          window.AvalonAudio?.daggerStrike?.();
+          if (!this.reducedMotion) this.playDaggerFx();
+
+          const P = window.AvalonPortraits;
+          const targetCardHtml =
+            P && payload.targetRoleId
+              ? `<div class="av-assassin-reveal-card-wrap">${P.renderCardHtml(payload.targetRoleId, { size: 'gallery' })}</div>`
+              : '';
+
+          this.showStageOverlay(
+            `
+              <div class="av-stage-title">${
+                payload.hitMerlin
+                  ? `🗡️ 刺杀命中梅林！邪恶阵营反胜！`
+                  : `🛡️ 刺杀落空！正义阵营凯旋！`
+              }</div>
+              ${targetCardHtml}
+              <div class="av-flag-verdict ${payload.hitMerlin ? 'falling' : 'rising'}">
+                ${
+                  payload.hitMerlin
+                    ? `🚩 酒红旗帜升起 · ${UI.escapeHtml(payload.assassinName)} 刺中 ${UI.escapeHtml(payload.targetName)}（梅林）`
+                    : `🚩 金色旗帜飘扬 · ${UI.escapeHtml(payload.targetName)} 是【${UI.escapeHtml(payload.targetRoleName)}】`
+                }
+              </div>
+            `,
+            { tone: payload.hitMerlin ? 'evil' : 'good', durationMs: 2800 }
           );
           break;
+        }
       }
     }
   };

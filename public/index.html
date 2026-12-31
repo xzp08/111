@@ -331,6 +331,25 @@
         <main class="table-column">
           <!-- Shared Round Table Arena -->
           <div id="table-arena" class="table-arena">
+            <!-- Avalon Medieval Hall Stained-Glass Windows Backdrop (shown only in Avalon) -->
+            <div id="avalon-hall-decor" class="avalon-hall-decor hidden" aria-hidden="true">
+              <svg class="av-stained-window win-left" viewBox="0 0 110 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 174 V64 C12 28 34 10 55 8 C76 10 98 28 98 64 V174 Z" fill="#1e2d48" stroke="#120e0a" stroke-width="5"/>
+                <path d="M20 166 V66 C20 36 38 20 55 18 C72 20 90 36 90 66 V166 Z" fill="#2c4870"/>
+                <path d="M20 66 Q55 34 90 66 L90 114 L20 114 Z" fill="#b4792c" opacity="0.48"/>
+                <path d="M36 166 V68 Q55 44 74 68 V166 Z" fill="#8f2936" opacity="0.52"/>
+                <circle cx="55" cy="48" r="14" fill="#e8ba54" opacity="0.72" stroke="#1b140d" stroke-width="3"/>
+                <path d="M55 18 V166 M20 82 H90 M20 124 H90" stroke="#1b140d" stroke-width="3.5"/>
+              </svg>
+              <svg class="av-stained-window win-right" viewBox="0 0 110 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 174 V64 C12 28 34 10 55 8 C76 10 98 28 98 64 V174 Z" fill="#1e2d48" stroke="#120e0a" stroke-width="5"/>
+                <path d="M20 166 V66 C20 36 38 20 55 18 C72 20 90 36 90 66 V166 Z" fill="#2c4870"/>
+                <path d="M20 66 Q55 34 90 66 L90 114 L20 114 Z" fill="#b4792c" opacity="0.48"/>
+                <path d="M36 166 V68 Q55 44 74 68 V166 Z" fill="#2f6c56" opacity="0.52"/>
+                <circle cx="55" cy="48" r="14" fill="#e8ba54" opacity="0.72" stroke="#1b140d" stroke-width="3"/>
+                <path d="M55 18 V166 M20 82 H90 M20 124 H90" stroke="#1b140d" stroke-width="3.5"/>
+              </svg>
+            </div>
             <!-- Flanking Castle Wall Torches (Shared Frame for Bomb Cat & Avalon) -->
             <div class="castle-torch arena-torch left" aria-hidden="true">
               <div class="torch-halo"></div>
@@ -402,6 +421,9 @@
 
                 <!-- Shared Dynamic Opponent Seats -->
                 <div id="opponents-layer" class="opponents-layer"></div>
+
+                <!-- Avalon Table Connector Lines & Dagger Vector Layer -->
+                <svg id="avalon-fx-svg" class="avalon-fx-svg hidden" aria-hidden="true"></svg>
 
                 <!-- ===== BOMB CAT CENTER MODULE ===== -->
                 <div id="table-center" class="table-center">
@@ -503,6 +525,9 @@
                 </div>
                 <button id="btn-sort-hand" class="btn btn-wood btn-xs" type="button" title="按牌型自动理牌">🗂️ 理牌: 开</button>
                 <button id="btn-bc-motion-toggle" class="btn btn-wood btn-xs" type="button" aria-pressed="false" title="开启后跳过粒子、震屏与飞牌，只保留必要状态变化">✨ 动效: 开</button>
+                <button id="btn-avalon-ambient" class="btn btn-wood btn-xs hidden" type="button" aria-pressed="true" title="开启/关闭圆桌大厅火把环境声">🔥 火把声: 开</button>
+                <button id="btn-avalon-motion" class="btn btn-wood btn-xs hidden" type="button" aria-pressed="false" title="开启后跳过粒子、飞牌与大段过场动画，只保留核心状态变化">✨ 动效: 开</button>
+                <button id="btn-avalon-gallery-quick" class="btn btn-wood btn-xs hidden" type="button" title="查看全部 8 张圆桌骑士角色立绘卡">🖼️ 8角色图鉴</button>
                 <span id="hand-count-tag" class="hand-count-tag">手牌 0 张</span>
                 <div id="hand-hint" class="hand-hint">
                   点选或双击出牌；2–3 张相同猫咪可组合打出
@@ -719,6 +744,16 @@
       </div>
     </div>
 
+    <!-- ===== AVALON NIGHT / PHASE RIBBON & DRAMATIC STAGE OVERLAYS (SKIPPABLE, NON-BLOCKING) ===== -->
+    <div id="avalon-night-veil" class="avalon-night-veil hidden" aria-hidden="true"></div>
+    <div id="avalon-phase-ribbon" class="avalon-phase-ribbon hidden" aria-hidden="true">
+      <span id="avalon-phase-ribbon-text"></span>
+    </div>
+    <div id="avalon-stage-overlay" class="avalon-stage-overlay hidden" aria-hidden="true">
+      <div id="avalon-stage-card" class="avalon-stage-card"></div>
+      <button id="btn-avalon-skip-stage" class="av-skip-chip" type="button" title="跳过当前演出">跳过 ▸</button>
+    </div>
+
     <!-- ===== AVALON ASSASSINATION VEIL & FALLING DAGGER FX ===== -->
     <div id="avalon-assassin-veil" class="avalon-assassin-veil hidden" aria-hidden="true">
       <div class="assassin-spotlight"></div>
@@ -814,6 +849,7 @@
   <script src="/js/shared/platformUI.js"></script>
   <script src="/js/games/bombCatClient.js"></script>
   <script src="/js/games/avalonPortraits.js"></script>
+  <script src="/js/games/avalonAudio.js"></script>
   <script src="/js/games/avalonClient.js"></script>
   <script src="/js/games/freakPortraits.js"></script>
   <script src="/js/games/freakGamesClient.js"></script>

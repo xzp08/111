@@ -139,7 +139,11 @@
 
   function startConfetti(layerEl, options = {}) {
     if (!layerEl) return;
-    if (document.getElementById('app')?.classList.contains('bc-reduced-motion')) {
+    const appEl = document.getElementById('app');
+    if (
+      appEl?.classList.contains('bc-reduced-motion') ||
+      appEl?.classList.contains('av-reduced-motion')
+    ) {
       stopConfetti(layerEl);
       return;
     }
