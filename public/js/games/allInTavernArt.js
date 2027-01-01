@@ -135,54 +135,64 @@
     `, cls);
   }
 
-  // Multi-chip realistic denomination stack scaled by bet amount (matches bar tray colors!)
+  // Multi-chip realistic denomination stack scaled visibly by bet amount (matches bar tray colors!)
   // 50=Gold, 20=Sapphire Blue, 10=Emerald Green, 5=Crimson Red, 1=Ivory White
+  // Guarantees a real multi-chip stack (2..11 chips across 1..3 piles) whose height grows with wager!
   function renderBetStack(amount, isAllIn = false, cls = 'tv-bet-stack-svg') {
     const n = Math.max(0, Math.round(Number(amount) || 0));
-    const chips = [];
-    if (n <= 0) {
-      chips.push(CHIP_PALETTES[10]);
+    let piles = [];
+    if (isAllIn || n >= 80) {
+      piles = [
+        [CHIP_PALETTES[20], CHIP_PALETTES[20], CHIP_PALETTES[5]],
+        [CHIP_PALETTES[50], CHIP_PALETTES[5], CHIP_PALETTES[50], CHIP_PALETTES[5]],
+        [CHIP_PALETTES[50], CHIP_PALETTES[50], CHIP_PALETTES[5]]
+      ];
+    } else if (n >= 50) {
+      piles = [
+        [CHIP_PALETTES[50], CHIP_PALETTES[50], CHIP_PALETTES[50], CHIP_PALETTES[50]],
+        n >= 60
+          ? [CHIP_PALETTES[20], CHIP_PALETTES[10], CHIP_PALETTES[50]]
+          : [CHIP_PALETTES[20], CHIP_PALETTES[10], CHIP_PALETTES[5]]
+      ];
+    } else if (n >= 30) {
+      piles = [
+        [CHIP_PALETTES[20], CHIP_PALETTES[20], CHIP_PALETTES[20]],
+        [CHIP_PALETTES[10], CHIP_PALETTES[10], n >= 40 ? CHIP_PALETTES[20] : CHIP_PALETTES[10]]
+      ];
+    } else if (n >= 20) {
+      piles = [
+        [CHIP_PALETTES[20], CHIP_PALETTES[20], CHIP_PALETTES[20], CHIP_PALETTES[20]]
+      ];
+      if (n > 20) piles.push([CHIP_PALETTES[5], CHIP_PALETTES[10]]);
+    } else if (n >= 10) {
+      piles = [
+        [CHIP_PALETTES[10], CHIP_PALETTES[10], CHIP_PALETTES[10]]
+      ];
+      if (n >= 15) piles[0].push(CHIP_PALETTES[5]);
+    } else if (n >= 5) {
+      piles = [[CHIP_PALETTES[5], CHIP_PALETTES[5], CHIP_PALETTES[1]]];
     } else {
-      let rem = n;
-      const denoms = [50, 20, 10, 5, 1];
-      for (const d of denoms) {
-        while (rem >= d && chips.length < 10) {
-          chips.push(CHIP_PALETTES[d]);
-          rem -= d;
-        }
-      }
-      if (!chips.length) chips.push(CHIP_PALETTES[1]);
-    }
-    if (isAllIn && chips.length < 6) {
-      while (chips.length < 6) chips.push(chips.length % 2 === 0 ? CHIP_PALETTES[5] : CHIP_PALETTES[50]);
+      piles = [[CHIP_PALETTES[1], CHIP_PALETTES[1]]];
     }
 
-    // Group into 1..3 neat side-by-side miniature stacks on the felt/seat
-    const stacks = [];
-    const maxPerPile = 4;
-    for (let i = 0; i < chips.length; i += maxPerPile) {
-      stacks.push(chips.slice(i, i + maxPerPile));
-    }
-    const pileCount = Math.min(3, stacks.length);
-    const xOffsets =
-      pileCount === 1 ? [44] : pileCount === 2 ? [29, 59] : [18, 44, 70];
-
+    const pileCount = piles.length;
+    const xOffsets = pileCount === 1 ? [44] : pileCount === 2 ? [28, 60] : [18, 44, 70];
     let parts = '';
     for (let s = 0; s < pileCount; s++) {
-      const pile = stacks[s];
+      const pile = piles[s];
       const cx = xOffsets[s];
-      const baseY = pileCount === 3 && s === 1 ? 45 : 42;
+      const baseY = pileCount === 3 && s === 1 ? 47 : 44;
       for (let i = 0; i < pile.length; i++) {
-        const y = baseY - i * 6.5;
+        const y = baseY - i * 6.8;
         const p = pile[i];
         parts += `
-          <ellipse cx="${cx}" cy="${y + 3}" rx="14.5" ry="6.2" fill="${p.rim}" stroke="${INK}" stroke-width="2.1"/>
-          <ellipse cx="${cx}" cy="${y}" rx="14.5" ry="6.2" fill="${p.face}" stroke="${INK}" stroke-width="2.1"/>
-          <ellipse cx="${cx}" cy="${y}" rx="8.6" ry="3.4" fill="none" stroke="${p.edge}" stroke-width="1.6" stroke-dasharray="3.5 2.5"/>
+          <ellipse cx="${cx}" cy="${y + 3.2}" rx="15" ry="6.4" fill="${p.rim}" stroke="${INK}" stroke-width="2.2"/>
+          <ellipse cx="${cx}" cy="${y}" rx="15" ry="6.4" fill="${p.face}" stroke="${INK}" stroke-width="2.2"/>
+          <ellipse cx="${cx}" cy="${y}" rx="9" ry="3.5" fill="none" stroke="${p.edge}" stroke-width="1.7" stroke-dasharray="3.5 2.5"/>
         `;
       }
     }
-    return svgWrap(parts, cls, '0 0 88 54');
+    return svgWrap(parts, cls, '0 0 88 56');
   }
 
   // ==================== 3. ILLUSTRATED STORYBOOK FATE EVENT CARDS ====================
@@ -347,25 +357,26 @@
     return svgWrap(map[type] || map.peek, cls);
   }
 
-  // ==================== 5. TAVERN KEEPER MASCOT (4 ILLUSTRATED POSES + ENTRANCE MASCOT FALLBACK) ====================
+  // ==================== 5. TAVERN KEEPER MASCOT (5 ILLUSTRATED POSES + ENTRANCE MASCOT FALLBACK) ====================
   const KEEPER_POSE_URL = {
-    idle: '/images/tavern/keeper/deal.webp',
+    idle: '/images/tavern/keeper/focus.webp',
+    focus: '/images/tavern/keeper/focus.webp',
     deal: '/images/tavern/keeper/deal.webp',
     smug: '/images/tavern/keeper/smug.webp',
     shock: '/images/tavern/keeper/shock.webp',
     cheer: '/images/tavern/keeper/cheer.webp'
   };
   let keeperSeq = 0;
-  function renderKeeperMascot(mood = 'idle', cls = 'tv-keeper-mascot-svg') {
+  function renderKeeperMascot(mood = 'focus', cls = 'tv-keeper-mascot-svg') {
     keeperSeq = (keeperSeq + 1) % 10000;
-    const poseKey = KEEPER_POSE_URL[mood] ? mood : 'deal';
+    const poseKey = mood === 'idle' ? 'focus' : (KEEPER_POSE_URL[mood] ? mood : 'focus');
     const poseUrl = KEEPER_POSE_URL[poseKey];
     const fallbackSvg = window.PartyArt?.mascot
       ? window.PartyArt.mascot('all_in_tavern', `tvkp_${keeperSeq}`)
       : renderTavernKeeperFallback(cls);
     const badgeMap = {
-      idle: '',
-      deal: `<span class="tv-kp-mood is-deal">发牌中</span>`,
+      focus: `<span class="tv-kp-mood is-focus">专注</span>`,
+      deal: `<span class="tv-kp-mood is-deal">发牌</span>`,
       smug: `<span class="tv-kp-mood is-smug">得意</span>`,
       shock: `<span class="tv-kp-mood is-shock">吃惊!</span>`,
       cheer: `<span class="tv-kp-mood is-cheer">喝彩!</span>`
@@ -375,7 +386,7 @@
         <img class="tv-keeper-sprite-img" src="${poseUrl}" alt="" draggable="false"
           onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.classList.remove('hidden');" />
         <span class="tv-keeper-sprite-fb hidden">${fallbackSvg}</span>
-        ${badgeMap[mood] || ''}
+        ${badgeMap[poseKey] || ''}
       </div>
     `;
   }
@@ -436,6 +447,8 @@
       keypad: `<rect x="10" y="10" width="44" height="44" rx="8" fill="${CREAM}" stroke="${INK}" stroke-width="2.8"/><rect x="17" y="18" width="7" height="7" rx="1.5" fill="${WOOD}"/><rect x="28.5" y="18" width="7" height="7" rx="1.5" fill="${WOOD}"/><rect x="40" y="18" width="7" height="7" rx="1.5" fill="${WOOD}"/><rect x="17" y="29" width="7" height="7" rx="1.5" fill="${WOOD}"/><rect x="28.5" y="29" width="7" height="7" rx="1.5" fill="${WOOD}"/><rect x="40" y="29" width="7" height="7" rx="1.5" fill="${WOOD}"/><rect x="22" y="40" width="20" height="7" rx="2" fill="${GOLD}" stroke="${INK}" stroke-width="1.6"/>`,
       ladder: `<path d="M18 10V54M46 10V54M18 20H46M18 32H46M18 44H46" stroke="currentColor" stroke-width="4.4"/>`,
       rank: `<rect x="10" y="32" width="13" height="20" rx="2.5" fill="#d9c6a3" stroke="${INK}" stroke-width="2.4"/><rect x="25.5" y="18" width="13" height="34" rx="2.5" fill="${GOLD_LT}" stroke="${INK}" stroke-width="2.4"/><rect x="41" y="38" width="13" height="14" rx="2.5" fill="#cf9363" stroke="${INK}" stroke-width="2.4"/>`,
+      check: `<circle cx="32" cy="32" r="24" fill="${EMERALD_LT}" stroke="${INK}" stroke-width="3"/><path d="M20 33L28 41L45 23" stroke="#fff8de" stroke-width="5.5"/>`,
+      lock: `<rect x="16" y="28" width="32" height="24" rx="5" fill="${GOLD_LT}" stroke="${INK}" stroke-width="3"/><path d="M23 28V21A9 9 0 0 1 41 21V28" stroke="${INK}" stroke-width="4.2"/><circle cx="32" cy="40" r="3.4" fill="${INK}"/>`,
       info: `<circle cx="32" cy="32" r="21" stroke="currentColor" stroke-width="3.6"/><line x1="32" y1="28" x2="32" y2="44" stroke="currentColor" stroke-width="4"/><circle cx="32" cy="20" r="2.6" fill="currentColor"/>`
     };
     return svgWrap(map[name] || map.info, cls);

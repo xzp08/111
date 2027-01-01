@@ -57,17 +57,18 @@
   }
 
   // Round-table radial coordinates (% inside .tv-table-arena) for 2..8 players on desktop
-  // Leaves upper-center completely open for Tavern Keeper behind the bar & non-blocking drama banners!
+  // Flank seats hug outer wood rim, leaving left bar counter (Keeper), center green baize (Cards),
+  // top-center (Brass Counter), and upper-right wall (Oak Drawers) 100% clear with ZERO overlap!
   function getSeatCoords(count) {
     const map = {
-      1: [[50, 86]],
-      2: [[18, 74], [82, 74]],
-      3: [[14, 64], [50, 86], [86, 64]],
-      4: [[12, 46], [26, 84], [74, 84], [88, 46]],
-      5: [[11, 44], [20, 82], [50, 87], [80, 82], [89, 44]],
-      6: [[10, 42], [13, 76], [36, 87], [64, 87], [87, 76], [90, 42]],
-      7: [[10, 38], [10, 70], [26, 87], [50, 88], [74, 87], [90, 70], [90, 38]],
-      8: [[10, 34], [9, 64], [21, 86], [40, 88], [60, 88], [79, 86], [91, 64], [90, 34]]
+      1: [[50, 88]],
+      2: [[16, 76], [84, 76]],
+      3: [[11, 66], [50, 88], [89, 66]],
+      4: [[9, 48], [26, 87], [74, 87], [91, 48]],
+      5: [[8, 46], [20, 86], [50, 89], [80, 86], [92, 46]],
+      6: [[8, 44], [11, 78], [36, 89], [64, 89], [89, 78], [92, 44]],
+      7: [[7, 38], [8, 70], [26, 89], [50, 90], [74, 89], [92, 70], [93, 38]],
+      8: [[7, 38], [7, 67], [21, 88], [40, 89], [60, 89], [79, 88], [93, 67], [93, 38]]
     };
     return map[Math.min(8, Math.max(1, count))] || map[8];
   }
@@ -112,9 +113,10 @@
       this.roundPnlDismissedFor = null;
       this.betDockSig = null;
 
-      // Keeper mood & speech bubble
-      this.keeperMood = 'deal';
+      // Keeper mood & speech bubble (5 distinct poses: focus / deal / smug / shock / cheer)
+      this.keeperMood = 'focus';
       this.renderedKeeperMood = null;
+      this.keeperHoldUntil = 0;
       this.keeperLine = '欢迎光临地窖酒馆！虚拟筹码，落座开玩！';
 
       // Reconnect-safe diff trackers
@@ -190,8 +192,9 @@
       this.trickDetailType = null;
       this.roundPnlDismissedFor = null;
       this.betDockSig = null;
-      this.keeperMood = 'deal';
+      this.keeperMood = 'focus';
       this.renderedKeeperMood = null;
+      this.keeperHoldUntil = 0;
       this.keeperLine = '欢迎光临地窖酒馆！虚拟筹码，落座开玩！';
       this.hasSeenState = false;
       this.lastRound = 0;
@@ -316,27 +319,27 @@
 
             <!-- Central Sculpted Table Play Area -->
             <div class="tv-table-arena" id="tv-table-arena">
-              <!-- Center Felt Zone: Brass Counter + Compact Risk Bar + Cards + Chip Pot -->
-              <div class="tv-felt-center" id="tv-felt-center">
-                <div class="tv-counter-cluster" id="tv-gauge-wrap">
-                  <div class="tv-brass-counter" id="tv-brass-counter">
-                    <span class="tv-brass-label">当前点数</span>
-                    <strong class="tv-gauge-total" id="tv-gauge-total">0 点</strong>
-                    <span class="tv-live-mult-badge" id="tv-live-mult-badge">×0.6</span>
-                  </div>
-                  <div class="tv-gauge-compact">
-                    <div class="tv-gauge-status" id="tv-gauge-status">等待翻牌</div>
-                    <div class="tv-gauge-track">
-                      <div class="tv-zone tv-zone-safe"><span>≤16</span></div>
-                      <div class="tv-zone tv-zone-warm"><span>17–20</span></div>
-                      <div class="tv-zone tv-zone-gold"><span>21</span></div>
-                      <div class="tv-zone tv-zone-bust"><span>爆</span></div>
-                      <div class="tv-gauge-pointer" id="tv-gauge-pointer" style="left:0%"></div>
-                    </div>
+              <!-- Top-Center Brass Counter & Risk Bar (ALWAYS visible — NEVER covered by overlays or Keeper!) -->
+              <div class="tv-top-counter-bar" id="tv-gauge-wrap">
+                <div class="tv-brass-counter" id="tv-brass-counter">
+                  <span class="tv-brass-label">桌面点数</span>
+                  <strong class="tv-gauge-total" id="tv-gauge-total">0 点</strong>
+                  <span class="tv-live-mult-badge" id="tv-live-mult-badge">×0.6</span>
+                </div>
+                <div class="tv-gauge-compact">
+                  <div class="tv-gauge-status" id="tv-gauge-status">等待翻牌</div>
+                  <div class="tv-gauge-track">
+                    <div class="tv-zone tv-zone-safe"><span>≤16</span></div>
+                    <div class="tv-zone tv-zone-warm"><span>17–20</span></div>
+                    <div class="tv-zone tv-zone-gold"><span>21</span></div>
+                    <div class="tv-zone tv-zone-bust"><span>爆</span></div>
+                    <div class="tv-gauge-pointer" id="tv-gauge-pointer" style="left:0%"></div>
                   </div>
                 </div>
+              </div>
 
-                <!-- Deck + Played Physical Cards + Center Chip Pot -->
+              <!-- Green Baize Tabletop Center: Deck + Played Physical Cards + Chip Pot (Directly on the felt!) -->
+              <div class="tv-felt-center" id="tv-felt-center">
                 <div class="tv-center-stage">
                   <div class="tv-deck-box" id="tv-deck-box">
                     <div class="tv-deck-pile">
@@ -574,11 +577,38 @@
       this.refs?.detailModal?.classList?.add('hidden');
     },
 
-    setKeeperMood(mood, line, revertMs = 3400) {
-      this.keeperMood = mood || 'deal';
+    setKeeperMood(mood, line, revertMs = 3400, { priority = 1 } = {}) {
+      // Strictly synchronize pose with dramatic speech text (NEVER text-only desync!)
+      let resolved = mood === 'idle' ? 'focus' : (mood || 'focus');
+      if (line && /(吃惊|全押|梭哈|屏息|心跳|换了牌|贪牌)/.test(line)) {
+        resolved = 'shock';
+        priority = Math.max(priority, 2);
+      } else if (line && /(爆牌|欠条|借入|逼宫)/.test(line)) {
+        resolved = 'smug';
+        priority = Math.max(priority, 2);
+      } else if (line && /(满贯|欢呼|落幕|收手|双倍之夜)/.test(line)) {
+        resolved = 'cheer';
+        priority = Math.max(priority, 2);
+      }
+
+      const now = Date.now();
+      // Do not allow a routine low-priority tick to stomp a high-priority reaction mid-hold!
+      if (priority < 2 && now < this.keeperHoldUntil) {
+        if (line) {
+          this.keeperLine = line;
+          if (this.refs?.keeperBubble) this.refs.keeperBubble.textContent = line;
+        }
+        return;
+      }
+
+      this.keeperMood = resolved;
+      if (priority >= 2) {
+        this.keeperHoldUntil = now + Math.min(2600, revertMs > 0 ? revertMs : 2600);
+      }
       if (line) this.keeperLine = line;
       this.updateKeeperDisplay();
-      // Also mirror keeper short commentary into top in-flow live ticker when active
+
+      // Mirror keeper short commentary into top in-flow live ticker when active
       if (line && typeof document !== 'undefined') {
         const ticker = document.getElementById('pc-live-ticker');
         const tickerText = document.getElementById('pc-live-ticker-text');
@@ -587,17 +617,21 @@
           ticker.classList.remove('hidden');
         }
       }
-      if (mood && mood !== 'deal' && mood !== 'idle' && revertMs > 0) {
+      if (resolved !== 'focus' && revertMs > 0) {
+        const tokenPose = resolved;
         this.fxTimers.after(() => {
-          this.keeperMood = 'deal';
-          this.updateKeeperDisplay();
+          if (this.keeperMood === tokenPose) {
+            this.keeperMood = 'focus';
+            this.keeperHoldUntil = 0;
+            this.updateKeeperDisplay();
+          }
         }, revertMs);
       }
     },
 
     updateKeeperDisplay() {
       if (!this.refs?.keeperAvatar) return;
-      const targetMood = this.keeperMood === 'idle' ? 'deal' : (this.keeperMood || 'deal');
+      const targetMood = this.keeperMood === 'idle' ? 'focus' : (this.keeperMood || 'focus');
       if (this.renderedKeeperMood !== targetMood) {
         this.renderedKeeperMood = targetMood;
         this.refs.keeperAvatar.innerHTML = Art.renderKeeperMascot(targetMood);
@@ -999,6 +1033,112 @@
       };
     },
 
+    // Viewer-anchored payout & multiplier readout sharing the EXACT same effectiveMultiplier & server rules!
+    // Once viewer locks in (stopped) or busts, bottom potential payout FREEZES to their locked/busted return
+    // and NEVER drifts upward as the table continues drawing!
+    getSelfPayoutInfo(state, tv, phase, activeBet) {
+      const myId = state.me?.id;
+      const mySeat = (tv.seats || []).find((s) => s.playerId === myId) || null;
+      const myRes = (tv.results || []).find((r) => r.playerId === myId) || null;
+      const tableInfo = this.getLiveMultiplierInfo(state, tv, phase);
+
+      // 1. Viewer ALREADY STOPPED / LOCKED (including 21-point auto-stop!) -> FREEZE!
+      if (mySeat && mySeat.status === 'stopped' && mySeat.stopAt != null) {
+        if (tv.self?.following) {
+          if (myRes && myRes.paidAt != null) {
+            const fm = this.effectiveMultiplier(myRes.paidAt, tv, myId);
+            return {
+              label: '已锁定返还',
+              payoutText: String(myRes.payout),
+              badgeText: fm != null ? `跟风 ×${fm.toFixed(1)}` : `按${myRes.paidAt}点`,
+              badgeTone: 'is-locked',
+              isLocked: true,
+              lockedPoints: myRes.paidAt
+            };
+          }
+          return {
+            label: '跟风待定',
+            payoutText: '待定',
+            badgeText: '已锁定 · 跟风待定',
+            badgeTone: 'is-locked',
+            isLocked: true,
+            lockedPoints: mySeat.stopAt
+          };
+        }
+
+        const lockedPts = mySeat.stopAt;
+        const lockedMult = this.effectiveMultiplier(lockedPts, tv, myId);
+        const lockedPayout =
+          myRes != null
+            ? myRes.payout
+            : activeBet > 0 && lockedMult != null
+              ? Math.floor(activeBet * lockedMult)
+              : 0;
+        return {
+          label: phase === 'BREAK' || phase === 'GAME_OVER' ? '本轮返还' : '已锁定赔付',
+          payoutText: String(lockedPayout),
+          badgeText:
+            lockedMult != null
+              ? `已锁定 ×${lockedMult.toFixed(1)}`
+              : `已锁定 ${lockedPts}点`,
+          badgeTone: lockedPts === 21 ? 'is-gold is-locked' : 'is-locked',
+          isLocked: true,
+          lockedPoints: lockedPts
+        };
+      }
+
+      // 2. Viewer BUSTED -> Strictly 0 (or exact server insured / follow return)!
+      if (mySeat && mySeat.status === 'bust') {
+        if (tv.self?.following) {
+          if (myRes && myRes.paidAt != null) {
+            const fm = this.effectiveMultiplier(myRes.paidAt, tv, myId);
+            return {
+              label: '跟风返还',
+              payoutText: String(myRes.payout),
+              badgeText: fm != null ? `跟风 ×${fm.toFixed(1)}` : `按${myRes.paidAt}点`,
+              badgeTone: 'is-locked',
+              isLocked: true,
+              lockedPoints: myRes.paidAt
+            };
+          }
+          return {
+            label: '跟风待定',
+            payoutText: '待定',
+            badgeText: '已爆牌 · 跟风待定',
+            badgeTone: 'is-bust',
+            isLocked: true,
+            lockedPoints: null
+          };
+        }
+
+        let bustPayout = 0;
+        if (myRes != null) {
+          bustPayout = myRes.payout;
+        } else if (activeBet > 0) {
+          if (tableInfo.bustHint === '返75%') bustPayout = Math.floor((3 * activeBet) / 4);
+          else if (tableInfo.bustHint === '返50%') bustPayout = Math.floor(activeBet / 2);
+        }
+        return {
+          label: '已爆牌返还',
+          payoutText: String(bustPayout),
+          badgeText: tableInfo.bustHint === '不返注' ? '已爆牌 · 0×' : `已爆牌 · ${tableInfo.bustHint}`,
+          badgeTone: 'is-bust',
+          isLocked: true,
+          lockedPoints: null
+        };
+      }
+
+      // 3. Viewer NOT locked yet (waiting / active) -> Follows table counter 100% identically!
+      return {
+        label: phase === 'BREAK' || phase === 'GAME_OVER' ? '本轮返还' : '潜在赔付',
+        payoutText: tableInfo.calcPayout(activeBet),
+        badgeText: tableInfo.badgeText,
+        badgeTone: tableInfo.badgeTone,
+        isLocked: false,
+        lockedPoints: null
+      };
+    },
+
     recordRoundStats(state, tv) {
       if (!tv || !Array.isArray(tv.results) || !tv.results.length) return;
       if (this.matchStats.recordedRounds.has(tv.round)) return;
@@ -1063,6 +1203,7 @@
         this.keypadOpen = false;
         this.keypadBuffer = '';
         this.allInConfirmOpen = false;
+        this.keeperHoldUntil = 0;
         this.refs?.allInModal?.classList?.add('hidden');
         this.betDockSig = null;
       }
@@ -1096,9 +1237,14 @@
       }
 
       if (this.hasSeenState) {
-        // 1. New round -> Fate Event illustrated card flip
+        // 1. New round -> Fate Event illustrated card flip (Double -> cheer, others -> focus)
         if (tv.round !== this.lastRound) {
           this.playFateFlip(tv.event, tv.round, tv.round === tv.totalRounds);
+        }
+
+        // 1b. Entering DECIDE -> Switch resting Keeper to attentive 'focus' pose if not holding a dramatic reaction
+        if (phase === 'DECIDE' && this.lastPhase !== 'DECIDE') {
+          this.setKeeperMood('focus', `当前 ${tv.total || 0} 点，收手还是继续？掌柜盯着呢！`, 0, { priority: 1 });
         }
 
         // 2. BET_REVEAL -> Physical chips fly to pot + Double Night double-fly + All-In / Borrow drama
@@ -1359,6 +1505,11 @@
       const seats = tv.seats || [];
       const coords = getSeatCoords(seats.length);
 
+      // Seat highlighting: NEVER flash yellow boxes on all 4 seats at once!
+      // Only YOUR own seat gets breathing highlight when awaiting YOUR submission, then switches to a crisp checkmark once submitted.
+      // Other active seats remain calm & uniform during sealed phases (zero timing tells / zero privacy leak).
+      const selfPending = tv.self?.pending ?? null;
+
       this.refs.seatsGrid.className = `tv-seats-grid count-${Math.min(8, seats.length)}`;
       this.refs.seatsGrid.innerHTML = seats
         .map((seat, idx) => {
@@ -1378,8 +1529,14 @@
           const isActive = seat.status === 'active';
           const isComeback = isComebackRound && comebackSet.has(seat.playerId) && !isGhost;
 
-          // Active thinking highlight ONLY when NOT breaking secret privacy (all active seats look identical in BET/DECIDE!)
-          const isThinkingGlow = isSecretPhase && !isGhost && !isStopped && !isBust;
+          const isMyTurnToAct =
+            isMe &&
+            selfPending === null &&
+            ((phase === 'BET' && seat.status === 'waiting') || (phase === 'DECIDE' && isActive));
+          const isMySubmitted =
+            isMe &&
+            selfPending !== null &&
+            ((phase === 'BET' && seat.status === 'waiting') || (phase === 'DECIDE' && isActive));
 
           // Fixed-height single-line per-seat points & status row (NEVER wraps or jumps between phases!)
           let ptsRowHtml = '';
@@ -1393,9 +1550,23 @@
             const slam = this.justBustedIds.has(seat.playerId) ? 'is-slam' : '';
             ptsRowHtml = `<div class="tv-bust-plaque is-full ${slam}">${Art.renderBustCrossSvg('tv-xs-svg')}<span>已爆牌 · ${tv.total}点</span></div>`;
           } else if (phase === 'BET' || phase === 'BET_REVEAL' || (tv.total || 0) === 0) {
-            ptsRowHtml = `<span class="tv-seat-pts is-hidden-pts">点数 ？</span>`;
+            const betStatusPill = isMyTurnToAct
+              ? '<span class="tv-act-pill is-turn">待你下注</span>'
+              : isMySubmitted
+                ? `<span class="tv-act-pill is-done">${Art.renderUiIcon('check', 'tv-xxs-svg')}<span>已提交</span></span>`
+                : phase === 'BET'
+                  ? '<span class="tv-act-pill is-calm">暗投中</span>'
+                  : '';
+            ptsRowHtml = `<span class="tv-seat-pts is-hidden-pts">点数 ？</span>${betStatusPill}`;
           } else {
-            ptsRowHtml = `<span class="tv-seat-pts is-live">当前 ${tv.total} 点</span>${phase === 'DECIDE' && isActive ? '<div class="tv-think-pill">抉择中</div>' : ''}`;
+            const decStatusPill = isMyTurnToAct
+              ? '<span class="tv-act-pill is-turn">待你抉择</span>'
+              : isMySubmitted
+                ? `<span class="tv-act-pill is-done">${Art.renderUiIcon('check', 'tv-xxs-svg')}<span>已提交</span></span>`
+                : phase === 'DECIDE' && isActive
+                  ? '<span class="tv-act-pill is-calm">同步抉择</span>'
+                  : '';
+            ptsRowHtml = `<span class="tv-seat-pts is-live">当前 ${tv.total} 点</span>${decStatusPill}`;
           }
 
           let betPill = '';
@@ -1420,8 +1591,8 @@
               class="tv-seat ${isMe ? 'is-me' : ''} ${isStopped ? 'is-stopped' : ''} ${
                 isBust ? 'is-bust' : ''
               } ${isGhost ? 'is-ghost' : ''} ${isSecretPhase ? 'is-secret-uniform' : ''} ${
-                isThinkingGlow ? 'is-thinking' : ''
-              }"
+                isMyTurnToAct ? 'is-my-turn' : ''
+              } ${isMySubmitted ? 'is-self-submitted' : ''}"
               style="--sx:${sx}%;--sy:${sy}%"
               data-player-id="${seat.playerId}"
             >
@@ -1581,15 +1752,16 @@
         return;
       }
 
-      // Compute the 3 big side-by-side numbers (余额 / 当前注 / 潜在赔付 + 倍率徽章)
-      // Uses the EXACT SAME getLiveMultiplierInfo source as the central brass counter!
+      // Compute the 3 big side-by-side numbers (余额 / 当前注 / 潜在赔付或已锁定赔付 + 倍率徽章)
+      // Uses the EXACT SAME effectiveMultiplier & server rules as the central brass counter,
+      // AND freezes cleanly once viewer locks in (stopped) or busts!
       const activeBet =
         phase === 'BET'
           ? (typeof self.pending === 'number' ? self.pending : self.pending === 'all' ? self.chips : this.stagedBet)
           : (mySeat.bet || 0);
-      const multInfo = this.getLiveMultiplierInfo(state, tv, phase);
-      const potReturn = multInfo.calcPayout(activeBet);
-      const multBadgeText = multInfo.badgeText;
+      const selfPay = this.getSelfPayoutInfo(state, tv, phase, activeBet);
+      const potReturn = selfPay.payoutText;
+      const multBadgeText = selfPay.badgeText;
 
       const buffsHtml = [
         self.peek !== null
@@ -1606,6 +1778,10 @@
           : ''
       ].filter(Boolean).join('');
 
+      const lockIconHtml = selfPay.isLocked && mySeat.status === 'stopped'
+        ? Art.renderUiIcon('lock', 'tv-xxs-svg')
+        : '';
+
       this.refs.selfStrip.innerHTML = `
         <div class="tv-bar-trio">
           <div class="tv-trio-cell">
@@ -1616,11 +1792,11 @@
             <span class="tv-trio-lbl">当前注</span>
             <strong class="tv-trio-val" id="tv-trio-bet">${activeBet}</strong>
           </div>
-          <div class="tv-trio-cell">
-            <span class="tv-trio-lbl">${phase === 'BREAK' || phase === 'GAME_OVER' ? '本轮返还' : '潜在赔付'}</span>
-            <strong class="tv-trio-val is-emerald" id="tv-trio-payout">${potReturn}</strong>
+          <div class="tv-trio-cell ${selfPay.isLocked ? 'is-locked-cell' : ''}">
+            <span class="tv-trio-lbl" id="tv-trio-pay-lbl">${lockIconHtml}${selfPay.label}</span>
+            <strong class="tv-trio-val ${mySeat.status === 'bust' ? 'is-bust-val' : 'is-emerald'}" id="tv-trio-payout">${potReturn}</strong>
           </div>
-          <span class="tv-mult-pill-big ${multInfo.badgeTone}" id="tv-bottom-mult-badge">${multBadgeText}</span>
+          <span class="tv-mult-pill-big ${selfPay.badgeTone}" id="tv-bottom-mult-badge">${multBadgeText}${selfPay.lockedPoints != null ? `（${selfPay.lockedPoints}点）` : ''}</span>
         </div>
         ${buffsHtml ? `<div class="tv-self-buffs">${buffsHtml}</div>` : ''}
       `;
