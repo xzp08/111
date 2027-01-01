@@ -5,11 +5,17 @@
 
   const SERIES_LIMIT = 66;
 
+  function fanPosition(index, count, prefix) {
+    const mid = (count - 1) / 2;
+    const offset = (index - mid) / Math.max(mid, 1);
+    return `--${prefix}tilt:${(offset * 9).toFixed(2)}deg;--${prefix}drop:${(offset ** 2 * 10).toFixed(2)}%;`;
+  }
+
   window.GameClients = window.GameClients || {};
 
   window.GameClients.sixth_barrel = {
     id: 'sixth_barrel',
-    guideTabLabel: '🛢️ 罚分图鉴',
+    guideTabLabel: '罚分图鉴',
     phrases: [
       { label: '😱 千万别是第六桶！', text: '千万别是第六桶！' },
       { label: '😈 这排谁来接盘？', text: '这排谁来接盘？' },
@@ -30,29 +36,20 @@
       this.guideRendered = false;
       this.refs = null;
 
-      // Local selection state (never leaked until confirm)
+      this.clearPresentation();
+    },
+
+    clearPresentation() {
+      this.landing = false;
+      this.shownStandings = null;
       this.selectedCard = null;
       this.isSubmitting = false;
       this.isChoosingRow = false;
-
-      // State-diff tracking for reconnect-safe FX & audio
-      this.hasSeenState = false;
-      this.lastTurnId = null;
-      this.lastDealNumber = 0;
-      this.lastPhase = null;
-      this.lastPlacementsLen = 0;
-      this.lastRowsSnapshot = [];
-      this.lastJustPlaced = null; // { rowIndex, card, untilTs }
-      this.lastDangerRowsKey = '';
-
-      // Countdown ticker
+      this.frame = null;
       this.countdownInterval = null;
       this.deadlineAt = null;
-      this.countdownTotalMs = 30000;
       this.lastTickSec = null;
-
-      // Emotes inside cellar hand dock
-      this.boundEmotes = false;
+      this.cache = {};
     },
 
     setVisible(visible) {
@@ -68,29 +65,27 @@
 
     hideOverlays() {
       this.fxTimers.clear();
-      this.root?.classList.remove('is-cellar-shake');
-      this.refs?.fxLayer?.replaceChildren();
+      this.landing = false;
+      this.refs?.fxLayer.replaceChildren();
+      this.root?.querySelectorAll('.is-targeted,.is-landing,.is-hit,.is-flying,.is-flipping,.is-turning').forEach(el => {
+        el.classList.remove('is-targeted', 'is-landing', 'is-hit', 'is-flying', 'is-flipping', 'is-turning');
+      });
     },
 
     resetRoomTracking() {
       this.stopCountdown();
       this.hideOverlays();
+      this.clearPresentation();
       this.shellMounted = false;
       this.refs = null;
-      this.selectedCard = null;
-      this.isSubmitting = false;
-      this.isChoosingRow = false;
-      this.hasSeenState = false;
-      this.lastTurnId = null;
-      this.lastDealNumber = 0;
-      this.lastPhase = null;
-      this.lastPlacementsLen = 0;
-      this.lastRowsSnapshot = [];
-      this.lastJustPlaced = null;
-      this.lastDangerRowsKey = '';
-      this.deadlineAt = null;
-      this.lastTickSec = null;
-      if (this.root) this.root.innerHTML = '';
+      this.root?.replaceChildren();
+    },
+
+    // Never reset seat animations, scroll position or focus on progress-only updates.
+    paint(part, key, draw) {
+      if (this.cache[part] === key) return;
+      this.refs[part].innerHTML = draw();
+      this.cache[part] = key;
     },
 
     renderGuide() {
@@ -110,7 +105,7 @@
       this.cardGuideList.innerHTML = `
         <div class="sb-guide-wrap">
           <div class="sb-guide-intro">
-            <strong>🛢️ 第六桶核心铁律：</strong>
+            <strong>第六桶</strong>
             每人 10 张牌，每轮秘密出 1 张同时亮牌，按数字<strong>从小到大</strong>接在「比它小且最接近」的排尾。
             放入<strong>第 6 张</strong>时吃掉前 5 张计罚分；若牌比四排尾牌都小，则自选一排吃下！<strong>罚分越低越稳赢</strong>。
           </div>
@@ -120,7 +115,7 @@
             <div class="sb-guide-item">
               <div class="sb-guide-mini">${Art.renderBarrelCardHtml(s.num, { size: 'xs' })}</div>
               <div class="sb-guide-info">
-                <div class="sb-guide-title">💧 ${s.pts} 罚分 · ${Art.getPenaltyTier(s.pts).label}</div>
+                <div class="sb-guide-title">${Art.wine} ${s.pts} 罚分 · ${Art.getPenaltyTier(s.pts).label}</div>
                 <div class="sb-guide-desc">${s.rule}</div>
               </div>
             </div>
@@ -135,119 +130,57 @@
       if (!this.root || this.shellMounted) return;
       this.shellMounted = true;
       this.root.innerHTML = `
-        <div class="sb-cellar-bg" aria-hidden="true">
-          <div class="sb-arch sb-arch-1"></div>
-          <div class="sb-arch sb-arch-2"></div>
-          <div class="sb-arch sb-arch-3"></div>
-          <div class="sb-torch sb-torch-l"></div>
-          <div class="sb-torch sb-torch-r"></div>
-        </div>
-
-        <header class="sb-top-hud">
-          <div class="sb-hud-left">
-            <span id="sb-deal-badge" class="sb-pill sb-pill-deal">第 1 副 · 第 1/10 轮</span>
-            <span id="sb-mode-badge" class="sb-pill sb-pill-mode">单局</span>
+        <div class="sb-scene">
+          <header class="sb-top-hud">
+            <div class="sb-turn"><strong id="sb-deal-badge"></strong><small id="sb-mode-badge"></small></div>
+            <div class="sb-call"><h2 id="sb-phase-banner"></h2><span id="sb-phase-detail"></span></div>
+            <div class="sb-clock"><div id="sb-timer-box" class="hidden">${Art.glass}<b id="sb-timer-text"></b></div></div>
+          </header>
+          <section id="sb-players-strip" class="sb-players-strip" aria-label="座位、累计罚分与手牌数"></section>
+          <div id="sb-cellar-stage">
+            <section id="sb-racks-grid" class="sb-racks-grid" aria-label="四排酒桶架"></section>
+            <section id="sb-deal-end-overlay" class="hidden" aria-label="本副结算"></section>
           </div>
-          <div id="sb-phase-banner" class="sb-phase-banner">准备开始…</div>
-          <div id="sb-timer-box" class="sb-timer-box hidden">
-            <span id="sb-timer-text" class="sb-timer-text">30s</span>
-            <div class="sb-timer-track"><div id="sb-timer-fill" class="sb-timer-fill"></div></div>
-          </div>
-        </header>
-
-        <section id="sb-players-strip" class="sb-players-strip" aria-label="玩家积分与座位"></section>
-
-        <div id="sb-cellar-stage" class="sb-cellar-stage">
-          <section id="sb-reveal-stage" class="sb-reveal-stage hidden" aria-label="本轮亮牌队列"></section>
-          <section id="sb-racks-grid" class="sb-racks-grid" aria-label="四排酒桶架"></section>
-          <div id="sb-deal-end-overlay" class="sb-deal-end-overlay hidden"></div>
-          <div id="sb-fx-layer" class="sb-fx-layer" aria-hidden="true"></div>
-        </div>
-
-        <section id="sb-hand-dock" class="sb-hand-dock" aria-label="我的手牌">
-          <div class="sb-hand-toolbar">
-            <div class="sb-hand-meta">
-              <span id="sb-hand-count" class="sb-hand-count">手牌 0 张</span>
-              <span id="sb-hand-status" class="sb-hand-status">请选择 1 张酒桶牌</span>
-            </div>
-            <div class="sb-hand-actions">
-              <div class="sb-quick-emotes" aria-label="快捷表情">
-                <button type="button" class="sb-emote-btn" data-sb-emote="😂" title="大笑">😂</button>
-                <button type="button" class="sb-emote-btn" data-sb-emote="😱" title="惊恐">😱</button>
-                <button type="button" class="sb-emote-btn" data-sb-emote="🛢️" title="酒桶">🛢️</button>
-                <button type="button" class="sb-emote-btn" data-sb-emote="👍" title="赞">👍</button>
+          <div class="sb-table">
+            <section id="sb-reveal-stage" class="hidden" aria-label="本轮揭晓"></section>
+            <section id="sb-hand-dock" aria-label="我的手牌">
+              <div id="sb-hand-fan" class="sb-hand-fan"></div>
+              <div class="sb-hand-toolbar">
+                <div class="sb-quick-emotes" aria-label="快捷表情">
+                  ${['😂','😱','🛢️','👍'].map((icon,i)=>`<button type="button" data-sb-emote="${icon}" aria-label="${['大笑','惊恐','酒桶','赞'][i]}">${icon}</button>`).join('')}
+                </div>
+                <span id="sb-hand-status" aria-live="polite"></span>
+                <button id="sb-btn-confirm" class="btn btn-primary" type="button" disabled>确认出牌</button>
               </div>
-              <button id="sb-btn-confirm" type="button" class="sb-btn-confirm" disabled>🔒 请先点选卡牌</button>
-            </div>
+            </section>
           </div>
-          <div id="sb-hand-fan" class="sb-hand-fan"></div>
-        </section>
-      `;
-
-      this.refs = {
-        dealBadge: this.root.querySelector('#sb-deal-badge'),
-        modeBadge: this.root.querySelector('#sb-mode-badge'),
-        phaseBanner: this.root.querySelector('#sb-phase-banner'),
-        timerBox: this.root.querySelector('#sb-timer-box'),
-        timerText: this.root.querySelector('#sb-timer-text'),
-        timerFill: this.root.querySelector('#sb-timer-fill'),
-        playersStrip: this.root.querySelector('#sb-players-strip'),
-        cellarStage: this.root.querySelector('#sb-cellar-stage'),
-        revealStage: this.root.querySelector('#sb-reveal-stage'),
-        racksGrid: this.root.querySelector('#sb-racks-grid'),
-        dealEndOverlay: this.root.querySelector('#sb-deal-end-overlay'),
-        fxLayer: this.root.querySelector('#sb-fx-layer'),
-        handDock: this.root.querySelector('#sb-hand-dock'),
-        handCount: this.root.querySelector('#sb-hand-count'),
-        handStatus: this.root.querySelector('#sb-hand-status'),
-        btnConfirm: this.root.querySelector('#sb-btn-confirm'),
-        handFan: this.root.querySelector('#sb-hand-fan')
-      };
-
-      // Delegated hand card selection & double-click confirm
-      this.refs.handFan.addEventListener('click', (e) => {
-        const cardEl = e.target.closest('[data-sb-card]');
-        if (!cardEl || cardEl.classList.contains('is-disabled')) return;
-        const cardNum = Number(cardEl.dataset.sbCard);
-        if (!Number.isInteger(cardNum)) return;
+          <div id="sb-fx-layer" aria-hidden="true"></div>
+        </div>`;
+      this.refs = {};
+      for (const el of this.root.querySelectorAll('[id^="sb-"]')) {
+        const key = el.id.slice(3).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+        this.refs[key] = el;
+      }
+      // Keep the selected button in place so two deliberate taps work on touch
+      // devices as well as Enter/Space. Double-click must not send a third action.
+      this.refs.handFan.addEventListener('click', e => {
+        const btn = e.target.closest('[data-sb-card]');
         const st = this.host.getState();
-        if (!st || st.phase !== 'SELECT' || st.sixthBarrel?.myCard != null) return;
-        this.selectedCard = this.selectedCard === cardNum ? null : cardNum;
-        SFX.cardFlipCrisp?.();
+        if (!btn || this.isSubmitting || st?.phase !== 'SELECT' || st.sixthBarrel.myCard != null) return;
+        const n = Number(btn.dataset.sbCard);
+        if (this.selectedCard === n) return this.submitSelectedCard();
+        this.selectedCard = n;
+        SFX.barrelSelect();
         this.renderHand(st);
       });
-
-      this.refs.handFan.addEventListener('dblclick', (e) => {
-        const cardEl = e.target.closest('[data-sb-card]');
-        if (!cardEl || cardEl.classList.contains('is-disabled')) return;
-        const cardNum = Number(cardEl.dataset.sbCard);
-        if (!Number.isInteger(cardNum)) return;
-        const st = this.host.getState();
-        if (!st || st.phase !== 'SELECT' || st.sixthBarrel?.myCard != null) return;
-        this.selectedCard = cardNum;
-        this.submitSelectedCard();
+      this.refs.btnConfirm.addEventListener('click', () => this.submitSelectedCard());
+      this.refs.racksGrid.addEventListener('click', e => {
+        const btn = e.target.closest('[data-sb-choose-row]');
+        if (btn) this.chooseRow(Number(btn.dataset.sbChooseRow));
       });
-
-      // Confirm button
-      this.refs.btnConfirm.addEventListener('click', () => {
-        this.submitSelectedCard();
-      });
-
-      // Delegated rack click during CHOOSE_ROW
-      this.refs.racksGrid.addEventListener('click', (e) => {
-        const rowEl = e.target.closest('[data-sb-choose-row]');
-        if (!rowEl) return;
-        const rowIndex = Number(rowEl.dataset.sbChooseRow);
-        if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex > 3) return;
-        this.chooseRow(rowIndex);
-      });
-
-      // Quick emotes inside cellar dock
-      this.root.querySelectorAll('[data-sb-emote]').forEach((btn) => {
+      this.root.querySelectorAll('[data-sb-emote]').forEach(btn => {
         btn.addEventListener('click', async () => {
-          const emoji = btn.dataset.sbEmote;
-          if (!emoji) return;
-          const res = await this.host.emitAsync('send_emote', { emoji });
+          const res = await this.host.emitAsync('send_emote', { emoji: btn.dataset.sbEmote });
           if (!res.ok) UI.showToast(res.error || '发送失败', 'warn', 1800);
         });
       });
@@ -270,7 +203,7 @@
         UI.showToast(res.error || '出牌失败', 'danger', 2200);
         this.renderHand(this.host.getState() || st);
       } else {
-        SFX.playCard();
+        SFX.barrelSubmit();
       }
     },
 
@@ -327,723 +260,367 @@
       const isUrgent = phase === 'CHOOSE_ROW' ? remainSec <= 5 : remainSec <= 10;
 
       this.refs.timerText.textContent = `${remainSec}s`;
-      this.refs.timerFill.style.width = `${pct}%`;
+      this.refs.timerFill.style.transform = `scaleY(${pct / 100})`;
+      this.refs.timerBase.style.transform = `scaleY(${1 - pct / 100})`;
       this.refs.timerBox.classList.toggle('is-urgent', isUrgent && remainSec > 0);
 
-      if (isUrgent && remainSec > 0 && remainSec !== this.lastTickSec && phase !== 'DEAL_END') {
+      if (phase === 'CHOOSE_ROW' && st.currentPlayerId === st.me?.id && remainSec > 0 && remainSec !== this.lastTickSec) {
         this.lastTickSec = remainSec;
-        SFX.tick(remainSec <= 3);
+        SFX.barrelTick();
       }
     },
 
-    triggerCellarShake(heavy = false) {
-      if (!this.root) return;
-      this.root.classList.remove('is-cellar-shake', 'is-cellar-shake-heavy');
-      void this.root.offsetWidth;
-      this.root.classList.add(heavy ? 'is-cellar-shake-heavy' : 'is-cellar-shake');
-      this.fxTimers.after(() => {
-        this.root?.classList.remove('is-cellar-shake', 'is-cellar-shake-heavy');
-      }, heavy ? 480 : 320);
-    },
-
-    spawnFloatingPenalty(targetEl, points, extraText = '') {
-      if (!this.refs?.fxLayer || !this.refs?.cellarStage || !targetEl) return;
-      const stageRect = this.refs.cellarStage.getBoundingClientRect();
-      const targetRect = targetEl.getBoundingClientRect();
-      if (!stageRect.width || !targetRect.width) return;
-
-      const x = targetRect.left - stageRect.left + targetRect.width * 0.5;
-      const y = targetRect.top - stageRect.top + targetRect.height * 0.35;
-
-      const pop = document.createElement('div');
-      pop.className = 'sb-penalty-float';
-      pop.style.left = `${x}px`;
-      pop.style.top = `${y}px`;
-      pop.innerHTML = `<span class="sb-pf-pts">+${points} 罚分</span>${
-        extraText ? `<span class="sb-pf-sub">${UI.escapeHtml(extraText)}</span>` : ''
-      }`;
-      this.refs.fxLayer.appendChild(pop);
-      this.fxTimers.after(() => pop.remove(), 1450);
-    },
-
-    spawnSeatPenaltyPopup(playerId, points) {
-      const seatEl = this.refs?.playersStrip?.querySelector(`[data-player-id="${playerId}"]`);
-      if (!seatEl) return;
-      seatEl.classList.remove('is-penalty-hit');
-      void seatEl.offsetWidth;
-      seatEl.classList.add('is-penalty-hit');
-      const pop = document.createElement('div');
-      pop.className = 'sb-seat-penalty-pop';
-      pop.textContent = `+${points} 罚分`;
-      seatEl.appendChild(pop);
-      this.fxTimers.after(() => {
-        pop.remove();
-        seatEl.classList.remove('is-penalty-hit');
-      }, 1500);
-    },
-
-    playFlightAndTumbleFx(placement, state) {
-      if (!this.refs?.fxLayer || !this.refs?.cellarStage) return;
-      const stageRect = this.refs.cellarStage.getBoundingClientRect();
-      if (!stageRect.width) return;
-
-      const rowEl = this.refs.racksGrid.querySelector(`[data-sb-row="${placement.rowIndex}"]`);
-      const slotsEl = rowEl?.querySelector('.sb-rack-slots');
-      const revealEl = this.refs.revealStage.querySelector(`[data-sb-reveal-card="${placement.card}"]`);
-
-      // 1. Flight animation from revealed stage tile to target row slot
-      if (rowEl && slotsEl) {
-        const targetCards = slotsEl.querySelectorAll('.sb-slot-cell');
-        const rowLenNow = (state.sixthBarrel?.rows?.[placement.rowIndex] || []).length;
-        const destSlotIdx = placement.taken.length > 0 ? 0 : Math.max(0, Math.min(4, rowLenNow - 1));
-        const destEl = targetCards[destSlotIdx] || slotsEl;
-
-        const destRect = destEl.getBoundingClientRect();
-        const startRect = revealEl
-          ? revealEl.getBoundingClientRect()
-          : {
-              left: stageRect.left + stageRect.width * 0.5 - 32,
-              top: stageRect.top + 16,
-              width: 64,
-              height: 82
-            };
-
-        const flyer = document.createElement('div');
-        flyer.className = 'sb-flying-barrel';
-        flyer.innerHTML = Art.renderBarrelCardHtml(placement.card, { size: 'sm' });
-        const sx = startRect.left - stageRect.left + startRect.width * 0.5 - 30;
-        const sy = startRect.top - stageRect.top + startRect.height * 0.5 - 38;
-        const dx = destRect.left - stageRect.left + destRect.width * 0.5 - 30;
-        const dy = destRect.top - stageRect.top + destRect.height * 0.5 - 38;
-        flyer.style.setProperty('--sx', `${sx}px`);
-        flyer.style.setProperty('--sy', `${sy}px`);
-        flyer.style.setProperty('--dx', `${dx}px`);
-        flyer.style.setProperty('--dy', `${dy}px`);
-        this.refs.fxLayer.appendChild(flyer);
-        this.fxTimers.after(() => flyer.remove(), 460);
-      }
-
-      // 2. If a row was taken (6th barrel / forced choice / timeout), tumble all taken barrels off the rack!
-      if (placement.taken && placement.taken.length > 0 && rowEl) {
-        const owner = (state.players || []).find((p) => p.id === placement.playerId);
-        const ownerName = owner ? owner.nickname : '玩家';
-        const rowRect = rowEl.getBoundingClientRect();
-        const slotsRect = (slotsEl || rowEl).getBoundingClientRect();
-
-        placement.taken.forEach((takenCard, idx) => {
-          const tumbler = document.createElement('div');
-          tumbler.className = 'sb-tumbling-barrel';
-          tumbler.innerHTML = Art.renderBarrelCardHtml(takenCard, { size: 'sm' });
-          const startX =
-            slotsRect.left -
-            stageRect.left +
-            (slotsRect.width / 6) * idx +
-            6;
-          const startY = rowRect.top - stageRect.top + 6;
-          const driftX = 85 + idx * 38 + (idx % 2 === 0 ? 18 : -12);
-          const driftY = 72 + idx * 14;
-          const spin = 210 + idx * 65;
-          tumbler.style.left = `${startX}px`;
-          tumbler.style.top = `${startY}px`;
-          tumbler.style.setProperty('--tx', `${driftX}px`);
-          tumbler.style.setProperty('--ty', `${driftY}px`);
-          tumbler.style.setProperty('--rot', `${spin}deg`);
-          tumbler.style.animationDelay = `${idx * 48}ms`;
-          this.refs.fxLayer.appendChild(tumbler);
-          this.fxTimers.after(() => tumbler.remove(), 1250 + idx * 50);
-        });
-
-        const reasonTag =
-          placement.kind === 'sixth'
-            ? `${ownerName} 触发第 6 桶吃排！`
-            : `${ownerName} 吃下第 ${placement.rowIndex + 1} 排`;
-        this.spawnFloatingPenalty(rowEl, placement.points, reasonTag);
-        this.spawnSeatPenaltyPopup(placement.playerId, placement.points);
-        this.triggerCellarShake(true);
-        SFX.barrelTumble?.();
-        SFX.drawCard();
+    renderTopHud(state, seated) {
+      const { sixthBarrel: sb, phase } = state;
+      const series = state.settings?.mode === 'series';
+      const { dealBadge, modeBadge, phaseBanner, phaseDetail, timerBox } = this.refs;
+      this.gameAliveBadge.textContent = `${seated.length} 人局 · ${series ? '66 分连赛' : '单局'}`;
+      dealBadge.textContent = `第 ${sb.turn} 轮`;
+      modeBadge.textContent = series ? `第 ${sb.dealNumber} 副` : '共 10 轮';
+      let title = '', detail = '';
+      if (phase === 'SELECT') {
+        title = '秘密出牌';
+        detail = `已提交 ${sb.submittedCount}/${seated.length} 人`;
+      } else if (phase === 'REVEAL') {
+        title = '同时揭晓';
+        detail = '按牌号从小到大入排';
+      } else if (phase === 'CHOOSE_ROW') {
+        const owner = seated.find(p => p.id === state.currentPlayerId);
+        const mine = state.currentPlayerId === state.me.id;
+        title = mine ? '请选择一排' : `${owner?.nickname || '玩家'}正在选排`;
+        detail = mine ? '收走整排，计入罚分' : '';
+      } else if (phase === 'RESOLVE') {
+        const move = sb.placements.at(-1);
+        title = move.taken.length ? (move.kind === 'sixth' ? '第六桶！' : '收走整排') : '酒桶入架';
+        const who = seated.find(p => p.id === move.playerId)?.nickname;
+        detail = `${who} · ${move.card} 号 → 第 ${move.rowIndex + 1} 排${move.points ? `  +${move.points} 分` : ''}`;
       } else {
-        this.triggerCellarShake(false);
-        SFX.barrelThud?.();
-        SFX.playCard();
+        title = phase === 'DEAL_END' ? `第 ${sb.dealNumber} 副结算` : '酒窖荣誉榜';
+        detail = '累计罚分越少，名次越高';
+      }
+      phaseBanner.textContent = title;
+      phaseDetail.textContent = detail;
+      if (['SELECT','CHOOSE_ROW','DEAL_END'].includes(phase) && sb.deadlineAt) {
+        this.startCountdown(sb.deadlineAt,phase);
+      } else {
+        this.stopCountdown();
+        timerBox.classList.add('hidden');
       }
     },
 
-    processStateDiffs(state) {
-      const sb = state.sixthBarrel;
-      if (!sb) return;
-
-      // Reconnect / initial snapshot mount: hydrate tracking silently without replaying historical FX/audio
-      if (!this.hasSeenState) {
-        this.hasSeenState = true;
-        this.lastDealNumber = sb.dealNumber || 0;
-        this.lastTurnId = sb.turnId || null;
-        this.lastPhase = state.phase;
-        this.lastPlacementsLen = (sb.placements || []).length;
-        this.lastRowsSnapshot = (sb.rows || []).map((r) => [...r]);
-        this.lastDangerRowsKey = (sb.rows || []).map((r) => (r.length >= 5 ? '1' : '0')).join('');
-        return;
+    renderPlayersStrip(state, seated) {
+      const scores = new Map(state.sixthBarrel.standings.map(s => [s.playerId, s.totalPoints]));
+      const series = state.settings?.mode === 'series';
+      // No selection, online state, event timestamp or submitted count is a
+      // seat dependency. Each seat keeps its own node until public details change.
+      const strip = this.refs.playersStrip;
+      strip.style.setProperty('--players', seated.length);
+      strip.style.setProperty('--columns', Math.min(5, seated.length));
+      strip.style.setProperty('--medium', seated.length > 6 ? Math.ceil(seated.length / 2) : seated.length);
+      strip.classList.toggle('sb-many',seated.length > 5);
+      const order = seated.map(p => p.id).join('|');
+      if (order !== this.cache.order) {
+        strip.replaceChildren(...seated.map(p => {
+          const seat = document.createElement('div');
+          seat.className = 'sb-seat-pill';
+          seat.dataset.playerId = p.id;
+          return seat;
+        }));
+        this.cache.order = order;
       }
-
-      // New deal started -> clear hand selection & play deal SFX
-      if (sb.dealNumber !== this.lastDealNumber) {
-        this.lastDealNumber = sb.dealNumber;
-        this.selectedCard = null;
-        this.lastPlacementsLen = 0;
-        if (sb.dealNumber > 0) SFX.deal();
-      }
-
-      // New turn started -> clear local selection
-      if (sb.turnId !== this.lastTurnId) {
-        this.lastTurnId = sb.turnId;
-        this.selectedCard = null;
-        this.lastPlacementsLen = 0;
-      }
-
-      // Entered REVEAL -> crisp card reveal SFX
-      if (state.phase === 'REVEAL' && this.lastPhase !== 'REVEAL') {
-        SFX.cardFlip();
-      }
-
-      // Entered CHOOSE_ROW for me -> alert warn + subtle vibrate
-      if (
-        state.phase === 'CHOOSE_ROW' &&
-        this.lastPhase !== 'CHOOSE_ROW' &&
-        state.currentPlayerId === state.me?.id
-      ) {
-        SFX.alertWarn();
-        if (navigator.vibrate) {
-          try { navigator.vibrate([120, 60, 120]); } catch (_) {}
+      seated.forEach((p,i) => {
+        const el = strip.children[i];
+        const pts = scores.get(p.id) ?? 0;
+        const isMe = p.id === state.me.id;
+        const key = JSON.stringify([p.id,p.nickname,p.avatar,isMe,p.isBot,series]);
+        if (el._identity !== key) {
+          el._identity = key;
+          el.innerHTML = `<div class="sb-seat-avatar">${UI.renderAvatar(p, { isMe, prefix: 'sb' + i })}</div>
+            <div class="sb-seat-info">
+              <span class="sb-seat-name">${UI.escapeHtml(p.nickname)}${isMe ? ' · 我' : ''}</span>
+              <div class="sb-seat-numbers">${Art.wine}<b class="sb-seat-pts"></b><small class="sb-seat-hand"></small></div>
+              ${series ? '<div class="sb-meter" title="66 分终点线"><i></i></div>' : ''}
+            </div>`;
         }
-      }
-
-      // New placements resolved -> animate flight, barrel landing thud, and row-take tumble!
-      const placements = sb.placements || [];
-      if (placements.length > this.lastPlacementsLen) {
-        const latest = placements[placements.length - 1];
-        this.lastJustPlaced = {
-          rowIndex: latest.rowIndex,
-          card: latest.card,
-          untilTs: Date.now() + 650
-        };
-        // Trigger after DOM paints the updated racks
-        this._pendingPlacementFx = latest;
-      }
-
-      // Newly reached 5-card danger rack -> subtle wooden creak sound
-      const dangerKey = (sb.rows || []).map((r) => (r.length >= 5 ? '1' : '0')).join('');
-      if (dangerKey !== this.lastDangerRowsKey) {
-        for (let i = 0; i < 4; i++) {
-          if (dangerKey[i] === '1' && this.lastDangerRowsKey[i] !== '1') {
-            SFX.barrelCreak?.();
-            break;
-          }
-        }
-        this.lastDangerRowsKey = dangerKey;
-      }
-
-      this.lastPhase = state.phase;
-      this.lastPlacementsLen = placements.length;
-      this.lastRowsSnapshot = (sb.rows || []).map((r) => [...r]);
-    },
-
-    renderPlayersStrip(state) {
-      const sb = state.sixthBarrel;
-      const seated = (state.players || []).filter((p) => !p.spectator);
-      const standingsById = new Map((sb.standings || []).map((s) => [s.playerId, s]));
-      const isSeries = state.settings?.mode === 'series';
-      const isSelect = state.phase === 'SELECT';
-      const isChoose = state.phase === 'CHOOSE_ROW';
-      const meId = state.me?.id;
-
-      // CRITICAL: During SELECT, every seat has 100% uniform styling — zero per-seat submitted status!
-      this.refs.playersStrip.innerHTML = seated
-        .map((p, idx) => {
-          const score = standingsById.get(p.id) || { totalPoints: 0, dealPoints: 0, rank: 1 };
-          const isMe = p.id === meId;
-          const isChooser = isChoose && state.currentPlayerId === p.id;
-          const pct66 = isSeries ? Math.min(100, Math.round((score.totalPoints / SERIES_LIMIT) * 100)) : 0;
-          const over66 = isSeries && score.totalPoints >= SERIES_LIMIT;
-
-          // Keep classes uniform during SELECT (no is-submitted / no dimming!)
-          const seatClasses = [
-            'sb-seat-pill',
-            isChooser ? 'is-choosing' : '',
-            !isSelect && !p.connected && !p.isBot ? 'is-offline' : ''
-          ]
-            .filter(Boolean)
-            .join(' ');
-
-          return `
-            <div class="${seatClasses}" data-player-id="${p.id}">
-              <div class="sb-seat-avatar">${UI.renderAvatar(p, { isMe, prefix: 'sb' + idx })}</div>
-              <div class="sb-seat-info">
-                <div class="sb-seat-name-row">
-                  <span class="sb-seat-name">${UI.escapeHtml(p.nickname)}</span>
-                  ${isMe ? '<span class="sb-tag-me">我</span>' : ''}
-                  ${UI.isBotTakeover(p) ? '<span class="sb-tag-bot">电脑接管</span>' : p.isBot ? '<span class="sb-tag-bot">AI</span>' : ''}
-                  ${isChooser ? '<span class="sb-tag-choosing">选排中</span>' : ''}
-                </div>
-                <div class="sb-seat-score-row">
-                  <span class="sb-seat-pts${over66 ? ' is-over' : ''}">💧 ${score.totalPoints} 分</span>
-                  ${
-                    isSeries
-                      ? `<span class="sb-seat-66-track" title="66 分连赛终点线"><span class="sb-seat-66-fill${
-                          over66 ? ' is-over' : ''
-                        }" style="width:${pct66}%"></span></span><span class="sb-seat-66-cap">/66</span>`
-                      : ''
-                  }
-                </div>
-              </div>
-            </div>
-          `;
-        })
-        .join('');
-    },
-
-    renderRevealStage(state) {
-      const sb = state.sixthBarrel;
-      const showReveal =
-        (state.phase === 'REVEAL' || state.phase === 'RESOLVE' || state.phase === 'CHOOSE_ROW') &&
-        (sb.revealed || []).length > 0;
-
-      this.refs.revealStage.classList.toggle('hidden', !showReveal);
-      if (!showReveal) {
-        this.refs.revealStage.innerHTML = '';
-        return;
-      }
-
-      const playersById = new Map((state.players || []).map((p) => [p.id, p]));
-      const placements = sb.placements || [];
-      const placedCount = placements.length;
-      const isRevealPhase = state.phase === 'REVEAL';
-
-      const headerText = isRevealPhase
-        ? '📣 全员亮牌 · 按牌号从小到大结算'
-        : state.phase === 'CHOOSE_ROW'
-          ? `⚠️ 等待选排（第 ${placedCount + 1}/${sb.revealed.length} 张）`
-          : `🛢️ 逐张入排中（已落位 ${placedCount}/${sb.revealed.length}）`;
-
-      this.refs.revealStage.innerHTML = `
-        <div class="sb-reveal-header">${headerText}</div>
-        <div class="sb-reveal-strip">
-          ${sb.revealed
-            .map((item, idx) => {
-              const p = playersById.get(item.playerId);
-              const placement = placements[idx];
-              const isResolved = idx < placedCount;
-              const isActive =
-                !isRevealPhase &&
-                ((state.phase === 'CHOOSE_ROW' && idx === placedCount) ||
-                  (state.phase === 'RESOLVE' && idx === placedCount - 1));
-              const isFlipEnter = isRevealPhase;
-              const tileClasses = [
-                'sb-reveal-item',
-                isResolved ? 'is-resolved' : '',
-                isActive ? 'is-active' : '',
-                isFlipEnter ? 'is-flip-open' : ''
-              ]
-                .filter(Boolean)
-                .join(' ');
-              const badge = placement
-                ? placement.taken.length > 0
-                  ? `<span class="sb-rev-tag is-ate">吃第${placement.rowIndex + 1}排 +${placement.points}</span>`
-                  : `<span class="sb-rev-tag is-ok">→ 第${placement.rowIndex + 1}排</span>`
-                : state.phase === 'CHOOSE_ROW' && idx === placedCount
-                  ? '<span class="sb-rev-tag is-choose">选排中</span>'
-                  : '<span class="sb-rev-tag is-wait">待入排</span>';
-
-              return `
-                <div class="${tileClasses}" data-sb-reveal-card="${item.card}">
-                  <div class="sb-reveal-owner">${p?.avatar || '👤'} ${UI.escapeHtml(p?.nickname || '玩家')}</div>
-                  ${Art.renderBarrelCardHtml(item.card, { size: 'sm' })}
-                  ${badge}
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
-      `;
-    },
-
-    renderRacks(state) {
-      const sb = state.sixthBarrel;
-      const rows = sb.rows || [];
-      const rowPtsArr = sb.rowPoints || [];
-      const isMyChoose = state.phase === 'CHOOSE_ROW' && state.currentPlayerId === state.me?.id;
-      const minRowPts = rowPtsArr.length ? Math.min(...rowPtsArr) : 0;
-      const now = Date.now();
-
-      this.refs.racksGrid.classList.toggle('is-choose-mode', isMyChoose);
-
-      this.refs.racksGrid.innerHTML = rows
-        .map((row, rowIndex) => {
-          const count = row.length;
-          const tail = row[count - 1];
-          const pts = rowPtsArr[rowIndex] ?? 0;
-          const isDanger5 = count >= 5;
-          const isCheapest = isMyChoose && pts === minRowPts;
-
-          const rowClasses = [
-            'sb-rack-row',
-            isDanger5 ? 'is-danger-5' : '',
-            isMyChoose ? 'is-selectable' : '',
-            isCheapest ? 'is-cheapest-hint' : ''
-          ]
-            .filter(Boolean)
-            .join(' ');
-
-          const slotsHtml = [];
-          for (let slot = 0; slot < 6; slot++) {
-            const card = row[slot];
-            if (slot === 5) {
-              slotsHtml.push(`
-                <div class="sb-slot-cell sb-slot-sixth${isDanger5 ? ' is-armed' : ''}">
-                  <span class="sb-sixth-num">6</span>
-                  <span class="sb-sixth-lbl">${isDanger5 ? '必吃排!' : '第6桶'}</span>
-                </div>
-              `);
-            } else if (card !== undefined) {
-              const isTail = slot === count - 1;
-              const justPlaced =
-                this.lastJustPlaced &&
-                now < this.lastJustPlaced.untilTs &&
-                this.lastJustPlaced.rowIndex === rowIndex &&
-                this.lastJustPlaced.card === card;
-              slotsHtml.push(`
-                <div class="sb-slot-cell is-filled${isTail ? ' is-tail-slot' : ''}">
-                  ${Art.renderBarrelCardHtml(card, { size: 'rack', isTail, justPlaced })}
-                </div>
-              `);
-            } else {
-              slotsHtml.push(`
-                <div class="sb-slot-cell is-empty">
-                  <span class="sb-slot-idx">${slot + 1}</span>
-                </div>
-              `);
-            }
-          }
-
-          return `
-            <div class="${rowClasses}" data-sb-row="${rowIndex}" ${
-              isMyChoose ? `data-sb-choose-row="${rowIndex}" role="button" tabindex="0"` : ''
-            }>
-              <div class="sb-rack-meta">
-                <div class="sb-rack-title-line">
-                  <span class="sb-rack-num">第 ${rowIndex + 1} 排</span>
-                  <span class="sb-rack-count${isDanger5 ? ' is-danger' : ''}">${count}/5 桶</span>
-                </div>
-                <div class="sb-rack-tail-box">
-                  <span class="sb-tail-lbl">尾牌</span>
-                  <strong class="sb-tail-val">${tail ?? '—'}</strong>
-                </div>
-                <div class="sb-rack-pts-row">
-                  <span class="sb-rack-pts">💧 ${pts} 分</span>
-                  ${isDanger5 ? '<span class="sb-danger-badge">⚠️ 满5桶</span>' : ''}
-                </div>
-              </div>
-
-              <div class="sb-rack-shelf">
-                <div class="sb-rack-slots">${slotsHtml.join('')}</div>
-                <div class="sb-shelf-plank" aria-hidden="true"></div>
-              </div>
-
-              ${
-                isMyChoose
-                  ? `<div class="sb-choose-cta">
-                      <span>👇 吃下此排</span>
-                      <strong>+${pts} 罚分</strong>
-                      ${isCheapest ? '<em class="sb-cheap-chip">最低罚分</em>' : ''}
-                    </div>`
-                  : ''
-              }
-            </div>
-          `;
-        })
-        .join('');
-    },
-
-    renderDealEndOverlay(state) {
-      const sb = state.sixthBarrel;
-      const show = state.phase === 'DEAL_END';
-      this.refs.dealEndOverlay.classList.toggle('hidden', !show);
-      if (!show) {
-        this.refs.dealEndOverlay.innerHTML = '';
-        return;
-      }
-      const isSeries = state.settings?.mode === 'series';
-      const list = sb.standings || [];
-      this.refs.dealEndOverlay.innerHTML = `
-        <div class="sb-deal-end-card">
-          <div class="sb-deal-end-title">🛢️ 第 ${sb.dealNumber} 副结算完成</div>
-          <div class="sb-deal-end-sub">${
-            isSeries ? `66 分连赛：尚未触及 66 分终点线，3 秒后发下一副牌…` : '即将进入最终结算…'
-          }</div>
-          <div class="sb-deal-end-list">
-            ${list
-              .map((row) => {
-                const pct = Math.min(100, Math.round((row.totalPoints / SERIES_LIMIT) * 100));
-                return `
-                  <div class="sb-deal-row">
-                    <span class="sb-dr-rank">#${row.rank}</span>
-                    <span class="sb-dr-name">${UI.escapeHtml(row.name)}</span>
-                    <span class="sb-dr-add">本副 +${row.dealPoints}</span>
-                    <div class="sb-dr-bar-wrap">
-                      <div class="sb-dr-bar-fill" style="width:${pct}%"></div>
-                    </div>
-                    <strong class="sb-dr-total">${row.totalPoints}${isSeries ? ' / 66' : ' 分'}</strong>
-                  </div>
-                `;
-              })
-              .join('')}
-          </div>
-        </div>
-      `;
+        if (el.dataset.total !== String(pts)) el.dataset.total = pts;
+        if (el.dataset.hand !== String(p.handCount)) el.dataset.hand = p.handCount;
+        const score = el.querySelector('.sb-seat-pts');
+        const hand = el.querySelector('.sb-seat-hand');
+        if (score.textContent !== `${pts} 分`) score.textContent = `${pts} 分`;
+        if (hand.textContent !== `${p.handCount} 张`) hand.textContent = `${p.handCount} 张`;
+        if (series) el.querySelector('.sb-meter i').style.width = this.seriesWidth(pts);
+      });
     },
 
     renderHand(state) {
       const sb = state.sixthBarrel;
-      const me = state.me;
-      const isSpectator = Boolean(me?.spectator);
-      const seatedCount = (state.players || []).filter((p) => !p.spectator).length;
-      const hand = sb.myHand || [];
-      const lockedCard = sb.myCard;
-      const isSelect = state.phase === 'SELECT';
-
-      // Clear invalid selection if card is no longer in hand
-      if (this.selectedCard != null && !hand.includes(this.selectedCard)) {
-        this.selectedCard = null;
-      }
-
-      this.refs.handCount.textContent = isSpectator ? '观战中' : `手牌 ${hand.length} 张`;
-
-      const ico = (name) => (window.PlatformIcons?.inline ? window.PlatformIcons.inline(name) : '');
-      if (isSpectator) {
-        this.refs.handStatus.textContent =
-          isSelect
-            ? `秘密出牌中（已提交 ${sb.submittedCount}/${seatedCount} 人）`
-            : '正在观看酒窖对局';
-        this.refs.btnConfirm.disabled = true;
-        this.refs.btnConfirm.innerHTML = `${ico('eye')}观战席`;
-        this.refs.handFan.innerHTML = `<div class="sb-spectator-note">${ico('eye')}你当前为观战席，下局自动入座参与酒窖对局</div>`;
-        return;
-      }
-
-      if (isSelect) {
-        if (lockedCard != null) {
-          this.refs.handStatus.innerHTML = `${ico('success')}已锁定 #${lockedCard} · 等待其他人（已提交 ${sb.submittedCount}/${seatedCount} 人）`;
-          this.refs.btnConfirm.disabled = true;
-          this.refs.btnConfirm.classList.add('is-locked');
-          this.refs.btnConfirm.innerHTML = `${ico('success')}已提交 #${lockedCard} (${sb.submittedCount}/${seatedCount})`;
-        } else if (this.selectedCard != null) {
-          const pts = Art.cardPenalty(this.selectedCard);
-          this.refs.handStatus.textContent = `已选中 #${this.selectedCard}（${pts} 罚分）· 点确认按钮或双击出牌`;
-          this.refs.btnConfirm.disabled = this.isSubmitting;
-          this.refs.btnConfirm.classList.remove('is-locked');
-          this.refs.btnConfirm.innerHTML = this.isSubmitting
-            ? `${ico('hourglass')}提交中…`
-            : `${ico('lock')}确认出牌 (#${this.selectedCard})`;
-        } else {
-          this.refs.handStatus.textContent = `秘密选 1 张牌提交（已提交 ${sb.submittedCount}/${seatedCount} 人）`;
-          this.refs.btnConfirm.disabled = true;
-          this.refs.btnConfirm.classList.remove('is-locked');
-          this.refs.btnConfirm.innerHTML = `${ico('lock')}请先点选卡牌`;
-        }
-      } else {
-        this.refs.btnConfirm.disabled = true;
-        this.refs.btnConfirm.classList.remove('is-locked');
-        if (state.phase === 'CHOOSE_ROW' && state.currentPlayerId === me?.id) {
-          this.refs.handStatus.innerHTML = `${ico('warn')}请在上方四排酒桶架中选择一排吃下！`;
-          this.refs.btnConfirm.innerHTML = `${ico('target')}请在上方选排`;
-        } else if (state.phase === 'REVEAL' || state.phase === 'RESOLVE') {
-          this.refs.handStatus.innerHTML = `${ico('barrel')}正在亮牌与逐张入排结算…`;
-          this.refs.btnConfirm.innerHTML = `${ico('hourglass')}结算中…`;
-        } else {
-          this.refs.handStatus.textContent = '等待下一轮开始…';
-          this.refs.btnConfirm.innerHTML = `${ico('hourglass')}等待中…`;
-        }
-      }
-
-      const n = hand.length;
-      const mid = (n - 1) / 2;
-      this.refs.handFan.innerHTML = hand
-        .map((cardNum, idx) => {
-          const rel = n > 1 ? idx - mid : 0;
-          const angle = Math.max(-14, Math.min(14, rel * 2.5));
-          const lift = Math.abs(rel) * Math.abs(rel) * 1.15;
-          const isLockedThis = lockedCard === cardNum;
-          const isSelectedThis = lockedCard == null && this.selectedCard === cardNum;
-          const isDisabled = !isSelect || lockedCard != null;
-          return Art.renderBarrelCardHtml(cardNum, {
-            size: 'hand',
-            interactive: true,
-            selected: isSelectedThis,
-            locked: isLockedThis,
-            disabled: isDisabled && !isLockedThis,
-            style: `--fan-rot:${angle.toFixed(1)}deg;--fan-drop:${lift.toFixed(1)}px;--fan-z:${idx + 1};`
+      const { handDock, handFan, handStatus, btnConfirm } = this.refs;
+      const select = state.phase === 'SELECT';
+      handDock.classList.toggle('hidden', !select);
+      const watching = !!state.me.spectator;
+      const locked = sb.myCard != null;
+      const selected = this.selectedCard;
+      const hand = sb.myHand;
+      const hidden = !select || watching || locked;
+      // Throw away the entire face subtree on lock, including data-sb-card and title.
+      const key = !select ? 'off' : watching ? 'watch' : locked ? 'locked' : hand.join(',');
+      this.paint('handFan',key,() => {
+        if (!select) return '';
+        if (watching) return '<strong class="sb-note">观战席 · 等待统一揭晓</strong>';
+        if (locked) return `<div class="sb-chosen-back" role="img" aria-label="已提交的牌背">${Art.renderBarrelCardBackSvg()}</div>`;
+        const half = hand.length > 5 ? Math.ceil(hand.length / 2) : hand.length;
+        return hand.map((card,i) => {
+          // Two smaller fans share the thumb zone on narrow portrait screens.
+          const narrow = i < half ? fanPosition(i,half,'narrow-')
+            : fanPosition(i-half,hand.length-half,'narrow-');
+          return Art.renderBarrelCardHtml(card,{
+            size:'hand', interactive:true,
+            style:fanPosition(i,hand.length,'') + narrow
           });
-        })
-        .join('');
+        }).join('');
+      });
+      handFan.classList.toggle('sb-two-lines',!hidden && hand.length > 5);
+      handFan.style.setProperty('--across',hand.length > 5 ? Math.ceil(hand.length / 2) : hand.length);
+      for (const el of handFan.querySelectorAll('[data-sb-card]')) {
+        const active = selected === Number(el.dataset.sbCard);
+        el.classList.toggle('is-selected',active);
+        el.setAttribute('aria-pressed',String(active));
+      }
+      btnConfirm.classList.toggle('hidden',hidden);
+      btnConfirm.disabled = hidden || this.isSubmitting || selected == null;
+      btnConfirm.textContent = this.isSubmitting ? '提交中' : '确认出牌';
+      handStatus.textContent = !select ? '' : watching || locked
+        ? `已提交 ${sb.submittedCount}/${state.players.filter(p => !p.spectator).length} 人`
+        : selected == null ? '选一张，再点一次出牌' : `${selected} 号 · 罚 ${Art.cardPenalty(selected)} 分`;
     },
 
-    renderTopHud(state) {
-      const sb = state.sixthBarrel;
-      const seated = (state.players || []).filter((p) => !p.spectator);
-      const isSeries = state.settings?.mode === 'series';
-      const me = state.me;
+    renderRacks(state) {
+      const { rows, rowPoints } = state.sixthBarrel;
+      const choosing = state.phase === 'CHOOSE_ROW';
+      const mine = choosing && state.currentPlayerId === state.me.id;
+      const mode = mine ? 'pick' : choosing ? 'wait' : 'public';
+      const tag = mine ? 'button' : 'div';
+      this.paint('racksGrid',JSON.stringify([rows,rowPoints,mode]),() => rows.map((row,i) => {
+        const danger = row.length === 5;
+        const slots = Array.from({length:6},(_,j)=>{
+          const tail = j === row.length-1;
+          return `<span class="sb-slot-cell${tail ? ' is-tail-slot' : ''}">
+            ${row[j] ? Art.renderBarrelCardHtml(row[j]) : j === 5
+              ? `<span class="sb-sixth">${danger ? '吃排' : 'Ⅵ'}</span>` : ''}
+          </span>`;
+        }).join('');
+        const points = rowPoints[i];
+        const label = mine ? `type="button" data-sb-choose-row="${i}" aria-label="收走第 ${i+1} 排，罚 ${points} 分"` : '';
+        return `<${tag} class="sb-rack-row${danger ? ' is-danger-5' : ''}" data-sb-row="${i}" ${label}>
+          <span class="sb-rack-meta">
+            <span class="sb-rack-num">第 ${i+1} 排</span><b class="sb-rack-count">${row.length}/5 桶</b>
+          </span>
+          <span class="sb-rack-slots">${slots}</span>
+          <span class="sb-rack-label">
+            <span class="sb-rack-tail">尾牌 <b class="sb-tail-val">${row.at(-1)}</b></span>
+            ${mode === 'wait' ? '' : `<span class="sb-rack-pts">${mine ? '罚 ' : Art.wine}${points} 分</span>`}
+          </span>
+        </${tag}>`;
+      }).join(''));
+    },
 
-      if (this.gameAliveBadge) {
-        this.gameAliveBadge.textContent = isSeries
-          ? `🛢️ 第 ${sb.dealNumber} 副 · 第 ${sb.turn}/10 轮 · 66分连赛`
-          : `🛢️ 第 ${sb.turn}/10 轮 · ${seated.length} 人局`;
+    renderReveal(state, flip) {
+      const { revealed, placements, turnId } = state.sixthBarrel;
+      const stage = this.refs.revealStage;
+      const show = state.phase === 'REVEAL' || state.phase === 'RESOLVE';
+      const choose = state.phase === 'CHOOSE_ROW';
+      stage.classList.toggle('hidden', !show && !choose);
+      if (!show) {
+        const msg = choose && state.currentPlayerId === state.me.id
+          ? `${revealed[placements.length].card} 号低于全部尾牌，点选一排收走` : '';
+        this.paint('revealStage','wait'+msg,()=>msg ? `<div class="sb-note">${msg}</div>` : '');
+        return;
       }
-
-      this.refs.dealBadge.textContent = `第 ${sb.dealNumber || 1} 副 · 第 ${sb.turn || 1}/10 轮`;
-      this.refs.modeBadge.textContent = isSeries ? '🏁 66 分连赛' : '🛢️ 单局模式';
-
-      const banner = this.refs.phaseBanner;
-      banner.classList.remove('is-choose-me', 'is-reveal', 'is-submitted');
-
-      if (state.phase === 'SELECT') {
-        if (me && !me.spectator && sb.myCard != null) {
-          banner.classList.add('is-submitted');
-          banner.textContent = `✅ 已提交，等待其他人 · 已提交 ${sb.submittedCount}/${seated.length} 人`;
-        } else {
-          banner.textContent = `🃏 秘密出牌阶段 · 已提交 ${sb.submittedCount}/${seated.length} 人`;
-        }
-      } else if (state.phase === 'REVEAL') {
-        banner.classList.add('is-reveal');
-        banner.textContent = '📣 全员亮牌！即将按牌号从小到大依次入排';
-      } else if (state.phase === 'RESOLVE') {
-        banner.classList.add('is-reveal');
-        const cur = (sb.placements || []).at(-1);
-        if (cur) {
-          const p = seated.find((x) => x.id === cur.playerId);
-          banner.textContent =
-            cur.taken.length > 0
-              ? `💥 ${p?.nickname || '玩家'} 打出 #${cur.card} 吃下第 ${cur.rowIndex + 1} 排（+${cur.points} 罚分）！`
-              : `🛢️ ${p?.nickname || '玩家'} 打出 #${cur.card} → 落位第 ${cur.rowIndex + 1} 排`;
-        } else {
-          banner.textContent = '🛢️ 正在按牌号顺序依次入排…';
-        }
-      } else if (state.phase === 'CHOOSE_ROW') {
-        const chooser = seated.find((x) => x.id === state.currentPlayerId);
-        const lowPlay = (sb.revealed || [])[(sb.placements || []).length];
-        if (state.currentPlayerId === me?.id) {
-          banner.classList.add('is-choose-me');
-          banner.textContent = `⚠️ 你的牌 #${lowPlay?.card ?? ''} 比四排尾牌都小！请在 15 秒内点击吃下一排`;
-        } else {
-          banner.textContent = `⏳ ${chooser?.nickname || '玩家'} 正在选排…`;
-        }
-      } else if (state.phase === 'DEAL_END') {
-        banner.textContent = `📊 第 ${sb.dealNumber} 副结算完成 · 准备进入下一副`;
-      } else if (state.phase === 'GAME_OVER') {
-        banner.textContent = '👑 本局已结束 · 罚分最低者加冕！';
+      this.paint('revealStage',turnId,() => {
+        const names = new Map(state.players.map(p => [p.id,p.nickname]));
+        return revealed.map(({playerId,card}) => `
+          <div class="sb-reveal-item" data-sb-reveal-card="${card}">
+            <div class="sb-coin">
+              ${Art.renderBarrelCardHtml(card,{size:'open'})}
+              <span class="sb-closed">${Art.renderBarrelCardBackSvg()}</span>
+            </div>
+            <span class="sb-owner">${UI.escapeHtml(names.get(playerId))}</span>
+          </div>`).join('');
+      });
+      stage.classList.toggle('sb-two-lines',revealed.length > 5);
+      stage.style.setProperty('--across',revealed.length > 5 ? Math.ceil(revealed.length/2) : revealed.length);
+      // One parent class, one animation timeline and no per-seat delays.
+      if (flip) {
+        stage.classList.add('is-flipping');
+        SFX.barrelReveal();
       }
-
-      if (
-        (state.phase === 'SELECT' || state.phase === 'CHOOSE_ROW' || state.phase === 'DEAL_END') &&
-        sb.deadlineAt
-      ) {
-        this.startCountdown(sb.deadlineAt, state.phase);
-      } else {
-        this.stopCountdown();
-        this.refs.timerBox.classList.add('hidden');
+      for (const [i,el] of Array.from(stage.children).entries()) {
+        el.classList.toggle('is-resolved',i < placements.length - (this.landing ? 1 : 0));
       }
+    },
+
+    fly(node, from, to, duration, delay = 0) {
+      const layer = this.refs.fxLayer;
+      const box = layer.getBoundingClientRect();
+      const src = from.getBoundingClientRect(), dst = to.getBoundingClientRect();
+      node.style.left = `${src.left + src.width / 2 - box.left}px`;
+      node.style.top = `${src.top + src.height / 2 - box.top}px`;
+      node.style.setProperty('--dx', `${dst.left + dst.width / 2 - src.left - src.width / 2}px`);
+      node.style.setProperty('--dy', `${dst.top + dst.height / 2 - src.top - src.height / 2}px`);
+      node.style.animationDuration = `${duration}ms`;
+      node.style.animationDelay = `${delay}ms`;
+      layer.append(node);
+      this.fxTimers.after(() => node.remove(), duration + delay);
+    },
+
+    spill(row, move) {
+      const { playersStrip } = this.refs;
+      const score = Array.from(playersStrip.children).find(el =>
+        el.dataset.playerId === move.playerId)?.querySelector('.sb-seat-pts');
+      const old = row.querySelectorAll('.sb-barrel-card');
+      if (score) {
+        const pop = document.createElement('div');
+        pop.className = 'sb-penalty-float';
+        pop.textContent = `+${move.points} 分`;
+        this.fly(pop,row,score,255);
+        this.fxTimers.after(()=>score.classList.add('is-turning'),135);
+      }
+      old.forEach((el,i) => {
+        const tumble = document.createElement('div');
+        tumble.className = 'sb-tumbling-barrel';
+        tumble.style.width = `${el.getBoundingClientRect().width}px`;
+        tumble.style.setProperty('--toss',`${(i % 2 ? 1 : -1) * (20 + 7*i)}px`);
+        tumble.style.setProperty('--spin',`${(i % 2 ? 1 : -1) * (92 + 27*i)}deg`);
+        tumble.append(el.cloneNode(true));
+        this.fly(tumble,el,el,234,i*9);
+        for (let k=0;k<4;k++) {
+          const splash = document.createElement('i');
+          splash.className = 'sb-wine-splash';
+          splash.style.setProperty('--x',`${(k-1.5)*29}px`);
+          splash.style.setProperty('--y',`${k===1 || k===2 ? -38 : -14}px`);
+          this.fly(splash,el,el,222,k*11);
+        }
+      });
+    },
+
+    // Use only the destination supplied by the server. Leave the previous
+    // tail in view for the lead-in, then commit this snapshot on impact.
+    animatePlacement(state, move) {
+      const { racksGrid, revealStage } = this.refs;
+      const row = racksGrid.children[move.rowIndex];
+      const item = revealStage.querySelector(`[data-sb-reveal-card="${move.card}"]`);
+      const slots = row.querySelectorAll('.sb-slot-cell');
+      const target = move.kind === 'sixth' ? slots[5] : move.taken.length
+        ? slots[0] : slots[state.sixthBarrel.rows[move.rowIndex].length - 1];
+      row.classList.add('is-targeted');
+      item.classList.add('is-flying');
+      const flyer = document.createElement('div');
+      flyer.className = 'sb-flying-barrel';
+      flyer.style.width = `${Math.min(target.clientWidth*.87, target.clientHeight*.71)}px`;
+      flyer.innerHTML = Art.renderBarrelCardHtml(move.card);
+      this.fly(flyer,item.querySelector('.sb-coin'),target,156,94);
+      this.fxTimers.after(() => {
+        this.landing = false;
+        item.classList.add('is-resolved');
+        item.classList.remove('is-flying');
+        if (move.taken.length) this.spill(row,move);
+        this.renderRacks(state);
+        const landed = racksGrid.children[move.rowIndex];
+        landed.classList.add(move.taken.length ? 'is-hit' : 'is-landing');
+        this.soundForMove(state,move);
+      },250);
+    },
+
+    soundForMove(state,move) {
+      SFX.barrelLand();
+      if (move.taken.length) SFX.barrelSpill();
+      if (state.sixthBarrel.rows[move.rowIndex].length === 5) SFX.barrelCreak();
     },
 
     render(state) {
       if (!state || state.gameType !== 'sixth_barrel' || !state.sixthBarrel) return;
       this.mountShell();
       this.renderGuide();
-
-      this._pendingPlacementFx = null;
-      this.processStateDiffs(state);
-
-      this.root?.classList.toggle(
-        'is-compact-dock',
-        state.phase === 'REVEAL' || state.phase === 'RESOLVE' || state.phase === 'CHOOSE_ROW'
-      );
-
-      this.renderTopHud(state);
-      this.renderPlayersStrip(state);
-      this.renderRevealStage(state);
-      this.renderRacks(state);
-      this.renderDealEndOverlay(state);
+      const sb = state.sixthBarrel;
+      const prev = this.frame;
+      const num = sb.placements.length;
+      const newTurn = prev?.turn !== sb.turnId;
+      const change = newTurn || prev.phase !== state.phase || prev.num !== num;
+      const interrupted = this.landing;
+      if (change) {
+        this.hideOverlays();
+        this.lastTickSec = null;
+        this.selectedCard = null;
+      }
+      if (newTurn) {
+        let motion;
+        try { motion = JSON.parse(localStorage.getItem('party_prefs'))?.motion; } catch {}
+        this.still = motion === false || matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.root.classList.toggle('sb-still',this.still);
+      }
+      const flip = !newTurn && prev.phase === 'SELECT' && state.phase === 'REVEAL';
+      const move = !newTurn && !interrupted && state.phase === 'RESOLVE' && prev.num + 1 === num
+        ? sb.placements.at(-1) : null;
+      const seated = state.players.filter(p => !p.spectator);
+      this.frame = { turn: sb.turnId, phase: state.phase, num };
+      this.root.dataset.phase = state.phase;
+      this.renderTopHud(state,seated);
+      this.renderPlayersStrip(state,seated);
       this.renderHand(state);
-
-      if (this._pendingPlacementFx) {
-        const latest = this._pendingPlacementFx;
-        this._pendingPlacementFx = null;
-        requestAnimationFrame(() => this.playFlightAndTumbleFx(latest, state));
+      if (move) this.landing = !this.still && !document.hidden;
+      this.renderReveal(state,flip);
+      this.renderDealEndOverlay(state);
+      if (move && this.landing) this.animatePlacement(state,move);
+      if (!this.landing) {
+        this.renderRacks(state);
+        if (move) this.soundForMove(state,move);
       }
     },
 
+    seriesWidth(value) {
+      return `${Math.min(100,100*value/SERIES_LIMIT)}%`;
+    },
+
+    scoreBoard(state,final) {
+      const series = state.settings.mode === 'series';
+      const sb = state.sixthBarrel;
+      const seats = new Map(state.players.map(p=>[p.id,p]));
+      const animate = !this.still && (!final || this.shownStandings !== sb.turnId);
+      if (final) this.shownStandings = sb.turnId;
+      return `<div class="sb-honours${animate ? ' sb-present' : ''}">
+        ${series ? '<div class="sb-finish">累计罚分 · 66 分终点线</div>' : ''}
+        ${sb.standings.map((score,i)=>{
+          const p = seats.get(score.playerId);
+          const won = final && sb.winnerIds.includes(score.playerId);
+          return `<div class="sb-honour${won ? ' sb-champion' : ''}" style="--order:${i}">
+            <b class="sb-rank">${score.rank}</b>
+            <span class="sb-honour-avatar">${p ? UI.renderAvatar(p,{isMe:p.id===state.me.id,prefix:'sbwin'+i}) : ''}</span>
+            <span class="sb-honour-name">${UI.escapeHtml(score.name)}</span>
+            ${series ? `<span class="sb-measure"><small>本副 +${score.dealPoints}</small><span class="sb-meter">
+              <i style="width:${this.seriesWidth(score.totalPoints)}"></i></span></span>` : ''}
+            <strong>${Art.wine}${score.totalPoints} 分</strong>
+          </div>`;
+        }).join('')}
+      </div>`;
+    },
+
+    renderDealEndOverlay(state) {
+      const show = state.phase === 'DEAL_END';
+      this.refs.dealEndOverlay.classList.toggle('hidden',!show);
+      this.refs.racksGrid.classList.toggle('hidden',show);
+      this.paint('dealEndOverlay',show ? state.sixthBarrel.turnId : '',()=>show
+        ? `${this.scoreBoard(state,false)}<p>尚未达到 66 分，即将发下一副牌</p>` : '');
+    },
+
     renderGameOverStandings(state) {
-      const sb = state.sixthBarrel || {};
-      const standings = sb.standings || [];
-      const winnerIds = sb.winnerIds || [];
-      const isSeries = state.settings?.mode === 'series';
-      const playersById = new Map((state.players || []).map((p) => [p.id, p]));
-      const winners = standings.filter((s) => winnerIds.includes(s.playerId));
-      const primaryWinner = winners[0] || standings[0];
-      const winnerPlayer = primaryWinner ? playersById.get(primaryWinner.playerId) : null;
-
-      const title =
-        winners.length > 1
-          ? `👑 ${winners.map((w) => w.name).join('、')} 并列加冕！`
-          : `👑 ${primaryWinner?.name || '冠军'} 荣获酒窖之王！`;
-
-      const subtitle = isSeries
-        ? `66 分连赛 · 共 ${sb.dealNumber || 1} 副牌 · 最低罚分 ${primaryWinner?.totalPoints ?? 0} 分`
-        : `单局结算 · 罚分最低获胜（${primaryWinner?.totalPoints ?? 0} 分）`;
-
-      const rowsHtml = `
-        ${
-          isSeries
-            ? `<div class="sb-go-series-banner">🏁 66 分连赛终点线（达到 66 分触发终局，累计罚分越低名次越高）</div>`
-            : ''
-        }
-        ${standings
-          .map((row, idx) => {
-            const p = playersById.get(row.playerId);
-            const isWin = winnerIds.includes(row.playerId);
-            const pct = isSeries ? Math.min(100, Math.round((row.totalPoints / SERIES_LIMIT) * 100)) : 0;
-            const over66 = isSeries && row.totalPoints >= SERIES_LIMIT;
-            const medal = row.rank === 1 ? '👑' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : `#${row.rank}`;
-            return `
-              <div class="standing-row sb-go-row${isWin ? ' is-winner sb-go-champ' : ''}" style="animation-delay:${
-                idx * 90
-              }ms">
-                <span class="sb-go-left">
-                  <span class="sb-go-medal">${medal}</span>
-                  <span>${p?.avatar || '🛢️'} ${UI.escapeHtml(row.name)}${
-                    row.playerId === state.me?.id ? '（我）' : ''
-                  }</span>
-                </span>
-                <span class="sb-go-right">
-                  ${
-                    isSeries
-                      ? `<span class="sb-go-bar-wrap">
-                           <span class="sb-go-bar-fill${over66 ? ' is-over' : ''}" style="width:${pct}%"></span>
-                           <span class="sb-go-finish-mark" title="66分终点线"></span>
-                         </span>
-                         <span class="sb-go-deal">本副 +${row.dealPoints}</span>`
-                      : ''
-                  }
-                  <strong class="sb-go-pts${over66 ? ' is-over' : ''}">💧 ${row.totalPoints} 分</strong>
-                </span>
-              </div>
-            `;
-          })
-          .join('')}
-      `;
-
+      const sb = state.sixthBarrel;
+      const winners = sb.standings.filter(s => sb.winnerIds.includes(s.playerId));
+      const names = winners.map(s=>s.name).join('、');
+      const series = state.settings.mode === 'series';
       return {
-        avatar: winnerPlayer?.avatar || '🛢️',
-        title,
-        subtitle,
-        rowsHtml
+        title: `${names}${winners.length>1 ? ' 并列加冕' : ' 荣获酒窖之王'}`,
+        subtitle: `${series ? `66 分连赛 · 共 ${sb.dealNumber} 副` : '单局结算'} · 最低罚分 ${winners[0]?.totalPoints ?? 0} 分`,
+        rowsHtml: this.scoreBoard(state,true)
       };
     }
   };

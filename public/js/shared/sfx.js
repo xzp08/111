@@ -64,6 +64,21 @@
     } catch (_) {}
   }
 
+  // Only cellar cues use the menu's stored effects level. The platform's
+  // in-room mute switch always takes precedence. Default level is 50/100.
+  function cellarCue(play) {
+    return () => {
+      if (!soundEnabled) return;
+      let level = 1;
+      try {
+        const prefs = JSON.parse(localStorage.getItem('party_prefs'));
+        if (prefs?.fx === false) return;
+        if (Number.isFinite(prefs?.sounds)) level = Math.min(100, prefs.sounds) / 50;
+      } catch (_) {}
+      if (level > 0) play(level);
+    };
+  }
+
   window.PlatformSFX = {
     isEnabled() {
       return soundEnabled;
@@ -262,11 +277,60 @@
       playNoiseBurst(0.2, 0.18, 0.23, 390);
       playTone(104, 0.22, 'triangle', 0.16, 0.23, 52);
     },
-    barrelCreak() {
+    barrelSelect: cellarCue(v => {
+      // Fingertip tapping a small wooden tile.
+      playNoiseBurst(0.026, 0.038 * v, 0, 2250);
+      playTone(585, 0.052, 'triangle', 0.046 * v, 0, 380);
+      playTone(920, 0.032, 'sine', 0.018 * v);
+    }),
+    barrelSubmit: cellarCue(v => {
+      // Tile down, then a short latch click.
+      playNoiseBurst(0.07, 0.065 * v, 0, 840);
+      playTone(275, 0.10, 'triangle', 0.065 * v, 0, 149);
+      playTone(780, 0.046, 'sine', 0.038 * v, 0.06, 550);
+    }),
+    barrelReveal: cellarCue(v => {
+      // One group flip, irrespective of player count.
+      playNoiseBurst(0.11, 0.047 * v, 0, 1600);
+      playNoiseBurst(0.086, 0.055 * v, 0.046, 3500);
+      playTone(400, 0.076, 'triangle', 0.047 * v, 0.094, 235);
+    }),
+    barrelLand: cellarCue(v => {
+      // Hollow oak impact with a short metallic hoop resonance.
+      playNoiseBurst(0.088, 0.072 * v, 0, 810);
+      playTone(185, 0.15, 'triangle', 0.084 * v, 0, 95);
+      playTone(337, 0.12, 'sine', 0.04 * v, 0.008, 250);
+      playTone(1095, 0.105, 'sine', 0.013 * v, 0.018);
+    }),
+    barrelSpill: cellarCue(v => {
+      // Accelerating knocks followed by a splash and rising bubbles.
+      for (const [delay, pitch] of [[0, 238], [0.082, 194], [0.146, 142]]) {
+        playNoiseBurst(0.075, 0.068 * v, delay, 720);
+        playTone(pitch, 0.108, 'triangle', 0.075 * v, delay, pitch / 2);
+      }
+      playNoiseBurst(0.255, 0.088 * v, 0.167, 2600);
+      playNoiseBurst(0.165, 0.054 * v, 0.24, 1300);
+      playTone(345, 0.081, 'sine', 0.04 * v, 0.20, 780);
+      playTone(525, 0.072, 'sine', 0.032 * v, 0.268, 1230);
+      playTone(462, 0.064, 'sine', 0.024 * v, 0.357, 1020);
+    }),
+    barrelTick: cellarCue(v => {
+      playNoiseBurst(0.018, 0.022 * v, 0, 2400);
+      playTone(985, 0.046, 'sine', 0.034 * v, 0, 760);
+    }),
+    barrelCrown: cellarCue(v => {
+      // Struck brass, simultaneous partials with different decay lengths.
+      playNoiseBurst(0.032, 0.04 * v, 0, 3500);
+      playTone(752, 0.62, 'sine', 0.071 * v);
+      playTone(1509, 0.42, 'sine', 0.031 * v);
+      playTone(2077, 0.19, 'sine', 0.016 * v);
+      playTone(3026, 0.085, 'sine', 0.01 * v);
+    }),
+    barrelCreak: cellarCue(v => {
       // Subtle wooden rack strain warning
-      playTone(210, 0.14, 'sawtooth', 0.055, 0, 178);
-      playTone(186, 0.12, 'triangle', 0.05, 0.09, 224);
-    },
+      playTone(210, 0.14, 'sawtooth', 0.055 * v, 0, 178);
+      playTone(186, 0.12, 'triangle', 0.05 * v, 0.09, 224);
+    }),
     auctionGavel() {
       // Two crisp wooden auction gavel knocks on mahogany block
       playNoiseBurst(0.08, 0.22, 0, 620);

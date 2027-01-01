@@ -1397,6 +1397,8 @@
         lastFinishedRoundCelebrated = state.roundNumber;
         if (state.gameType === 'avalon') {
           window.AvalonAudio?.victoryBell?.(state.winnerTeam === 'good');
+        } else if (state.gameType === 'sixth_barrel') {
+          SFX.barrelCrown();
         } else if (state.gameType !== 'three_kingdoms' && state.gameType !== 'midnight_testimony') {
           SFX.win();
         }
